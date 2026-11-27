@@ -1,0 +1,165 @@
+import { NextResponse } from 'next/server';
+import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { drawCardsFromPool, PACK_DEFINITIONS } from '@/services/tcg-config';
+import { MarvelCard, OpenedCardResult, PackType } from '@/types/tcg';
+
+export async function POST(request: Request) {
+    try {
+        const body = await request.json().catch(() => ({}));
+        const packType = body.packType as PackType;
+
+        if (!packType || !PACK_DEFINITIONS[packType]) {
+            return NextResponse.json(
+                { error: 'Type de booster invalide.' },
+                { status: 400 }
+            );
+        }
+
+        // 1. Vérifier que le joueur est connecté
+        const supabase = await createServerSupabaseClient();
+        const {
+            data: { user },
+            error: authError,
+        } = await supabase.auth.getUser();
+
+        if (authError || !user) {
+            return NextResponse.json(
+                { error: 'Tu dois être connecté pour ouvrir un booster.' },
+                { status: 401 }
+            );
+        }
+
+        const admin = createAdminSupabaseClient();
+        const packDef = PACK_DEFINITIONS[packType];
+
+        // 2. Récupérer le profil du joueur
+        const { data: profile, error: profileError } = await admin
+            .from('profiles')
+            .select('*')
+            .eq('id', user.id)
+            .single();
+
+        if (profileError || !profile) {
+            return NextResponse.json(
+                { error: 'Profil joueur introuvable.' },
+                { status: 404 }
+            );
+        }
+
+        // 3. Vérifier les conditions (cooldown pour le gratuit, crédits pour les payants)
+        let updatedCredits = profile.credits;
+        let updatedLastFreePack = profile.last_free_pack;
+
+        if (packType === 'free') {
+            if (profile.last_free_pack && packDef.cooldownMinutes) {
+                const lastOpened = new Date(profile.last_free_pack).getTime();
+                const cooldownMs = packDef.cooldownMinutes * 60 * 1000;
+                const remainingMs = lastOpened + cooldownMs - Date.now();
+
+                if (remainingMs > 0) {
+                    const remainingMins = Math.ceil(remainingMs / 60000);
+                    return NextResponse.json(
+                        {
+                            error: `Booster gratuit en recharge (${remainingMins} min restantes).`,
+                        },
+                        { status: 429 }
+                    );
+                }
+            }
+            updatedLastFreePack = new Date().toISOString();
+        } else {
+            if (profile.credits < packDef.cost) {
+                return NextResponse.json(
+                    { error: 'Crédits S.H.I.E.L.D. insuffisants.' },
+                    { status: 400 }
+                );
+            }
+            updatedCredits = profile.credits - packDef.cost;
+        }
+
+        // 4. Charger le catalogue des cartes Marvel et effectuer le tirage
+        const { data: allCards, error: cardsError } = await admin
+            .from('cards')
+            .select('*');
+
+        if (cardsError || !allCards || allCards.length === 0) {
+            return NextResponse.json(
+                { error: 'Catalogue de cartes vide.' },
+                { status: 500 }
+            );
+        }
+
+        const drawnCards = drawCardsFromPool(allCards as MarvelCard[], packDef);
+
+        // 5. Récupérer les cartes déjà possédées parmi celles tirées
+        const uniqueCardIds = Array.from(new Set(drawnCards.map((c) => c.id)));
+        const { data: existingRows } = await admin
+            .from('user_cards')
+            .select('id, card_id, quantity')
+            .eq('user_id', user.id)
+            .in('card_id', uniqueCardIds);
+
+        const existingMap = new Map<number, { id: string; quantity: number }>();
+        for (const row of existingRows || []) {
+            existingMap.set(row.card_id, { id: row.id, quantity: row.quantity });
+        }
+
+        // 6. Construire le résultat et préparer la mise à jour d'inventaire
+        const results: OpenedCardResult[] = [];
+
+        for (const card of drawnCards) {
+            const current = existingMap.get(card.id);
+            if (!current) {
+                existingMap.set(card.id, { id: '', quantity: 1 });
+                results.push({ card, quantity: 1, isNew: true });
+            } else {
+                const nextQty = current.quantity + 1;
+                existingMap.set(card.id, { id: current.id, quantity: nextQty });
+                results.push({ card, quantity: nextQty, isNew: false });
+            }
+        }
+
+        // 7. Sauvegarder l'inventaire dans Supabase
+        for (const [cardId, info] of existingMap.entries()) {
+            if (info.id) {
+                await admin
+                    .from('user_cards')
+                    .update({ quantity: info.quantity, obtained_at: new Date().toISOString() })
+                    .eq('id', info.id);
+            } else {
+                await admin.from('user_cards').insert({
+                    user_id: user.id,
+                    card_id: cardId,
+                    quantity: info.quantity,
+                });
+            }
+        }
+
+        // 8. Mettre à jour les crédits / timer du joueur
+        const { error: updateProfileError } = await admin
+            .from('profiles')
+            .update({
+                credits: updatedCredits,
+                last_free_pack: updatedLastFreePack,
+            })
+            .eq('id', user.id);
+
+        if (updateProfileError) {
+            throw updateProfileError;
+        }
+
+        return NextResponse.json({
+            packType,
+            cards: results,
+            credits: updatedCredits,
+            lastFreePack: updatedLastFreePack,
+        });
+    } catch (err) {
+        console.error('Erreur /api/open-pack:', err);
+        return NextResponse.json(
+            { error: 'Erreur serveur lors de l’ouverture du booster.' },
+            { status: 500 }
+        );
+    }
+}
