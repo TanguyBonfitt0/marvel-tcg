@@ -1,15 +1,21 @@
 'use client';
 
 import React, { useState } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { motion } from 'framer-motion';
 import { createClient } from '@/lib/supabase/client';
-import { Shield, Sparkles } from 'lucide-react';
+import { FoilBoosterVisual } from '@/components/boosters/BoosterPack3D';
+import { PackType } from '@/types/tcg';
+import { ArrowLeft, Clock, Coins, Recycle, ShieldCheck, Sparkles } from 'lucide-react';
 
 export default function LoginPage() {
     const router = useRouter();
     const supabase = createClient();
 
     const [mode, setMode] = useState<'login' | 'register'>('login');
+    const [showcasePack, setShowcasePack] = useState<PackType>('elite');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [username, setUsername] = useState('');
@@ -48,134 +54,291 @@ export default function LoginPage() {
                     router.refresh();
                 } else {
                     setInfoMsg(
-                        'Compte créé ! Vérifie ta boîte mail si la confirmation est activée, puis connecte-toi.'
+                        'Accréditation créée ! Vérifie ta boîte mail si la confirmation est activée, puis connecte-toi.'
                     );
                     setMode('login');
                 }
             }
         } catch (err: unknown) {
-            setErrorMsg(err instanceof Error ? err.message : 'Une erreur est survenue.');
+            setErrorMsg(
+                err instanceof Error ? err.message : 'Une erreur est survenue.'
+            );
         } finally {
             setLoading(false);
         }
     }
 
     return (
-        <main className="min-h-screen bg-[#0c0c10] text-zinc-100 flex items-center justify-center px-4">
-            <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-950/90 p-8 shadow-2xl">
-                <div className="flex items-center gap-3 mb-6">
-                    <div className="p-2.5 rounded-xl bg-red-600/20 border border-red-500/40 text-red-400">
-                        <Shield className="w-6 h-6" />
-                    </div>
-                    <div>
-                        <h1 className="text-xl font-bold tracking-tight text-white">MARVEL TCG</h1>
-                        <p className="text-xs text-zinc-400">Accès Agents & Collectionneurs</p>
-                    </div>
-                </div>
+        <main className="relative min-h-screen overflow-hidden bg-[#07080c] text-zinc-100 flex flex-col justify-between">
+            {/* Décor cinématique QG Marvel */}
+            <Image
+                src="/boosters/vault-bg.jpg"
+                alt=""
+                fill
+                priority
+                sizes="100vw"
+                aria-hidden="true"
+                className="pointer-events-none object-cover object-center opacity-30"
+            />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#07080c]/90 via-[#07080c]/80 to-[#140709]/92" />
+            <div className="pointer-events-none absolute inset-0 bg-comic-halftone opacity-35" />
 
-                <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-zinc-900 mb-6">
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setMode('login');
-                            setErrorMsg(null);
-                        }}
-                        className={`py-2 rounded-lg text-sm font-medium transition cursor-pointer ${
-                            mode === 'login'
-                                ? 'bg-red-600 text-white'
-                                : 'text-zinc-400 hover:text-white'
-                        }`}
-                    >
-                        Connexion
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setMode('register');
-                            setErrorMsg(null);
-                        }}
-                        className={`py-2 rounded-lg text-sm font-medium transition cursor-pointer ${
-                            mode === 'register'
-                                ? 'bg-red-600 text-white'
-                                : 'text-zinc-400 hover:text-white'
-                        }`}
-                    >
-                        Inscription
-                    </button>
-                </div>
+            {/* Barre de retour boutique */}
+            <div className="relative z-20 mx-auto flex w-full max-w-6xl items-center justify-between px-4 pt-6">
+                <Link
+                    href="/"
+                    className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-black/50 hover:bg-white/[0.08] px-3.5 py-2 text-xs font-semibold text-zinc-300 hover:text-white backdrop-blur-md transition"
+                >
+                    <ArrowLeft className="w-4 h-4 text-[#ec1d24]" />
+                    <span>Retour au présentoir des boosters</span>
+                </Link>
 
-                <form onSubmit={handleSubmit} className="space-y-4">
-                    {mode === 'register' && (
+                <div className="flex items-center gap-2">
+                    <span className="marvel-brick px-2 py-0.5 text-base">MARVEL</span>
+                    <span className="font-comic-display text-sm font-black tracking-widest text-zinc-300">
+                        TCG
+                    </span>
+                </div>
+            </div>
+
+            {/* Contenu principal : Vitrine 3D à gauche + Terminal Agent à droite */}
+            <div className="relative z-20 mx-auto my-auto grid w-full max-w-6xl grid-cols-1 lg:grid-cols-12 gap-10 px-4 py-10 items-center">
+                {/* Colonne Gauche : Vitrine Booster Physique & Avantages Agent */}
+                <div className="lg:col-span-7 flex flex-col md:flex-row items-center gap-8">
+                    <div className="shrink-0 flex flex-col items-center">
+                        <motion.div
+                            animate={{ y: [0, -8, 0] }}
+                            transition={{
+                                duration: 4.5,
+                                repeat: Infinity,
+                                ease: 'easeInOut',
+                            }}
+                        >
+                            <FoilBoosterVisual packType={showcasePack} />
+                        </motion.div>
+
+                        <div className="mt-4 flex items-center gap-1.5 rounded-full border border-white/10 bg-black/60 p-1">
+                            {(
+                                [
+                                    { id: 'free', label: 'S.H.I.E.L.D.' },
+                                    { id: 'standard', label: 'Origins' },
+                                    { id: 'elite', label: 'Élite' },
+                                ] as const
+                            ).map((p) => (
+                                <button
+                                    key={p.id}
+                                    type="button"
+                                    onClick={() => setShowcasePack(p.id)}
+                                    className={`rounded-full px-3 py-1 font-mono text-[10px] font-bold uppercase transition cursor-pointer ${
+                                        showcasePack === p.id
+                                            ? 'bg-[#ec1d24] text-white'
+                                            : 'text-zinc-400 hover:text-white'
+                                    }`}
+                                >
+                                    {p.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="space-y-5 text-center md:text-left">
                         <div>
-                            <label className="block text-xs font-medium text-zinc-400 mb-1">
-                                Pseudo d&apos;agent
-                            </label>
-                            <input
-                                type="text"
-                                value={username}
-                                onChange={(e) => setUsername(e.target.value)}
-                                placeholder="ex: Stark_99"
-                                minLength={3}
-                                maxLength={24}
-                                className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-red-500 focus:outline-none"
-                            />
+                            <span className="font-mono text-[11px] font-bold uppercase tracking-[0.22em] text-amber-400">
+                                ACCRÉDITATION NIVEAU 7
+                            </span>
+                            <h1 className="mt-1 font-comic-display italic text-4xl sm:text-5xl font-black leading-[0.95] text-white">
+                                REJOINS LE QG DES COLLECTIONNEURS{' '}
+                                <span className="text-[#ec1d24]">MARVEL</span>
+                            </h1>
+                            <p className="mt-2.5 text-sm text-zinc-300 leading-relaxed">
+                                Ouvre de véritables sachets boosters métallisés, collectionne les
+                                cartes holographiques officielles et bâtis l&apos;album ultime.
+                            </p>
                         </div>
-                    )}
 
-                    <div>
-                        <label className="block text-xs font-medium text-zinc-400 mb-1">
-                            Adresse email
-                        </label>
-                        <input
-                            type="email"
-                            required
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            placeholder="agent@shield.org"
-                            className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-red-500 focus:outline-none"
-                        />
+                        <div className="space-y-2.5 text-left">
+                            <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/50 px-3.5 py-2.5">
+                                <Coins className="w-5 h-5 text-amber-400 shrink-0" />
+                                <div className="text-xs">
+                                    <span className="font-bold text-white">
+                                        500 Crédits S.H.I.E.L.D. offerts
+                                    </span>{' '}
+                                    <span className="text-zinc-400">
+                                        dès la création de ton compte agent.
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/50 px-3.5 py-2.5">
+                                <Clock className="w-5 h-5 text-sky-400 shrink-0" />
+                                <div className="text-xs">
+                                    <span className="font-bold text-white">
+                                        1 Booster S.H.I.E.L.D. gratuit
+                                    </span>{' '}
+                                    <span className="text-zinc-400">
+                                        livré automatiquement toutes les 4 heures.
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/50 px-3.5 py-2.5">
+                                <Recycle className="w-5 h-5 text-emerald-400 shrink-0" />
+                                <div className="text-xs">
+                                    <span className="font-bold text-white">
+                                        Forge de doublons intégrée
+                                    </span>{' '}
+                                    <span className="text-zinc-400">
+                                        pour financer tes boosters Élite Avengers.
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
                     </div>
+                </div>
 
-                    <div>
-                        <label className="block text-xs font-medium text-zinc-400 mb-1">
-                            Mot de passe
-                        </label>
-                        <input
-                            type="password"
-                            required
-                            minLength={6}
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            placeholder="••••••••"
-                            className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-red-500 focus:outline-none"
-                        />
+                {/* Colonne Droite : Formulaire d'authentification */}
+                <div className="lg:col-span-5">
+                    <div className="mx-auto w-full max-w-md rounded-2xl border border-white/15 surface-vault p-7 sm:p-8 shadow-2xl">
+                        <div className="flex items-center gap-3 mb-6">
+                            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#ec1d24]/20 border border-[#ec1d24]/50 text-[#ec1d24]">
+                                <ShieldCheck className="w-6 h-6" />
+                            </div>
+                            <div>
+                                <h2 className="font-comic-display text-2xl font-black tracking-wide text-white leading-none">
+                                    TERMINAL S.H.I.E.L.D.
+                                </h2>
+                                <p className="mt-0.5 font-mono text-[11px] text-zinc-400">
+                                    Identification des Agents & Collectionneurs
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-black/55 p-1 mb-6">
+                            <button
+                                id="tab-login-btn"
+                                type="button"
+                                onClick={() => {
+                                    setMode('login');
+                                    setErrorMsg(null);
+                                }}
+                                className={`py-2.5 rounded-lg font-comic-display text-sm font-extrabold tracking-wider transition cursor-pointer ${
+                                    mode === 'login'
+                                        ? 'bg-[#ec1d24] text-white shadow'
+                                        : 'text-zinc-400 hover:text-white'
+                                }`}
+                            >
+                                Connexion
+                            </button>
+                            <button
+                                id="tab-register-btn"
+                                type="button"
+                                onClick={() => {
+                                    setMode('register');
+                                    setErrorMsg(null);
+                                }}
+                                className={`py-2.5 rounded-lg font-comic-display text-sm font-extrabold tracking-wider transition cursor-pointer ${
+                                    mode === 'register'
+                                        ? 'bg-[#ec1d24] text-white shadow'
+                                        : 'text-zinc-400 hover:text-white'
+                                }`}
+                            >
+                                Inscription (+500 CR)
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleSubmit} className="space-y-4">
+                            {mode === 'register' && (
+                                <div>
+                                    <label
+                                        htmlFor="auth-username"
+                                        className="block font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-300 mb-1.5"
+                                    >
+                                        Nom de code Agent
+                                    </label>
+                                    <input
+                                        id="auth-username"
+                                        type="text"
+                                        value={username}
+                                        onChange={(e) => setUsername(e.target.value)}
+                                        placeholder="ex: Stark_Prime"
+                                        minLength={3}
+                                        maxLength={24}
+                                        className="w-full rounded-xl border border-white/10 bg-black/55 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#ec1d24] focus:outline-none"
+                                    />
+                                </div>
+                            )}
+
+                            <div>
+                                <label
+                                    htmlFor="auth-email"
+                                    className="block font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-300 mb-1.5"
+                                >
+                                    Adresse email sécurisée
+                                </label>
+                                <input
+                                    id="auth-email"
+                                    type="email"
+                                    required
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
+                                    placeholder="agent@shield.org"
+                                    className="w-full rounded-xl border border-white/10 bg-black/55 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#ec1d24] focus:outline-none"
+                                />
+                            </div>
+
+                            <div>
+                                <label
+                                    htmlFor="auth-password"
+                                    className="block font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-300 mb-1.5"
+                                >
+                                    Clé d&apos;accès (Mot de passe)
+                                </label>
+                                <input
+                                    id="auth-password"
+                                    type="password"
+                                    required
+                                    minLength={6}
+                                    value={password}
+                                    onChange={(e) => setPassword(e.target.value)}
+                                    placeholder="••••••••"
+                                    className="w-full rounded-xl border border-white/10 bg-black/55 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#ec1d24] focus:outline-none"
+                                />
+                            </div>
+
+                            {errorMsg && (
+                                <div className="rounded-xl border border-red-500/40 bg-red-950/60 px-3.5 py-2.5 text-xs text-red-200">
+                                    {errorMsg}
+                                </div>
+                            )}
+
+                            {infoMsg && (
+                                <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/60 px-3.5 py-2.5 text-xs text-emerald-200">
+                                    {infoMsg}
+                                </div>
+                            )}
+
+                            <button
+                                id="auth-submit-btn"
+                                type="submit"
+                                disabled={loading}
+                                className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#ec1d24] to-red-600 hover:from-red-500 hover:to-rose-500 disabled:opacity-50 py-3 font-comic-display text-base font-black tracking-wider text-white shadow-[0_8px_24px_rgba(236,29,36,0.4)] transition cursor-pointer"
+                            >
+                                <Sparkles className="w-4 h-4" />
+                                <span>
+                                    {loading
+                                        ? 'Vérification S.H.I.E.L.D...'
+                                        : mode === 'login'
+                                          ? 'Entrer dans le Quartier Général'
+                                          : 'Activer mon compte (+500 Crédits)'}
+                                </span>
+                            </button>
+                        </form>
                     </div>
+                </div>
+            </div>
 
-                    {errorMsg && (
-                        <div className="rounded-lg border border-red-500/40 bg-red-950/50 px-3.5 py-2.5 text-xs text-red-300">
-                            {errorMsg}
-                        </div>
-                    )}
-
-                    {infoMsg && (
-                        <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/50 px-3.5 py-2.5 text-xs text-emerald-300">
-                            {infoMsg}
-                        </div>
-                    )}
-
-                    <button
-                        type="submit"
-                        disabled={loading}
-                        className="w-full flex items-center justify-center gap-2 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-50 py-2.5 text-sm font-semibold text-white transition cursor-pointer"
-                    >
-                        <Sparkles className="w-4 h-4" />
-                        {loading
-                            ? 'Chargement...'
-                            : mode === 'login'
-                                ? 'Entrer dans le QG'
-                                : 'Créer mon compte (500 crédits)'}
-                    </button>
-                </form>
+            <div className="relative z-20 pb-5 text-center font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">
+                MARVEL TCG • ARCHIVES COLLECTOR SÉRIE 01
             </div>
         </main>
     );

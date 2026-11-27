@@ -1,10 +1,205 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-marvel: var(--font-marvel-logo), Impact, sans-serif;
+}
+
+:root {
+  --marvel-red: #ec1d24;
+  --marvel-red-dark: #9e0e13;
+  --stark-gold: #f59e0b;
+  --uru-gold: #fbbf24;
+  --shield-cobalt: #0ea5e9;
+  --gamma-emerald: #10b981;
+  --vault-obsidian: #07080c;
+  --vault-panel: #0e1118;
+  --vault-steel: #171c28;
+}
+
 @layer base {
   html,
   body {
-    background-color: #09090b;
+    background-color: var(--vault-obsidian);
     color: #f4f4f5;
+    font-family: var(--font-sans);
     overflow-x: hidden;
   }
+}
+
+/* Typographie iconique bloc MARVEL */
+.marvel-brick {
+  font-family: var(--font-marvel-logo), Impact, sans-serif;
+  background-color: #ec1d24;
+  color: #ffffff;
+  letter-spacing: -0.035em;
+  line-height: 0.92;
+  text-transform: uppercase;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 4px 14px rgba(236, 29, 36, 0.4);
+}
+
+.font-comic-display {
+  font-family: var(--font-display), sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+/* Trame comics Ben-Day subtile (Halftone) */
+.bg-comic-halftone {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 10px 10px;
+}
+
+.bg-comic-halftone-red {
+  background-image: radial-gradient(rgba(236, 29, 36, 0.16) 1.25px, transparent 1.25px);
+  background-size: 9px 9px;
+}
+
+/* Texture métal brossé Stark / S.H.I.E.L.D. */
+.surface-vault {
+  background:
+    linear-gradient(165deg, rgba(26, 31, 44, 0.92) 0%, rgba(12, 15, 22, 0.97) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.65),
+    0 20px 45px -15px rgba(0, 0, 0, 0.75);
+}
+
+/* ==========================================================================
+   VRAIS BOOSTERS MÉTALLISÉS (FOIL PACKS PHYSIQUES)
+   ========================================================================== */
+
+/* Découpe crantée zigzag authentique (haut et bas d'un vrai sachet booster) */
+.booster-serrated-top {
+  clip-path: polygon(
+    0% 100%,
+    0% 34%,
+    2% 0%, 4% 34%, 6% 0%, 8% 34%, 10% 0%, 12% 34%, 14% 0%, 16% 34%,
+    18% 0%, 20% 34%, 22% 0%, 24% 34%, 26% 0%, 28% 34%, 30% 0%, 32% 34%,
+    34% 0%, 36% 34%, 38% 0%, 40% 34%, 42% 0%, 44% 34%, 46% 0%, 48% 34%,
+    50% 0%, 52% 34%, 54% 0%, 56% 34%, 58% 0%, 60% 34%, 62% 0%, 64% 34%,
+    66% 0%, 68% 34%, 70% 0%, 72% 34%, 74% 0%, 76% 34%, 78% 0%, 80% 34%,
+    82% 0%, 84% 34%, 86% 0%, 88% 34%, 90% 0%, 92% 34%, 94% 0%, 96% 34%,
+    98% 0%, 100% 34%,
+    100% 100%
+  );
+}
+
+.booster-serrated-bottom {
+  clip-path: polygon(
+    0% 0%,
+    100% 0%,
+    100% 66%,
+    98% 100%, 96% 66%, 94% 100%, 92% 66%, 90% 100%, 88% 66%, 86% 100%, 84% 66%,
+    82% 100%, 80% 66%, 78% 100%, 76% 66%, 74% 100%, 72% 66%, 70% 100%, 68% 66%,
+    66% 100%, 64% 66%, 62% 100%, 60% 66%, 58% 100%, 56% 66%, 54% 100%, 52% 66%,
+    50% 100%, 48% 66%, 46% 100%, 44% 66%, 42% 100%, 40% 66%, 38% 100%, 36% 66%,
+    34% 100%, 32% 66%, 30% 100%, 28% 66%, 26% 100%, 24% 66%, 22% 100%, 20% 66%,
+    18% 100%, 16% 66%, 14% 100%, 12% 66%, 10% 100%, 8% 66%, 6% 100%, 4% 66%,
+    2% 100%, 0% 66%
+  );
+}
+
+/* Rainures verticales pressées à chaud sur la soudure aluminium */
+.booster-crimp-ridges {
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.24) 0px,
+      rgba(255, 255, 255, 0.05) 1.5px,
+      rgba(0, 0, 0, 0.42) 3px,
+      rgba(255, 255, 255, 0.14) 4.5px
+    );
+}
+
+/* Volume cylindrique bombé d'un vrai sachet Mylar rempli de cartes */
+.booster-pillow-shading {
+  background:
+    /* Plis de tension en haut et en bas près des soudures */
+    linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0.62) 0%,
+      rgba(255, 255, 255, 0.14) 3.5%,
+      rgba(0, 0, 0, 0.12) 8%,
+      transparent 20%,
+      transparent 80%,
+      rgba(0, 0, 0, 0.18) 92%,
+      rgba(255, 255, 255, 0.12) 96.5%,
+      rgba(0, 0, 0, 0.68) 100%
+    ),
+    /* Courbure latérale gauche/droite du sachet métallisé */
+    linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.72) 0%,
+      rgba(255, 255, 255, 0.22) 5.5%,
+      rgba(0, 0, 0, 0.16) 11%,
+      transparent 24%,
+      transparent 76%,
+      rgba(0, 0, 0, 0.18) 89%,
+      rgba(255, 255, 255, 0.2) 94.5%,
+      rgba(0, 0, 0, 0.76) 100%
+    );
+}
+
+/* Plis froissés subtils d'emballage aluminium aux 4 coins */
+.booster-foil-crinkles {
+  background:
+    linear-gradient(128deg, rgba(255, 255, 255, 0.22) 0%, transparent 16%),
+    linear-gradient(232deg, rgba(255, 255, 255, 0.18) 0%, transparent 15%),
+    linear-gradient(312deg, rgba(255, 255, 255, 0.16) 0%, transparent 16%),
+    linear-gradient(48deg, rgba(255, 255, 255, 0.15) 0%, transparent 15%);
+}
+
+/* Reflet métallique balayant le film foil */
+@keyframes foilSweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  45%,
+  100% {
+    transform: translateX(220%) skewX(-22deg);
+  }
+}
+
+.animate-foil-sweep {
+  animation: foilSweep 5.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes cardMythicShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.mythic-foil-sheen {
+  background-size: 220% 220%;
+  animation: cardMythicShimmer 6s ease infinite;
+}
+
+/* Biseau octogonal Stark / Marvel Snap pour cartes et badges */
+.clip-chamfer {
+  clip-path: polygon(
+    12px 0%,
+    calc(100% - 12px) 0%,
+    100% 12px,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    12px 100%,
+    0% calc(100% - 12px),
+    0% 12px
+  );
+}
+
+.clip-hex-badge {
+  clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
 }

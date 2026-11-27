@@ -10,11 +10,29 @@ export interface PackDefinition {
     weights: Record<CardRarity, number>;
 }
 
+export interface PackVisualTheme {
+    editionTag: string;
+    shortTitle: string;
+    seriesLabel: string;
+    lotCode: string;
+    barcode: string;
+    artworkUrl: string;
+    guaranteeBadge: string;
+    crimpGradient: string;
+    foilOverlay: string;
+    pedestalGlow: string;
+    sealBg: string;
+    sealText: string;
+    ctaGradient: string;
+    ctaText: string;
+    accentHex: string;
+}
+
 export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
     free: {
         id: 'free',
         name: 'Booster Quotidien S.H.I.E.L.D.',
-        description: '3 cartes gratuites toutes les 4 heures.',
+        description: '3 cartes tactiques gratuites livrées par héliporteur toutes les 4 heures.',
         cost: 0,
         cardCount: 3,
         cooldownMinutes: 240, // 4 heures
@@ -28,8 +46,8 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
     },
     standard: {
         id: 'standard',
-        name: 'Booster Standard',
-        description: '5 cartes Marvel avec chances équilibrées.',
+        name: 'Booster Marvel Origins',
+        description: '5 cartes officielles Marvel Comics avec chances équilibrées de tirage.',
         cost: 100,
         cardCount: 5,
         weights: {
@@ -43,7 +61,7 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
     elite: {
         id: 'elite',
         name: 'Booster Élite Avengers',
-        description: '5 cartes avec taux Épique, Légendaire et Mythique boostés.',
+        description: '5 cartes collector en foil doré avec taux Épique, Légendaire et Mythique survoltés.',
         cost: 280,
         cardCount: 5,
         weights: {
@@ -56,6 +74,69 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
     },
 };
 
+export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
+    free: {
+        editionTag: 'RAVITAILLEMENT TACTIQUE',
+        shortTitle: 'S.H.I.E.L.D. OPS',
+        seriesLabel: 'DIVISION RECON • SÉRIE 01',
+        lotCode: 'SHD-04H-DROP',
+        barcode: '7 59606 00104 9',
+        artworkUrl: '/boosters/shield-pack.jpg',
+        guaranteeBadge: 'DOTATION AGENT',
+        crimpGradient:
+            'linear-gradient(90deg, #334155 0%, #94a3b8 22%, #cbd5e1 48%, #64748b 78%, #1e293b 100%)',
+        foilOverlay:
+            'linear-gradient(135deg, rgba(14, 165, 233, 0.28) 0%, rgba(226, 232, 240, 0.12) 45%, rgba(15, 23, 42, 0.45) 100%)',
+        pedestalGlow: 'radial-gradient(ellipse at center, rgba(14, 165, 233, 0.34), transparent 70%)',
+        sealBg: 'linear-gradient(135deg, #0284c7 0%, #0f172a 100%)',
+        sealText: 'text-sky-200',
+        ctaGradient:
+            'bg-gradient-to-r from-sky-600 via-sky-500 to-cyan-500 hover:from-sky-500 hover:to-cyan-400',
+        ctaText: 'text-slate-950',
+        accentHex: '#38bdf8',
+    },
+    standard: {
+        editionTag: 'ÉDITION COMICS OFFICIELLE',
+        shortTitle: 'MARVEL ORIGINS',
+        seriesLabel: 'TRUE BELIEVERS • SÉRIE 01',
+        lotCode: 'MVL-STD-1961',
+        barcode: '7 59606 01961 8',
+        artworkUrl: '/boosters/standard-pack.jpg',
+        guaranteeBadge: 'ÉDITION FOIL',
+        crimpGradient:
+            'linear-gradient(90deg, #7f1d1d 0%, #ef4444 24%, #fca5a5 50%, #dc2626 76%, #450a0a 100%)',
+        foilOverlay:
+            'linear-gradient(135deg, rgba(236, 29, 36, 0.34) 0%, rgba(251, 191, 36, 0.14) 50%, rgba(24, 24, 27, 0.45) 100%)',
+        pedestalGlow: 'radial-gradient(ellipse at center, rgba(236, 29, 36, 0.42), transparent 70%)',
+        sealBg: 'linear-gradient(135deg, #ec1d24 0%, #7f1d1d 100%)',
+        sealText: 'text-white',
+        ctaGradient:
+            'bg-gradient-to-r from-[#ec1d24] via-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500',
+        ctaText: 'text-white',
+        accentHex: '#ec1d24',
+    },
+    elite: {
+        editionTag: 'COLLECTOR OMEGA FOIL',
+        shortTitle: 'AVENGERS ÉLITE',
+        seriesLabel: 'MASTERPIECES • SÉRIE 01',
+        lotCode: 'AVG-ELT-9999',
+        barcode: '7 59606 09999 3',
+        artworkUrl: '/boosters/elite-pack.jpg',
+        guaranteeBadge: 'TAUX BOOSTÉS ×3',
+        crimpGradient:
+            'linear-gradient(90deg, #78350f 0%, #f59e0b 22%, #fef08a 50%, #d97706 78%, #451a03 100%)',
+        foilOverlay:
+            'linear-gradient(135deg, rgba(251, 191, 36, 0.36) 0%, rgba(236, 29, 36, 0.22) 52%, rgba(24, 15, 5, 0.48) 100%)',
+        pedestalGlow: 'radial-gradient(ellipse at center, rgba(245, 158, 11, 0.45), transparent 70%)',
+        sealBg: 'linear-gradient(135deg, #fbbf24 0%, #b45309 100%)',
+        sealText: 'text-amber-950',
+        ctaGradient:
+            'bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 hover:from-amber-300 hover:to-amber-400',
+        ctaText: 'text-zinc-950',
+        accentHex: '#fbbf24',
+    },
+};
+
 export const RECYCLE_VALUES: Record<CardRarity, number> = {
     common: 10,
     rare: 25,
@@ -63,6 +144,227 @@ export const RECYCLE_VALUES: Record<CardRarity, number> = {
     legendary: 150,
     mythic: 400,
 };
+
+export const RARITY_METADATA: Record<
+    CardRarity,
+    {
+        label: string;
+        rank: number;
+        colorText: string;
+        dotColor: string;
+        barColor: string;
+    }
+> = {
+    common: {
+        label: 'Commune',
+        rank: 1,
+        colorText: 'text-slate-300',
+        dotColor: 'bg-slate-400',
+        barColor: 'bg-slate-400',
+    },
+    rare: {
+        label: 'Rare',
+        rank: 2,
+        colorText: 'text-sky-400',
+        dotColor: 'bg-sky-400',
+        barColor: 'bg-sky-400',
+    },
+    epic: {
+        label: 'Épique',
+        rank: 3,
+        colorText: 'text-emerald-400',
+        dotColor: 'bg-emerald-400',
+        barColor: 'bg-emerald-400',
+    },
+    legendary: {
+        label: 'Légendaire',
+        rank: 4,
+        colorText: 'text-amber-400',
+        dotColor: 'bg-amber-400',
+        barColor: 'bg-amber-400',
+    },
+    mythic: {
+        label: 'Mythique',
+        rank: 5,
+        colorText: 'text-red-400',
+        dotColor: 'bg-[#ec1d24]',
+        barColor: 'bg-gradient-to-r from-[#ec1d24] to-amber-400',
+    },
+};
+
+/**
+ * Pool de démonstration fidèle au catalogue Marvel (utilisé uniquement pour l'aperçu hors-ligne / visiteur non connecté)
+ */
+export const DEMO_SHOWCASE_CARDS: MarvelCard[] = [
+    {
+        id: 346,
+        name: 'Iron Man',
+        full_name: 'Tony Stark',
+        image_url: 'https://cdn.jsdelivr.net/gh/akabab/superhero-api@0.3.0/api/images/lg/346-iron-man.jpg',
+        alignment: 'good',
+        intelligence: 100,
+        strength: 85,
+        speed: 58,
+        durability: 85,
+        power: 100,
+        combat: 64,
+        rarity: 'legendary',
+    },
+    {
+        id: 620,
+        name: 'Spider-Man',
+        full_name: 'Peter Parker',
+        image_url: 'https://cdn.jsdelivr.net/gh/akabab/superhero-api@0.3.0/api/images/lg/620-spider-man.jpg',
+        alignment: 'good',
+        intelligence: 90,
+        strength: 55,
+        speed: 67,
+        durability: 75,
+        power: 74,
+        combat: 85,
+        rarity: 'epic',
+    },
+    {
+        id: 659,
+        name: 'Thor',
+        full_name: 'Thor Odinson',
+        image_url: 'https://cdn.jsdelivr.net/gh/akabab/superhero-api@0.3.0/api/images/lg/659-thor.jpg',
+        alignment: 'good',
+        intelligence: 69,
+        strength: 100,
+        speed: 83,
+        durability: 100,
+        power: 100,
+        combat: 100,
+        rarity: 'mythic',
+    },
+    {
+        id: 655,
+        name: 'Thanos',
+        full_name: 'Thanos de Titan',
+        image_url: 'https://cdn.jsdelivr.net/gh/akabab/superhero-api@0.3.0/api/images/lg/655-thanos.jpg',
+        alignment: 'bad',
+        intelligence: 100,
+        strength: 100,
+        speed: 33,
+        durability: 100,
+        power: 100,
+        combat: 80,
+        rarity: 'legendary',
+    },
+    {
+        id: 717,
+        name: 'Wolverine',
+        full_name: 'Logan',
+        image_url: 'https://cdn.jsdelivr.net/gh/akabab/superhero-api@0.3.0/api/images/lg/717-wolverine.jpg',
+        alignment: 'good',
+        intelligence: 63,
+        strength: 32,
+        speed: 50,
+        durability: 100,
+        power: 89,
+        combat: 100,
+        rarity: 'epic',
+    },
+    {
+        id: 222,
+        name: 'Doctor Doom',
+        full_name: 'Victor von Doom',
+        image_url: 'https://cdn.jsdelivr.net/gh/akabab/superhero-api@0.3.0/api/images/lg/222-doctor-doom.jpg',
+        alignment: 'bad',
+        intelligence: 100,
+        strength: 32,
+        speed: 20,
+        durability: 100,
+        power: 100,
+        combat: 84,
+        rarity: 'epic',
+    },
+    {
+        id: 106,
+        name: 'Black Panther',
+        full_name: "T'Challa",
+        image_url: 'https://cdn.jsdelivr.net/gh/akabab/superhero-api@0.3.0/api/images/lg/106-black-panther.jpg',
+        alignment: 'good',
+        intelligence: 88,
+        strength: 16,
+        speed: 30,
+        durability: 60,
+        power: 41,
+        combat: 100,
+        rarity: 'rare',
+    },
+    {
+        id: 149,
+        name: 'Captain America',
+        full_name: 'Steve Rogers',
+        image_url: 'https://cdn.jsdelivr.net/gh/akabab/superhero-api@0.3.0/api/images/lg/149-captain-america.jpg',
+        alignment: 'good',
+        intelligence: 69,
+        strength: 19,
+        speed: 38,
+        durability: 55,
+        power: 60,
+        combat: 100,
+        rarity: 'rare',
+    },
+    {
+        id: 213,
+        name: 'Deadpool',
+        full_name: 'Wade Wilson',
+        image_url: 'https://cdn.jsdelivr.net/gh/akabab/superhero-api@0.3.0/api/images/lg/213-deadpool.jpg',
+        alignment: 'neutral',
+        intelligence: 69,
+        strength: 32,
+        speed: 50,
+        durability: 100,
+        power: 100,
+        combat: 100,
+        rarity: 'epic',
+    },
+    {
+        id: 107,
+        name: 'Black Widow',
+        full_name: 'Natasha Romanoff',
+        image_url: 'https://cdn.jsdelivr.net/gh/akabab/superhero-api@0.3.0/api/images/lg/107-black-widow.jpg',
+        alignment: 'good',
+        intelligence: 75,
+        strength: 13,
+        speed: 33,
+        durability: 30,
+        power: 36,
+        combat: 100,
+        rarity: 'common',
+    },
+    {
+        id: 313,
+        name: 'Hawkeye',
+        full_name: 'Clint Barton',
+        image_url: 'https://cdn.jsdelivr.net/gh/akabab/superhero-api@0.3.0/api/images/lg/313-hawkeye.jpg',
+        alignment: 'good',
+        intelligence: 56,
+        strength: 12,
+        speed: 21,
+        durability: 10,
+        power: 29,
+        combat: 80,
+        rarity: 'common',
+    },
+    {
+        id: 601,
+        name: 'Silver Surfer',
+        full_name: 'Norrin Radd',
+        image_url: 'https://cdn.jsdelivr.net/gh/akabab/superhero-api@0.3.0/api/images/lg/601-silver-surfer.jpg',
+        alignment: 'good',
+        intelligence: 56,
+        strength: 100,
+        speed: 100,
+        durability: 90,
+        power: 100,
+        combat: 32,
+        rarity: 'legendary',
+    },
+];
 
 export function rollRarity(weights: Record<CardRarity, number>): CardRarity {
     const entries = Object.entries(weights) as [CardRarity, number][];
@@ -95,7 +397,7 @@ export function drawCardsFromPool(
     const drawn: MarvelCard[] = [];
 
     for (let i = 0; i < pack.cardCount; i++) {
-        let targetRarity = rollRarity(pack.weights);
+        const targetRarity = rollRarity(pack.weights);
 
         // Sécurité si jamais un pool de rareté est vide
         let pool = byRarity[targetRarity];

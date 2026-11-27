@@ -1,0 +1,538 @@
+'use client';
+
+import React, { useRef, useState } from 'react';
+import Image from 'next/image';
+import {
+    motion,
+    useMotionTemplate,
+    useMotionValue,
+    useSpring,
+} from 'framer-motion';
+import { PackType } from '@/types/tcg';
+import {
+    PACK_DEFINITIONS,
+    PACK_VISUALS,
+    RARITY_METADATA,
+} from '@/services/tcg-config';
+import {
+    Clock,
+    Coins,
+    Eye,
+    RotateCw,
+    Scissors,
+    Sparkles,
+} from 'lucide-react';
+
+interface FoilBoosterVisualProps {
+    packType: PackType;
+    flipped?: boolean;
+    hideTopSeal?: boolean;
+    interactiveTilt?: boolean;
+    size?: 'md' | 'lg';
+    onClickPack?: () => void;
+}
+
+/**
+ * Représentation physique réaliste d'un vrai sachet booster scellé en aluminium/Mylar :
+ * - Soudures thermiques crantées (haut & bas) avec rainures pressées verticales
+ * - Encoche latérale de déchirure ("tear notch")
+ * - Courbure cylindrique bombée autour du paquet de cartes rigides à l'intérieur
+ * - Reflet spéculaire métallique + holographique réactif en 3D
+ * - Verso authentique avec languette centrale de soudure dorsale ("fin seal"), taux officiels & code-barres
+ */
+export function FoilBoosterVisual({
+    packType,
+    flipped = false,
+    hideTopSeal = false,
+    interactiveTilt = true,
+    size = 'md',
+    onClickPack,
+}: FoilBoosterVisualProps) {
+    const def = PACK_DEFINITIONS[packType];
+    const vis = PACK_VISUALS[packType];
+    const wrapperRef = useRef<HTMLDivElement>(null);
+
+    const glareX = useMotionValue(50);
+    const glareY = useMotionValue(35);
+    const bandPos = useMotionValue(45);
+
+    const tiltX = useSpring(useMotionValue(0), { stiffness: 220, damping: 20 });
+    const tiltY = useSpring(useMotionValue(0), { stiffness: 220, damping: 20 });
+
+    const specularGlare = useMotionTemplate`radial-gradient(circle at ${glareX}% ${glareY}%, rgba(255,255,255,0.58) 0%, rgba(255,255,255,0.16) 26%, transparent 60%)`;
+    const foilRibbon = useMotionTemplate`linear-gradient(118deg, transparent ${bandPos}%, rgba(255,255,255,0.34) calc(${bandPos}% + 8%), rgba(251,191,36,0.22) calc(${bandPos}% + 14%), transparent calc(${bandPos}% + 24%))`;
+
+    function handleMouseMove(e: React.MouseEvent<HTMLDivElement>) {
+        if (!interactiveTilt || !wrapperRef.current) return;
+        const rect = wrapperRef.current.getBoundingClientRect();
+        const xPct = (e.clientX - rect.left) / rect.width;
+        const yPct = (e.clientY - rect.top) / rect.height;
+
+        glareX.set(xPct * 100);
+        glareY.set(yPct * 100);
+        bandPos.set(10 + xPct * 65);
+
+        tiltX.set((0.5 - yPct) * 18);
+        tiltY.set((xPct - 0.5) * 22);
+    }
+
+    function handleMouseLeave() {
+        tiltX.set(0);
+        tiltY.set(0);
+        glareX.set(50);
+        glareY.set(35);
+        bandPos.set(45);
+    }
+
+    const dimensions =
+        size === 'lg'
+            ? 'w-[276px] sm:w-[300px] h-[440px] sm:h-[472px]'
+            : 'w-[258px] sm:w-[272px] h-[416px] sm:h-[436px]';
+
+    const rarityOrder = ['mythic', 'legendary', 'epic', 'rare', 'common'] as const;
+
+    return (
+        <div
+            ref={wrapperRef}
+            onMouseMove={handleMouseMove}
+            onMouseLeave={handleMouseLeave}
+            onClick={onClickPack}
+            style={{ perspective: 1200 }}
+            className={`relative mx-auto select-none drop-shadow-[0_28px_36px_rgba(0,0,0,0.88)] ${dimensions} ${
+                onClickPack ? 'cursor-pointer' : ''
+            }`}
+        >
+            <motion.div
+                style={{
+                    rotateX: tiltX,
+                    rotateY: tiltY,
+                    transformStyle: 'preserve-3d',
+                }}
+                className="relative h-full w-full"
+            >
+                <motion.div
+                    animate={{ rotateY: flipped ? 180 : 0 }}
+                    transition={{ type: 'spring', stiffness: 180, damping: 22 }}
+                    style={{ transformStyle: 'preserve-3d' }}
+                    className="relative h-full w-full"
+                >
+                    {/* =========================================================
+                        FACE AVANT DU BOOSTER PHYSIQUE
+                       ========================================================= */}
+                    <div
+                        style={{
+                            backfaceVisibility: 'hidden',
+                            WebkitBackfaceVisibility: 'hidden',
+                            transform: 'translateZ(1px)',
+                        }}
+                        className="absolute inset-0 flex flex-col"
+                    >
+                        {/* 1. SOUDURE THERMIQUE SUPÉRIEURE CRANTÉE */}
+                        {!hideTopSeal ? (
+                            <div
+                                style={{ background: vis.crimpGradient }}
+                                className="relative h-7 w-full shrink-0 booster-serrated-top overflow-hidden border-b border-black/70 shadow-[0_3px_6px_rgba(0,0,0,0.65)] z-20"
+                            >
+                                <div className="absolute inset-0 booster-crimp-ridges opacity-85" />
+                                <div className="relative z-10 flex h-full items-end justify-between px-3 pb-1 font-mono text-[8px] font-bold tracking-[0.18em] text-white/85 drop-shadow">
+                                    <span>{vis.lotCode}</span>
+                                    <span>SEALED FOIL</span>
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="h-7 w-full shrink-0" />
+                        )}
+
+                        {/* 2. CORPS BOMBÉ EN ALUMINIUM / MYLAR DU SACHET */}
+                        <div className="relative flex-1 w-full overflow-hidden bg-zinc-950">
+                            {/* Illustration comic-book plein cadre */}
+                            <Image
+                                src={vis.artworkUrl}
+                                alt={def.name}
+                                fill
+                                sizes="300px"
+                                draggable={false}
+                                className="object-cover object-center scale-[1.03] saturate-115 contrast-105"
+                            />
+
+                            {/* Vernis métallisé léger selon l'édition */}
+                            <div
+                                style={{ background: vis.foilOverlay }}
+                                className="pointer-events-none absolute inset-0 mix-blend-soft-light opacity-80"
+                            />
+
+                            {/* Vignettage haut & bas ciblé pour lisibilité sans assombrir le centre */}
+                            <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.68)_0%,rgba(0,0,0,0.12)_26%,rgba(0,0,0,0.06)_64%,rgba(0,0,0,0.88)_100%)]" />
+
+                            {/* Relief subtil du paquet de cartes rigides scellé à l'intérieur */}
+                            <div className="pointer-events-none absolute inset-x-5 inset-y-6 rounded-md border border-white/[0.12] shadow-[inset_0_0_18px_rgba(0,0,0,0.35)]" />
+
+                            {/* Ombrage cylindrique 3D & plis métalliques d'angle */}
+                            <div className="pointer-events-none absolute inset-0 booster-pillow-shading z-10" />
+                            <div className="pointer-events-none absolute inset-0 booster-foil-crinkles z-10" />
+
+                            {/* Balayage lumineux périodique sur le film aluminium */}
+                            <div className="pointer-events-none absolute inset-0 overflow-hidden z-20">
+                                <div className="h-full w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent animate-foil-sweep" />
+                            </div>
+
+                            {/* Reflets spéculaires dynamiques au survol */}
+                            <motion.div
+                                style={{ background: specularGlare }}
+                                className="pointer-events-none absolute inset-0 z-20 mix-blend-screen opacity-55"
+                            />
+                            <motion.div
+                                style={{ background: foilRibbon }}
+                                className="pointer-events-none absolute inset-0 z-20 mix-blend-color-dodge opacity-55"
+                            />
+
+                            {/* Encoche latérale de déchirure ("Tear Notch") en haut à droite */}
+                            <div
+                                title="Encoche d'ouverture"
+                                className="pointer-events-none absolute right-0 top-2.5 z-30 flex items-center"
+                            >
+                                <span className="mr-1 font-mono text-[7px] font-bold uppercase tracking-widest text-white/85 drop-shadow">
+                                    TEAR ▸
+                                </span>
+                                <div className="h-2.5 w-2 bg-[#07080c] [clip-path:polygon(100%_0,0_50%,100%_100%)]" />
+                            </div>
+
+                            {/* CONTENU IMPRIMÉ SUR LE SACHET AVANT */}
+                            <div className="relative z-20 flex h-full flex-col justify-between px-4 py-3.5">
+                                {/* En-tête officiel MARVEL TCG */}
+                                <div className="flex flex-col items-center text-center">
+                                    <div className="rounded border border-white/25 bg-black/70 px-2 py-0.5 font-mono text-[8px] font-bold tracking-[0.2em] text-zinc-100 backdrop-blur-sm">
+                                        {vis.editionTag}
+                                    </div>
+
+                                    <div className="mt-2 flex items-center gap-1.5">
+                                        <span className="marvel-brick px-2.5 py-0.5 text-2xl tracking-tight">
+                                            MARVEL
+                                        </span>
+                                        <span className="rounded bg-black/85 border border-white/30 px-1.5 py-0.5 font-comic-display text-sm font-black tracking-widest text-white">
+                                            TCG
+                                        </span>
+                                    </div>
+                                    <span className="mt-1 font-mono text-[8px] font-bold tracking-[0.22em] text-zinc-200 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+                                        {vis.seriesLabel}
+                                    </span>
+                                </div>
+
+                                {/* Bas du sachet : Titre Comics + Sceau métallique embossé */}
+                                <div className="space-y-2">
+                                    <div className="flex items-end justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <span className="inline-block rounded-sm bg-[#ec1d24] px-1.5 py-[1px] font-mono text-[8px] font-bold uppercase tracking-wider text-white shadow">
+                                                {vis.guaranteeBadge}
+                                            </span>
+                                            <h3 className="mt-1 font-comic-display italic text-[26px] leading-[0.92] font-black text-white drop-shadow-[0_3px_10px_rgba(0,0,0,0.95)]">
+                                                {vis.shortTitle}
+                                            </h3>
+                                        </div>
+
+                                        {/* Macaron métallique embossé "X CARTES" */}
+                                        <div
+                                            style={{ background: vis.sealBg }}
+                                            className={`shrink-0 flex h-14 w-14 flex-col items-center justify-center rounded-full border-2 border-white/60 shadow-[0_6px_16px_rgba(0,0,0,0.85),inset_0_1px_2px_rgba(255,255,255,0.6)] ${vis.sealText}`}
+                                        >
+                                            <span className="font-comic-display text-xl font-black leading-none">
+                                                {def.cardCount}
+                                            </span>
+                                            <span className="font-mono text-[7px] font-extrabold tracking-widest uppercase">
+                                                CARTES
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex items-center justify-between border-t border-white/20 pt-1.5 font-mono text-[7.5px] tracking-wider text-zinc-200/90">
+                                        <span>© MARVEL ARCHIVES</span>
+                                        <span>FOIL COLLECTOR PACK</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* 3. SOUDURE THERMIQUE INFÉRIEURE CRANTÉE */}
+                        <div
+                            style={{ background: vis.crimpGradient }}
+                            className="relative h-6 w-full shrink-0 booster-serrated-bottom overflow-hidden border-t border-black/75 z-20"
+                        >
+                            <div className="absolute inset-0 booster-crimp-ridges opacity-85" />
+                        </div>
+                    </div>
+
+                    {/* =========================================================
+                        VERSO DU BOOSTER PHYSIQUE (SOUDURE DORSALE & TAUX)
+                       ========================================================= */}
+                    <div
+                        style={{
+                            backfaceVisibility: 'hidden',
+                            WebkitBackfaceVisibility: 'hidden',
+                            transform: 'rotateY(180deg) translateZ(1px)',
+                        }}
+                        className="absolute inset-0 flex flex-col"
+                    >
+                        {/* Soudure supérieure verso */}
+                        <div
+                            style={{ background: vis.crimpGradient }}
+                            className="relative h-7 w-full shrink-0 booster-serrated-top overflow-hidden border-b border-black/70 z-20"
+                        >
+                            <div className="absolute inset-0 booster-crimp-ridges opacity-85" />
+                        </div>
+
+                        {/* Corps verso avec languette centrale de soudure dorsale ("Back Fin Seal") */}
+                        <div className="relative flex-1 w-full overflow-hidden bg-gradient-to-b from-[#161b26] via-[#0d1018] to-[#090b10] px-4 py-3.5 text-left">
+                            <div className="pointer-events-none absolute inset-0 booster-pillow-shading z-20 opacity-85" />
+
+                            {/* Languette verticale centrale de soudure arrière typique d'un vrai sachet */}
+                            <div className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-3.5 bg-gradient-to-r from-black/55 via-white/[0.09] to-black/70 border-x border-white/[0.08] shadow-[4px_0_10px_rgba(0,0,0,0.65)] z-10" />
+
+                            <div className="relative z-30 flex h-full flex-col justify-between">
+                                <div>
+                                    <div className="flex items-center justify-between border-b border-white/15 pb-2">
+                                        <div className="flex items-center gap-1.5">
+                                            <span className="marvel-brick px-1.5 py-0.5 text-xs">
+                                                MARVEL
+                                            </span>
+                                            <span className="font-comic-display text-xs font-extrabold tracking-wider text-white">
+                                                {vis.shortTitle}
+                                            </span>
+                                        </div>
+                                        <span className="font-mono text-[9px] font-bold text-zinc-400">
+                                            {def.cardCount} CARTES / PACK
+                                        </span>
+                                    </div>
+
+                                    <p className="mt-2 text-[11px] leading-snug text-zinc-300 bg-black/45 rounded-lg p-2 border border-white/[0.06]">
+                                        {def.description}
+                                    </p>
+
+                                    {/* Tableau officiel des taux imprimé au dos du sachet */}
+                                    <div className="mt-2.5 rounded-lg border border-white/15 bg-black/70 p-2.5 backdrop-blur-sm space-y-1.5">
+                                        <div className="font-mono text-[9px] font-bold uppercase tracking-widest text-zinc-300 border-b border-white/10 pb-1">
+                                            Taux Officiels de Tirage
+                                        </div>
+                                        {rarityOrder.map((rar) => {
+                                            const meta = RARITY_METADATA[rar];
+                                            const pct = def.weights[rar];
+                                            return (
+                                                <div key={rar} className="space-y-0.5">
+                                                    <div className="flex items-center justify-between text-[10px]">
+                                                        <span
+                                                            className={`font-semibold ${meta.colorText}`}
+                                                        >
+                                                            {meta.label}
+                                                        </span>
+                                                        <span className="font-mono font-bold text-white">
+                                                            {pct}%
+                                                        </span>
+                                                    </div>
+                                                    <div className="h-1 w-full rounded-full bg-zinc-800 overflow-hidden">
+                                                        <div
+                                                            style={{
+                                                                width: `${Math.min(100, pct * 1.4)}%`,
+                                                            }}
+                                                            className={`h-full rounded-full ${meta.barColor}`}
+                                                        />
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+
+                                {/* Code-barres collector UPC imprimé en bas du sachet */}
+                                <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
+                                    <div className="font-mono text-[8px] leading-tight text-zinc-400">
+                                        <div>S.H.I.E.L.D. VERIFIED</div>
+                                        <div>LOT: {vis.lotCode}</div>
+                                    </div>
+
+                                    <div className="rounded bg-white px-2 py-1 text-zinc-950 shadow">
+                                        <div
+                                            className="h-4 w-24"
+                                            style={{
+                                                backgroundImage:
+                                                    'repeating-linear-gradient(90deg, #09090b 0px, #09090b 1.5px, transparent 1.5px, transparent 3px, #09090b 3px, #09090b 4px, transparent 4px, transparent 6.5px)',
+                                            }}
+                                        />
+                                        <div className="mt-0.5 text-center font-mono text-[7px] font-bold tracking-widest">
+                                            {vis.barcode}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Soudure inférieure verso */}
+                        <div
+                            style={{ background: vis.crimpGradient }}
+                            className="relative h-6 w-full shrink-0 booster-serrated-bottom overflow-hidden border-t border-black/75 z-20"
+                        >
+                            <div className="absolute inset-0 booster-crimp-ridges opacity-85" />
+                        </div>
+                    </div>
+                </motion.div>
+            </motion.div>
+        </div>
+    );
+}
+
+interface BoosterPackCardProps {
+    packType: PackType;
+    isLoggedIn: boolean;
+    isCoolingDown: boolean;
+    cooldownText: string;
+    notEnoughCredits: boolean;
+    isBusy: boolean;
+    isOpeningThis: boolean;
+    onOpenPack: (packType: PackType) => void;
+    onDemoOpen?: (packType: PackType) => void;
+}
+
+export function BoosterPackCard({
+    packType,
+    isLoggedIn,
+    isCoolingDown,
+    cooldownText,
+    notEnoughCredits,
+    isBusy,
+    isOpeningThis,
+    onOpenPack,
+    onDemoOpen,
+}: BoosterPackCardProps) {
+    const [flipped, setFlipped] = useState(false);
+    const def = PACK_DEFINITIONS[packType];
+    const vis = PACK_VISUALS[packType];
+    const isFree = packType === 'free';
+
+    const canTriggerPrimary = !isBusy && !isCoolingDown && !notEnoughCredits;
+
+    return (
+        <article className="group relative flex flex-col items-center rounded-2xl border border-white/[0.08] surface-vault px-5 pb-6 pt-7 transition-transform duration-300 hover:-translate-y-1">
+            {/* En-tête du présentoir : Nom & Prix / Statut */}
+            <div className="mb-5 flex w-full items-center justify-between gap-2">
+                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                    {def.cardCount} Cartes • Foil
+                </span>
+
+                {isFree ? (
+                    <span className="rounded-md border border-sky-400/35 bg-sky-500/15 px-2.5 py-1 font-comic-display text-xs font-extrabold tracking-wider text-sky-200">
+                        DOTATION GRATUITE
+                    </span>
+                ) : (
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/35 bg-amber-500/15 px-2.5 py-1 font-mono text-xs font-bold text-amber-200">
+                        <Coins className="w-3.5 h-3.5 text-amber-400" />
+                        {def.cost} CR
+                    </span>
+                )}
+            </div>
+
+            {/* Scène d'exposition du vrai sachet booster flottant au-dessus de son socle */}
+            <div className="relative my-1 flex w-full flex-col items-center">
+                {/* Halo lumineux de socle */}
+                <div
+                    style={{ background: vis.pedestalGlow }}
+                    className="pointer-events-none absolute -bottom-3 h-20 w-56 blur-xl transition-opacity duration-500 opacity-75 group-hover:opacity-100"
+                />
+
+                <motion.div
+                    animate={{ y: [0, -6, 0] }}
+                    transition={{
+                        duration: packType === 'elite' ? 4.2 : packType === 'standard' ? 4.8 : 5.2,
+                        repeat: Infinity,
+                        ease: 'easeInOut',
+                    }}
+                >
+                    <FoilBoosterVisual
+                        packType={packType}
+                        flipped={flipped}
+                        onClickPack={() => {
+                            if (canTriggerPrimary) {
+                                onOpenPack(packType);
+                            } else {
+                                setFlipped((f) => !f);
+                            }
+                        }}
+                    />
+                </motion.div>
+
+                {/* Socle métallique elliptique sous le sachet */}
+                <div className="mt-4 h-3 w-48 rounded-full bg-black/85 blur-[3px]" />
+            </div>
+
+            {/* Titre & Bouton retourner le sachet */}
+            <div className="mt-4 w-full text-center space-y-1.5">
+                <h2 className="font-comic-display text-2xl font-black tracking-wide text-white">
+                    {def.name}
+                </h2>
+                <p className="text-xs text-zinc-400 line-clamp-2 min-h-[32px]">
+                    {def.description}
+                </p>
+
+                <div className="pt-1 flex items-center justify-center">
+                    <button
+                        type="button"
+                        onClick={() => setFlipped((prev) => !prev)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] hover:bg-white/[0.1] px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-300 hover:text-white transition cursor-pointer"
+                    >
+                        <RotateCw
+                            className={`w-3 h-3 transition-transform duration-300 ${
+                                flipped ? 'rotate-180 text-amber-400' : ''
+                            }`}
+                        />
+                        {flipped ? 'Voir la face avant' : 'Retourner le sachet (Taux)'}
+                    </button>
+                </div>
+            </div>
+
+            {/* Actions d'ouverture */}
+            <div className="mt-5 w-full space-y-2">
+                <button
+                    id={`open-pack-btn-${packType}`}
+                    type="button"
+                    disabled={isBusy || isCoolingDown || notEnoughCredits}
+                    onClick={() => onOpenPack(packType)}
+                    className={`w-full flex items-center justify-center gap-2 rounded-xl py-3.5 px-4 font-comic-display text-base font-black tracking-wider shadow-lg transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${vis.ctaGradient} ${vis.ctaText}`}
+                >
+                    {isOpeningThis ? (
+                        <>
+                            <Sparkles className="w-4 h-4 animate-spin" />
+                            <span>Préparation du sachet...</span>
+                        </>
+                    ) : isCoolingDown ? (
+                        <>
+                            <Clock className="w-4 h-4" />
+                            <span className="font-mono text-sm">{cooldownText}</span>
+                        </>
+                    ) : notEnoughCredits ? (
+                        <span>Crédits S.H.I.E.L.D. insuffisants</span>
+                    ) : (
+                        <>
+                            <Scissors className="w-4 h-4" />
+                            <span>
+                                {isLoggedIn
+                                    ? 'Déchirer le booster'
+                                    : 'Se connecter pour ouvrir'}
+                            </span>
+                        </>
+                    )}
+                </button>
+
+                {/* Mode Aperçu immédiat pour les visiteurs non connectés */}
+                {!isLoggedIn && onDemoOpen && (
+                    <button
+                        id={`demo-pack-btn-${packType}`}
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => onDemoOpen(packType)}
+                        className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] py-2 text-xs font-semibold text-zinc-300 hover:text-white transition cursor-pointer"
+                    >
+                        <Eye className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Simuler l&apos;ouverture (Aperçu gratuit)</span>
+                    </button>
+                )}
+            </div>
+        </article>
+    );
+}

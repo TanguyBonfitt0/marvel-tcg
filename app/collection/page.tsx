@@ -2,31 +2,58 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { Navbar } from '@/components/ui/Navbar';
-import { MarvelCard } from '@/components/cards/MarvelCard';
-import { RECYCLE_VALUES } from '@/services/tcg-config';
-import { CardRarity, MarvelCard as MarvelCardType, PlayerProfile } from '@/types/tcg';
-import { Coins, Filter, Recycle, Search } from 'lucide-react';
+import { MarvelCard, computeCardOvr } from '@/components/cards/MarvelCard';
+import { CardDetailModal } from '@/components/cards/CardDetailModal';
+import {
+    DEMO_SHOWCASE_CARDS,
+    RARITY_METADATA,
+    RECYCLE_VALUES,
+} from '@/services/tcg-config';
+import {
+    CardRarity,
+    MarvelCard as MarvelCardType,
+    PlayerProfile,
+} from '@/types/tcg';
+import { ArrowUpDown, Coins, Recycle, Search, Trophy } from 'lucide-react';
+
+type OwnershipFilter = 'all' | 'owned' | 'missing' | 'duplicates';
+type SortMode = 'id' | 'ovr' | 'rarity' | 'name';
 
 export default function CollectionPage() {
     const router = useRouter();
-    const supabase = createClient();
+    const supabaseReady = isSupabaseConfigured();
 
     const [profile, setProfile] = useState<PlayerProfile | null>(null);
-    const [allCards, setAllCards] = useState<MarvelCardType[]>([]);
-    const [ownedMap, setOwnedMap] = useState(new Map());
-    const [loading, setLoading] = useState(true);
+    const [allCards, setAllCards] = useState<MarvelCardType[]>(() =>
+        supabaseReady ? [] : DEMO_SHOWCASE_CARDS
+    );
+    const [ownedMap, setOwnedMap] = useState<Map<number, number>>(() =>
+        supabaseReady
+            ? new Map()
+            : new Map<number, number>([
+                  [346, 2],
+                  [620, 1],
+                  [659, 1],
+                  [717, 3],
+                  [106, 1],
+                  [149, 2],
+              ])
+    );
+    const [loading, setLoading] = useState<boolean>(supabaseReady);
     const [recycling, setRecycling] = useState(false);
+    const previewOffline = !supabaseReady;
 
     const [searchQuery, setSearchQuery] = useState('');
     const [rarityFilter, setRarityFilter] = useState<'all' | CardRarity>('all');
-    const [onlyOwned, setOnlyOwned] = useState(false);
-    const [onlyDuplicates, setOnlyDuplicates] = useState(false);
+    const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>('all');
+    const [sortMode, setSortMode] = useState<SortMode>('id');
     const [feedback, setFeedback] = useState<string | null>(null);
+    const [inspectedCard, setInspectedCard] = useState<MarvelCardType | null>(null);
 
-    const loadCollection = useCallback(async () => {
-        setLoading(true);
+    const fetchRemoteCollection = useCallback(async () => {
+        const supabase = createClient();
         try {
             const { data: cardsData } = await supabase
                 .from('cards')
@@ -67,11 +94,12 @@ export default function CollectionPage() {
         } finally {
             setLoading(false);
         }
-    }, [router, supabase]);
+    }, [router]);
 
     useEffect(() => {
-        loadCollection();
-    }, [loadCollection]);
+        if (!supabaseReady) return;
+        void fetchRemoteCollection();
+    }, [supabaseReady, fetchRemoteCollection]);
 
     const totalDuplicateCredits = useMemo(() => {
         let sum = 0;
@@ -92,7 +120,28 @@ export default function CollectionPage() {
         return count;
     }, [ownedMap]);
 
-    async function handleRecycle(mode: 'single' | 'all-duplicates', cardId?: number) {
+    const rarityStats = useMemo(() => {
+        const tiers: CardRarity[] = [
+            'common',
+            'rare',
+            'epic',
+            'legendary',
+            'mythic',
+        ];
+        return tiers.map((rar) => {
+            const total = allCards.filter((c) => c.rarity === rar).length;
+            const owned = allCards.filter(
+                (c) => c.rarity === rar && (ownedMap.get(c.id) || 0) > 0
+            ).length;
+            return { rarity: rar, owned, total };
+        });
+    }, [allCards, ownedMap]);
+
+    async function handleRecycle(
+        mode: 'single' | 'all-duplicates',
+        cardId?: number
+    ) {
+        if (previewOffline) return;
         setFeedback(null);
         setRecycling(true);
         try {
@@ -108,36 +157,56 @@ export default function CollectionPage() {
                 return;
             }
 
-            setProfile((prev) => (prev ? { ...prev, credits: data.credits } : prev));
-            setFeedback(
-                `${data.recycledCount} doublon(s) recyclé(s) pour +${data.earnedCredits} crédits !`
+            setProfile((prev) =>
+                prev ? { ...prev, credits: data.credits } : prev
             );
-            await loadCollection();
+            setFeedback(
+                `${data.recycledCount} doublon(s) forgé(s) pour +${data.earnedCredits} crédits S.H.I.E.L.D. !`
+            );
+            setLoading(true);
+            await fetchRemoteCollection();
         } finally {
             setRecycling(false);
         }
     }
 
     const filteredCards = useMemo(() => {
-        return allCards.filter((card) => {
+        const list = allCards.filter((card) => {
             const qty = ownedMap.get(card.id) || 0;
             const isOwned = qty > 0;
 
-            if (onlyOwned && !isOwned) return false;
-            if (onlyDuplicates && qty <= 1) return false;
+            if (ownershipFilter === 'owned' && !isOwned) return false;
+            if (ownershipFilter === 'missing' && isOwned) return false;
+            if (ownershipFilter === 'duplicates' && qty <= 1) return false;
             if (rarityFilter !== 'all' && card.rarity !== rarityFilter) return false;
-            if (
-                searchQuery.trim() &&
-                !card.name.toLowerCase().includes(searchQuery.trim().toLowerCase())
-            ) {
-                return false;
+            if (searchQuery.trim()) {
+                const q = searchQuery.trim().toLowerCase();
+                const matchName = card.name.toLowerCase().includes(q);
+                const matchFull = card.full_name?.toLowerCase().includes(q);
+                if (!matchName && !matchFull) return false;
             }
             return true;
         });
-    }, [allCards, ownedMap, onlyOwned, onlyDuplicates, rarityFilter, searchQuery]);
+
+        return [...list].sort((a, b) => {
+            if (sortMode === 'ovr') return computeCardOvr(b) - computeCardOvr(a);
+            if (sortMode === 'rarity') {
+                const diff =
+                    RARITY_METADATA[b.rarity].rank - RARITY_METADATA[a.rarity].rank;
+                return diff !== 0 ? diff : computeCardOvr(b) - computeCardOvr(a);
+            }
+            if (sortMode === 'name') return a.name.localeCompare(b.name, 'fr');
+            return a.id - b.id;
+        });
+    }, [allCards, ownedMap, ownershipFilter, rarityFilter, searchQuery, sortMode]);
+
+    const completionPct =
+        allCards.length > 0
+            ? Math.min(100, Math.round((ownedMap.size / allCards.length) * 100))
+            : 0;
 
     return (
-        <div className="min-h-screen bg-[#09090b] text-zinc-100">
+        <div className="min-h-screen bg-[#07080c] text-zinc-100">
             <Navbar
                 isLoggedIn={Boolean(profile)}
                 username={profile?.username}
@@ -145,57 +214,152 @@ export default function CollectionPage() {
             />
 
             <main className="mx-auto max-w-7xl px-4 py-8 space-y-6">
-                {/* Barre supérieure : Statistiques & Recyclage global */}
-                <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 rounded-2xl border border-zinc-800 bg-zinc-950 p-6">
-                    <div>
-                        <h1 className="text-2xl font-black text-white">Album Marvel</h1>
-                        <p className="text-sm text-zinc-400">
-                            {ownedMap.size} / {allCards.length} personnages uniques débloqués •{' '}
-                            {duplicateCount} doublon(s)
-                        </p>
-                    </div>
-
-                    {duplicateCount > 0 && (
-                        <button
-                            type="button"
-                            disabled={recycling}
-                            onClick={() => handleRecycle('all-duplicates')}
-                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 px-4 py-2.5 text-sm font-bold text-zinc-950 transition cursor-pointer"
-                        >
-                            <Recycle className="w-4 h-4" />
-                            <span>Recycler tous les doublons</span>
-                            <span className="inline-flex items-center gap-1 rounded-md bg-zinc-950/20 px-2 py-0.5 font-mono text-xs">
-                <Coins className="w-3.5 h-3.5" />+{totalDuplicateCredits}
-              </span>
-                        </button>
-                    )}
-                </div>
-
-                {feedback && (
-                    <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/50 px-4 py-3 text-sm text-emerald-200">
-                        {feedback}
+                {previewOffline && (
+                    <div className="rounded-xl border border-amber-400/35 bg-amber-950/40 px-4 py-3 text-xs sm:text-sm text-amber-200">
+                        Aperçu du classeur collector (variables Supabase non configurées sur cet
+                        environnement). Clique sur n&apos;importe quelle carte débloquée pour
+                        ouvrir le dossier biométrique 3D.
                     </div>
                 )}
 
-                {/* Filtres */}
-                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-800/90 bg-zinc-950/70 p-4">
-                    <div className="relative flex-1 min-w-[200px]">
-                        <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                {/* En-tête de l'Album Collector & Forge Stark */}
+                <section className="relative overflow-hidden rounded-2xl border border-white/10 surface-vault p-6 sm:p-7 space-y-5">
+                    <div className="pointer-events-none absolute inset-0 bg-comic-halftone opacity-25" />
+
+                    <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+                        <div className="space-y-1.5">
+                            <div className="flex items-center gap-2">
+                                <span className="marvel-brick px-2 py-0.5 text-xs">
+                                    MARVEL
+                                </span>
+                                <span className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-zinc-400">
+                                    CLASSEUR OFFICIEL SÉRIE 01
+                                </span>
+                            </div>
+                            <h1 className="font-comic-display italic text-3xl sm:text-4xl font-black text-white leading-none">
+                                ALBUM COLLECTOR & FORGE STARK
+                            </h1>
+                            <p className="text-sm text-zinc-400">
+                                {ownedMap.size} / {allCards.length} personnages uniques débloqués
+                                ({completionPct}%) • {duplicateCount} doublon(s) en réserve
+                            </p>
+                        </div>
+
+                        {duplicateCount > 0 && !previewOffline && (
+                            <button
+                                id="recycle-all-duplicates-btn"
+                                type="button"
+                                disabled={recycling}
+                                onClick={() => handleRecycle('all-duplicates')}
+                                className="inline-flex items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 disabled:opacity-50 px-5 py-3 font-comic-display text-base font-black tracking-wider text-zinc-950 shadow-lg transition cursor-pointer"
+                            >
+                                <Recycle className="w-4 h-4" />
+                                <span>Forger tous les doublons</span>
+                                <span className="inline-flex items-center gap-1 rounded-md bg-black/20 px-2 py-0.5 font-mono text-xs font-bold">
+                                    <Coins className="w-3.5 h-3.5" />+{totalDuplicateCredits}
+                                </span>
+                            </button>
+                        )}
+                    </div>
+
+                    {/* Barre de progression globale & compteurs par rareté */}
+                    <div className="relative z-10 space-y-3 pt-1">
+                        <div className="h-2.5 w-full rounded-full bg-black/60 border border-white/[0.06] overflow-hidden">
+                            <div
+                                style={{ width: `${completionPct}%` }}
+                                className="h-full rounded-full bg-gradient-to-r from-[#ec1d24] via-amber-500 to-amber-300 transition-all duration-500"
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                            {rarityStats.map(({ rarity, owned, total }) => {
+                                const meta = RARITY_METADATA[rarity];
+                                return (
+                                    <button
+                                        key={rarity}
+                                        type="button"
+                                        onClick={() =>
+                                            setRarityFilter((prev) =>
+                                                prev === rarity ? 'all' : rarity
+                                            )
+                                        }
+                                        className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
+                                            rarityFilter === rarity
+                                                ? 'border-white/35 bg-white/[0.09]'
+                                                : 'border-white/[0.06] bg-black/35 hover:bg-white/[0.05]'
+                                        }`}
+                                    >
+                                        <span
+                                            className={`font-comic-display text-xs font-bold tracking-wider ${meta.colorText}`}
+                                        >
+                                            {meta.label}
+                                        </span>
+                                        <span className="font-mono text-xs font-bold text-white">
+                                            {owned}
+                                            <span className="text-zinc-500">/{total}</span>
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                </section>
+
+                {feedback && (
+                    <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-950/60 px-4 py-3 text-sm text-emerald-200">
+                        <Trophy className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <span>{feedback}</span>
+                    </div>
+                )}
+
+                {/* Barre tactique de recherche, filtres et tri */}
+                <section className="flex flex-col lg:flex-row lg:items-center gap-3 rounded-2xl border border-white/[0.08] surface-vault p-4">
+                    <div className="relative flex-1 min-w-[220px]">
+                        <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                         <input
+                            id="collection-search-input"
                             type="text"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Rechercher un héros ou vilain..."
-                            className="w-full rounded-lg border border-zinc-800 bg-zinc-900 pl-9 pr-3 py-2 text-sm text-white placeholder:text-zinc-500 focus:border-red-500 focus:outline-none"
+                            placeholder="Rechercher un héros, vilain ou identité secrète..."
+                            className="w-full rounded-xl border border-white/10 bg-black/50 pl-10 pr-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#ec1d24] focus:outline-none"
                         />
                     </div>
 
-                    <div className="flex items-center gap-2">
-                        <Filter className="w-4 h-4 text-zinc-400" />
+                    {/* Filtre de possession */}
+                    <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-white/[0.08] bg-black/40 p-1">
+                        {(
+                            [
+                                { id: 'all', label: 'Toutes' },
+                                { id: 'owned', label: 'Possédées' },
+                                { id: 'missing', label: 'Manquantes' },
+                                { id: 'duplicates', label: 'Doublons' },
+                            ] as const
+                        ).map((tab) => (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setOwnershipFilter(tab.id)}
+                                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                                    ownershipFilter === tab.id
+                                        ? 'bg-[#ec1d24] text-white'
+                                        : 'text-zinc-400 hover:text-white'
+                                }`}
+                            >
+                                {tab.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    {/* Sélecteur Rareté & Tri */}
+                    <div className="flex flex-wrap items-center gap-2">
                         <select
+                            id="collection-rarity-select"
                             value={rarityFilter}
-                            onChange={(e) => setRarityFilter(e.target.value as 'all' | CardRarity)}
-                            className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white focus:border-red-500 focus:outline-none"
+                            onChange={(e) =>
+                                setRarityFilter(e.target.value as 'all' | CardRarity)
+                            }
+                            className="rounded-xl border border-white/10 bg-black/50 px-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#ec1d24] focus:outline-none"
                         >
                             <option value="all">Toutes raretés</option>
                             <option value="common">Commune</option>
@@ -204,56 +368,63 @@ export default function CollectionPage() {
                             <option value="legendary">Légendaire</option>
                             <option value="mythic">Mythique</option>
                         </select>
+
+                        <div className="relative flex items-center">
+                            <ArrowUpDown className="w-3.5 h-3.5 text-zinc-400 absolute left-3 pointer-events-none" />
+                            <select
+                                id="collection-sort-select"
+                                value={sortMode}
+                                onChange={(e) => setSortMode(e.target.value as SortMode)}
+                                className="rounded-xl border border-white/10 bg-black/50 pl-8 pr-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#ec1d24] focus:outline-none"
+                            >
+                                <option value="id">Numéro #</option>
+                                <option value="ovr">Puissance OVR</option>
+                                <option value="rarity">Rareté</option>
+                                <option value="name">Nom A–Z</option>
+                            </select>
+                        </div>
                     </div>
+                </section>
 
-                    <label className="inline-flex items-center gap-2 text-xs font-medium text-zinc-300 cursor-pointer select-none">
-                        <input
-                            type="checkbox"
-                            checked={onlyOwned}
-                            onChange={(e) => setOnlyOwned(e.target.checked)}
-                            className="rounded border-zinc-700 bg-zinc-900 text-red-600"
-                        />
-                        Possédées uniquement
-                    </label>
-
-                    <label className="inline-flex items-center gap-2 text-xs font-medium text-zinc-300 cursor-pointer select-none">
-                        <input
-                            type="checkbox"
-                            checked={onlyDuplicates}
-                            onChange={(e) => setOnlyDuplicates(e.target.checked)}
-                            className="rounded border-zinc-700 bg-zinc-900 text-red-600"
-                        />
-                        Doublons uniquement
-                    </label>
-                </div>
-
-                {/* Grille de cartes */}
+                {/* Grille de cartes de l'Album */}
                 {loading ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
                         {Array.from({ length: 10 }).map((_, i) => (
                             <div
                                 key={i}
-                                className="h-80 rounded-2xl border border-zinc-800/70 bg-zinc-900/40 animate-pulse"
+                                className="h-[372px] rounded-2xl border border-white/[0.06] bg-white/[0.03] animate-pulse"
                             />
                         ))}
                     </div>
                 ) : filteredCards.length === 0 ? (
-                    <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-12 text-center text-zinc-400">
-                        Aucune carte ne correspond à ces filtres.
+                    <div className="rounded-2xl border border-white/10 surface-vault p-12 text-center space-y-2">
+                        <p className="font-comic-display text-xl font-bold text-white">
+                            Aucun dossier Marvel trouvé
+                        </p>
+                        <p className="text-xs text-zinc-400">
+                            Modifie tes filtres ou ouvre de nouveaux boosters pour enrichir ton
+                            classeur.
+                        </p>
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
                         {filteredCards.map((card) => {
                             const qty = ownedMap.get(card.id) || 0;
+                            const isUnlocked = qty > 0;
                             return (
                                 <MarvelCard
                                     key={card.id}
                                     card={card}
-                                    quantity={qty > 0 ? qty : undefined}
-                                    locked={qty === 0}
+                                    quantity={isUnlocked ? qty : undefined}
+                                    locked={!isUnlocked}
                                     recycling={recycling}
+                                    onSelect={
+                                        isUnlocked ? (c) => setInspectedCard(c) : undefined
+                                    }
                                     onRecycleOne={
-                                        qty > 1 ? (id) => handleRecycle('single', id) : undefined
+                                        qty > 1 && !previewOffline
+                                            ? (id) => handleRecycle('single', id)
+                                            : undefined
                                     }
                                 />
                             );
@@ -261,6 +432,20 @@ export default function CollectionPage() {
                     </div>
                 )}
             </main>
+
+            <CardDetailModal
+                card={inspectedCard}
+                quantity={inspectedCard ? ownedMap.get(inspectedCard.id) || 0 : 0}
+                onClose={() => setInspectedCard(null)}
+                recycling={recycling}
+                onRecycleOne={
+                    inspectedCard &&
+                    (ownedMap.get(inspectedCard.id) || 0) > 1 &&
+                    !previewOffline
+                        ? (id) => handleRecycle('single', id)
+                        : undefined
+                }
+            />
         </div>
     );
 }

@@ -1,0 +1,179 @@
+'use client';
+
+import React from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { MarvelCard as MarvelCardType } from '@/types/tcg';
+import { MarvelCard, CARD_RARITY_THEME, computeCardOvr } from '@/components/cards/MarvelCard';
+import { RECYCLE_VALUES } from '@/services/tcg-config';
+import { Coins, Recycle, Shield, X } from 'lucide-react';
+
+interface CardDetailModalProps {
+    card: MarvelCardType | null;
+    quantity?: number;
+    onClose: () => void;
+    onRecycleOne?: (cardId: number) => void;
+    recycling?: boolean;
+}
+
+export function CardDetailModal({
+    card,
+    quantity = 0,
+    onClose,
+    onRecycleOne,
+    recycling = false,
+}: CardDetailModalProps) {
+    if (!card) return null;
+
+    const theme = CARD_RARITY_THEME[card.rarity];
+    const ovr = computeCardOvr(card);
+    const recycleValue = RECYCLE_VALUES[card.rarity];
+
+    const detailedStats = [
+        { label: 'Intelligence Tactique', code: 'INT', value: card.intelligence },
+        { label: 'Force Brute', code: 'FOR', value: card.strength },
+        { label: 'Vitesse & Réflexes', code: 'VIT', value: card.speed },
+        { label: 'Endurance & Armure', code: 'END', value: card.durability },
+        { label: 'Projection Énergétique', code: 'PUI', value: card.power },
+        { label: 'Maîtrise du Combat', code: 'CMB', value: card.combat },
+    ];
+
+    return (
+        <AnimatePresence>
+            <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={onClose}
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
+            >
+                <motion.div
+                    initial={{ opacity: 0, scale: 0.92, y: 16 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.94, y: 12 }}
+                    onClick={(e) => e.stopPropagation()}
+                    className="relative w-full max-w-3xl overflow-hidden rounded-2xl border border-white/15 surface-vault p-6 sm:p-8"
+                >
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Fermer l'inspecteur"
+                        className="absolute right-4 top-4 z-20 rounded-lg border border-white/10 bg-white/[0.06] hover:bg-white/[0.14] p-2 text-zinc-300 hover:text-white transition cursor-pointer"
+                    >
+                        <X className="w-4 h-4" />
+                    </button>
+
+                    <div className="grid grid-cols-1 md:grid-cols-[270px_1fr] gap-7 items-center">
+                        {/* Carte Interactive 3D Grand Format */}
+                        <div className="mx-auto w-full max-w-[270px]">
+                            <MarvelCard card={card} quantity={quantity > 0 ? quantity : undefined} />
+                            <p className="mt-2.5 text-center font-mono text-[10px] uppercase tracking-widest text-zinc-500">
+                                Survoler la carte pour inspecter le foil 3D
+                            </p>
+                        </div>
+
+                        {/* Dossier Analytique S.H.I.E.L.D. */}
+                        <div className="space-y-5">
+                            <div>
+                                <div className="flex flex-wrap items-center gap-2 mb-2">
+                                    <span className="marvel-brick px-2 py-0.5 text-xs">MARVEL</span>
+                                    <span
+                                        className={`rounded border px-2 py-0.5 font-comic-display text-xs font-bold tracking-wider ${theme.badgeClass}`}
+                                    >
+                                        {theme.label}
+                                    </span>
+                                    <span className="font-mono text-xs text-zinc-400">
+                                        DOSSIER #{String(card.id).padStart(3, '0')}
+                                    </span>
+                                </div>
+
+                                <h2 className="font-comic-display italic text-3xl sm:text-4xl font-black text-white leading-none">
+                                    {card.name}
+                                </h2>
+                                <p className="mt-1 text-sm text-zinc-400">
+                                    Identité civile :{' '}
+                                    <span className="text-zinc-200 font-medium">
+                                        {card.full_name && card.full_name !== '-'
+                                            ? card.full_name
+                                            : 'Confidentielle / Inconnue'}
+                                    </span>
+                                </p>
+                            </div>
+
+                            {/* Résumé OVR & Exemplaires */}
+                            <div className="grid grid-cols-3 gap-3">
+                                <div className="rounded-xl border border-white/10 bg-black/40 p-3">
+                                    <div className="font-mono text-[10px] uppercase text-zinc-400">
+                                        Indice OVR
+                                    </div>
+                                    <div className="mt-0.5 font-mono text-xl font-black text-white">
+                                        {ovr}{' '}
+                                        <span className="text-xs font-normal text-zinc-500">
+                                            / 100
+                                        </span>
+                                    </div>
+                                </div>
+                                <div className="rounded-xl border border-white/10 bg-black/40 p-3">
+                                    <div className="font-mono text-[10px] uppercase text-zinc-400">
+                                        Exemplaires
+                                    </div>
+                                    <div className="mt-0.5 font-mono text-xl font-black text-white">
+                                        ×{quantity}
+                                    </div>
+                                </div>
+                                <div className="rounded-xl border border-white/10 bg-black/40 p-3">
+                                    <div className="font-mono text-[10px] uppercase text-zinc-400">
+                                        Valeur Forge
+                                    </div>
+                                    <div className="mt-0.5 flex items-center gap-1 font-mono text-xl font-black text-amber-300">
+                                        <Coins className="w-4 h-4 text-amber-400" />
+                                        {recycleValue}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Barres détaillées */}
+                            <div className="space-y-2.5 rounded-xl border border-white/10 bg-black/35 p-4">
+                                <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-300">
+                                    <Shield className="w-3.5 h-3.5 text-[#ec1d24]" />
+                                    Évaluation Biométrique S.H.I.E.L.D.
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                                    {detailedStats.map((st) => (
+                                        <div key={st.code} className="space-y-1">
+                                            <div className="flex justify-between text-xs">
+                                                <span className="text-zinc-400">{st.label}</span>
+                                                <span className="font-mono font-bold text-white">
+                                                    {st.value}
+                                                </span>
+                                            </div>
+                                            <div className="h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
+                                                <div
+                                                    style={{ width: `${st.value}%` }}
+                                                    className={`h-full rounded-full bg-gradient-to-r ${theme.statBar}`}
+                                                />
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {quantity > 1 && onRecycleOne && (
+                                <button
+                                    type="button"
+                                    disabled={recycling}
+                                    onClick={() => onRecycleOne(card.id)}
+                                    className="w-full flex items-center justify-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 py-3 font-comic-display text-base font-extrabold tracking-wider text-zinc-950 transition cursor-pointer"
+                                >
+                                    <Recycle className="w-4 h-4" />
+                                    <span>
+                                        Recycler 1 doublon (+{recycleValue} Crédits)
+                                    </span>
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </motion.div>
+            </motion.div>
+        </AnimatePresence>
+    );
+}
