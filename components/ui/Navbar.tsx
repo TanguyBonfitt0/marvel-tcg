@@ -24,7 +24,7 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
     }
 
     const navItems = [
-        { href: '/', label: 'Boosters & Boutique', icon: Package, id: 'nav-shop' },
+        { href: '/', label: 'Boosters', icon: Package, id: 'nav-shop' },
         { href: '/collection', label: 'Album Collector', icon: Layers, id: 'nav-collection' },
     ];
 

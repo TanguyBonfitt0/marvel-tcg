@@ -40,6 +40,10 @@ export const metadata: Metadata = {
   title: 'MARVEL TCG — Boosters Officiels & Album Collector',
   description:
     'Déchire de véritables boosters métallisés Marvel, collectionne les héros et vilains iconiques en édition holographique et forge tes doublons au QG S.H.I.E.L.D.',
+  icons: {
+    icon: '/marvel.ico',
+    shortcut: '/favicon.ico',
+  },
 };
 
 export default function RootLayout({
