@@ -15,6 +15,8 @@
 BEGIN;
 
 -- 1. Table temporaire de correspondance dup_id (> 390) -> canon_id (1..390)
+-- Match uniquement sur (name + full_name) identiques ou image_url identique
+-- (permet d'avoir des variantes comme Captain America - Sam Wilson vs Steve Rogers).
 CREATE TEMP TABLE _dup_card_mapping ON COMMIT DROP AS
 SELECT DISTINCT ON (dup.id)
     dup.id AS dup_id,
@@ -29,7 +31,6 @@ JOIN public.cards AS canon
             AND COALESCE(LOWER(TRIM(canon.full_name)), '') = COALESCE(LOWER(TRIM(dup.full_name)), '')
         )
         OR LOWER(TRIM(canon.image_url)) = LOWER(TRIM(dup.image_url))
-        OR LOWER(TRIM(canon.name)) = LOWER(TRIM(dup.name))
    )
 WHERE dup.id > 390
 ORDER BY
@@ -37,8 +38,7 @@ ORDER BY
     CASE
         WHEN LOWER(TRIM(canon.name)) = LOWER(TRIM(dup.name))
          AND COALESCE(LOWER(TRIM(canon.full_name)), '') = COALESCE(LOWER(TRIM(dup.full_name)), '') THEN 1
-        WHEN LOWER(TRIM(canon.image_url)) = LOWER(TRIM(dup.image_url)) THEN 2
-        ELSE 3
+        ELSE 2
     END,
     canon.id ASC;
 

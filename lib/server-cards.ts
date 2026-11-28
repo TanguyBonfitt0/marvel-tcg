@@ -1,6 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-    LEGACY_DUPLICATE_ID_TO_CANONICAL,
     MAX_OFFICIAL_CARD_ID,
     remapDuplicateCardId,
 } from '@/lib/legacy-card-map';
@@ -151,7 +150,6 @@ export async function repairDuplicateCardsInSupabase(
             const canonicalById = new Map<number, MarvelCard>();
             const canonicalByNameAndFull = new Map<string, MarvelCard>();
             const canonicalByImage = new Map<string, MarvelCard>();
-            const canonicalByName = new Map<string, MarvelCard>();
 
             for (const canon of canonicalCards) {
                 canonicalById.set(canon.id, canon);
@@ -163,33 +161,20 @@ export async function repairDuplicateCardsInSupabase(
                 if (imgKey && !canonicalByImage.has(imgKey)) {
                     canonicalByImage.set(imgKey, canon);
                 }
-                const nameKey = normText(canon.name);
-                if (nameKey && !canonicalByName.has(nameKey)) {
-                    canonicalByName.set(nameKey, canon);
-                }
             }
 
             // Construire la table de transfert dupId (> 390) -> canonicalId (1..390)
+            // Uniquement sur (name + full_name) identiques ou image_url identique,
+            // pour permettre des variantes comme "Captain America" (Sam Wilson) vs (Steve Rogers).
             const dupToCanonical = new Map<number, number>();
-
-            for (const [legacyStr, fallbackCanonId] of Object.entries(
-                LEGACY_DUPLICATE_ID_TO_CANONICAL
-            )) {
-                const legacyId = Number(legacyStr);
-                if (canonicalById.has(fallbackCanonId)) {
-                    dupToCanonical.set(legacyId, fallbackCanonId);
-                }
-            }
 
             for (const dup of duplicateCards) {
                 const nfKey = `${normText(dup.name)}||${normText(dup.full_name)}`;
                 const imgKey = normText(dup.image_url);
-                const nameKey = normText(dup.name);
 
                 const matched =
                     canonicalByNameAndFull.get(nfKey) ||
-                    (imgKey ? canonicalByImage.get(imgKey) : undefined) ||
-                    canonicalByName.get(nameKey);
+                    (imgKey ? canonicalByImage.get(imgKey) : undefined);
 
                 if (matched) {
                     dupToCanonical.set(dup.id, matched.id);
