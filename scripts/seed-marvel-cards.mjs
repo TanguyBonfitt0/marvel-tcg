@@ -43,7 +43,7 @@ async function run() {
         const chunk = marvelCards.slice(i, i + chunkSize);
         const { error } = await supabase
             .from('cards')
-            .upsert(chunk, { onConflict: 'id' });
+            .upsert(chunk, { onConflict: 'id', ignoreDuplicates: true });
 
         if (error) {
             console.error('Erreur Supabase lors du upsert:', error.message);

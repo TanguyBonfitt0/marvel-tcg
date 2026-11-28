@@ -12,6 +12,10 @@ import { CardDetailModal } from '@/components/cards/CardDetailModal';
 import { BoosterPackCard } from '@/components/boosters/BoosterPack3D';
 import { PackOpeningModal } from '@/components/boosters/PackOpeningModal';
 import {
+    MAX_OFFICIAL_CARD_ID,
+    remapDuplicateCardId,
+} from '@/lib/legacy-card-map';
+import {
     MARVEL_CATALOG,
     MARVEL_CATALOG_COUNT,
 } from '@/lib/marvel-catalog';
@@ -72,19 +76,31 @@ export default function ShopPage() {
 
         async function fetchInitial() {
             try {
-                const { count: catalogCount } = await supabase
+                const { count: rawCatalogCount } = await supabase
                     .from('cards')
                     .select('*', { count: 'exact', head: true });
                 if (cancelled) return;
 
-                if ((catalogCount ?? 0) < MARVEL_CATALOG_COUNT) {
-                    setTotalCatalogCount(MARVEL_CATALOG_COUNT);
-                    void fetch('/api/sync-catalog', { method: 'POST' }).catch(
+                if (
+                    (rawCatalogCount ?? 0) === 0 ||
+                    (rawCatalogCount ?? 0) > MAX_OFFICIAL_CARD_ID
+                ) {
+                    await fetch('/api/sync-catalog', { method: 'POST' }).catch(
                         () => undefined
                     );
-                } else {
-                    setTotalCatalogCount(catalogCount ?? MARVEL_CATALOG_COUNT);
                 }
+
+                const { count: officialCount } = await supabase
+                    .from('cards')
+                    .select('*', { count: 'exact', head: true })
+                    .lte('id', MAX_OFFICIAL_CARD_ID);
+
+                if (cancelled) return;
+                setTotalCatalogCount(
+                    officialCount && officialCount > 0
+                        ? officialCount
+                        : MAX_OFFICIAL_CARD_ID
+                );
 
                 const {
                     data: { user },
@@ -115,7 +131,9 @@ export default function ShopPage() {
 
                 if (!cancelled) {
                     const uniqueIds = new Set(
-                        (ownedRows || []).map((r) => r.card_id)
+                        (ownedRows || [])
+                            .map((r) => remapDuplicateCardId(r.card_id))
+                            .filter((id) => id >= 1 && id <= MAX_OFFICIAL_CARD_ID)
                     );
                     setOwnedUniqueCount(uniqueIds.size);
                 }

@@ -788,7 +788,7 @@ function BattleBoardContent() {
 
     // Portrait représentatif de chaque Héros (première carte ou avatar par défaut)
     const playerAvatarUrl = useMemo(() => {
-        const sampleId = currentDeck?.cardIds[0] || 149;
+        const sampleId = currentDeck?.cardIds[0] || 78;
         const sample = cardMap.get(sampleId) || MARVEL_CARD_BY_ID.get(sampleId);
         return resolveMarvelCardImage(sampleId, sample?.image_url);
     }, [currentDeck, cardMap]);
@@ -799,9 +799,9 @@ function BattleBoardContent() {
             firstMinion ||
             match?.opponent.hand[0]?.card ||
             match?.opponent.deck[0]?.card ||
-            MARVEL_CARD_BY_ID.get(222);
+            MARVEL_CARD_BY_ID.get(114);
         return resolveMarvelCardImage(
-            firstDeckCard?.id || 222,
+            firstDeckCard?.id || 114,
             firstDeckCard?.image_url
         );
     }, [match]);

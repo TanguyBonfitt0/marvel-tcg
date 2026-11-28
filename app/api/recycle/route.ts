@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { repairDuplicateCardsInSupabase } from '@/lib/server-cards';
 import { RECYCLE_VALUES } from '@/services/tcg-config';
 import { CardRarity } from '@/types/tcg';
 
@@ -21,6 +22,7 @@ export async function POST(request: Request) {
         }
 
         const admin = createAdminSupabaseClient();
+        await repairDuplicateCardsInSupabase(admin);
 
         const { data: profile } = await admin
             .from('profiles')

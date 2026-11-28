@@ -1,18 +1,14 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
-import {
-    MARVEL_CATALOG,
-    MARVEL_CATALOG_COUNT,
-    resolveMarvelCardImage,
-} from '@/lib/marvel-catalog';
+import { fetchLiveCatalogCards } from '@/lib/server-cards';
 import {
     consumeFreePackCharge,
     drawCardsFromPool,
     getFreePackStackState,
     PACK_DEFINITIONS,
 } from '@/services/tcg-config';
-import { MarvelCard, OpenedCardResult, PackType } from '@/types/tcg';
+import { OpenedCardResult, PackType } from '@/types/tcg';
 
 export async function POST(request: Request) {
     try {
@@ -43,14 +39,12 @@ export async function POST(request: Request) {
         const admin = createAdminSupabaseClient();
         const packDef = PACK_DEFINITIONS[packType];
 
-        // 2. Récupérer le profil du joueur et le catalogue de cartes en parallèle
-        const [
-            { data: profile, error: profileError },
-            { data: dbCards, error: cardsError },
-        ] = await Promise.all([
-            admin.from('profiles').select('*').eq('id', user.id).single(),
-            admin.from('cards').select('*'),
-        ]);
+        // 2. Récupérer le profil du joueur et les 390 cartes officielles Supabase (en nettoyant tout doublon > 390 éventuel)
+        const [{ data: profile, error: profileError }, { cards: poolCards }] =
+            await Promise.all([
+                admin.from('profiles').select('*').eq('id', user.id).single(),
+                fetchLiveCatalogCards(admin),
+            ]);
 
         if (profileError || !profile) {
             return NextResponse.json(
@@ -89,37 +83,6 @@ export async function POST(request: Request) {
                 );
             }
             updatedCredits = profile.credits - packDef.cost;
-        }
-
-        // 4. Synchroniser uniquement les cartes manquantes sans jamais écraser les cartes personnalisées en base
-        let poolCards: MarvelCard[] = (dbCards as MarvelCard[]) || [];
-        if (cardsError || poolCards.length < MARVEL_CATALOG_COUNT) {
-            const chunks = [];
-            for (let i = 0; i < MARVEL_CATALOG.length; i += 100) {
-                chunks.push(MARVEL_CATALOG.slice(i, i + 100));
-            }
-            await Promise.all(
-                chunks.map((chunk) =>
-                    admin.from('cards').upsert(chunk, {
-                        onConflict: 'id',
-                        ignoreDuplicates: true,
-                    })
-                )
-            );
-            const merged = new Map<number, MarvelCard>();
-            for (const c of MARVEL_CATALOG) merged.set(c.id, c);
-            for (const c of poolCards) {
-                merged.set(c.id, {
-                    ...c,
-                    image_url: resolveMarvelCardImage(c.id, c.image_url),
-                });
-            }
-            poolCards = Array.from(merged.values());
-        } else {
-            poolCards = poolCards.map((c) => ({
-                ...c,
-                image_url: resolveMarvelCardImage(c.id, c.image_url),
-            }));
         }
 
         const drawnCards = drawCardsFromPool(poolCards, packDef);

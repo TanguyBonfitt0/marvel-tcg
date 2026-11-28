@@ -16,6 +16,7 @@ import {
 } from '@/services/card-battle-stats';
 import {
     getCardSynergyIds,
+    isCardInSynergy,
     recomputeBoardSynergyAuras,
     SYNERGY_DEFINITIONS,
 } from '@/services/synergies';
@@ -306,7 +307,7 @@ export function buildAuto12CardDeck(
         let bestCount = 0;
         for (const syn of SYNERGY_DEFINITIONS) {
             const c = poolEntries.filter((card) =>
-                syn.memberCardIds.has(card.id)
+                isCardInSynergy(card, syn)
             ).length;
             if (c > bestCount) {
                 bestCount = c;

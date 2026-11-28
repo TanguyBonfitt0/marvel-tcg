@@ -57,13 +57,10 @@ export async function GET() {
 
         const db = hasServiceRoleKey() ? createAdminSupabaseClient() : supabase;
 
-        const [
-            { cards: catalogCards, cardMap },
-            { data: prof },
-            { data: invRows },
-            decks,
-        ] = await Promise.all([
-            fetchLiveCatalogCards(db),
+        // S'assurer d'abord que les éventuels doublons > 390 ont été transférés sur 1..390
+        const { cards: catalogCards, cardMap } = await fetchLiveCatalogCards(db);
+
+        const [{ data: prof }, { data: invRows }, decks] = await Promise.all([
             db.from('profiles').select('*').eq('id', user.id).single(),
             db
                 .from('user_cards')

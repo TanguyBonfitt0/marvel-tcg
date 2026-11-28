@@ -17,7 +17,6 @@ export interface SynergyDefinition {
     name: string;
     tagline: string;
     accentColor: string;
-    memberCardIds: ReadonlySet<number>;
     exactMemberNames: ReadonlySet<string>;
     tiers: BoardSynergyTier[];
 }
@@ -28,18 +27,6 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
         name: 'Avengers Originaux',
         tagline: 'Initiative Fondatrice S.H.I.E.L.D.',
         accentColor: 'border-sky-400/60 bg-sky-500/15 text-sky-200',
-        memberCardIds: new Set([
-            346, // Iron Man
-            149, // Captain America
-            659, // Thor
-            332, // Hulk
-            107, // Black Widow
-            313, // Hawkeye
-            30, // Ant-Man
-            282, // Giant-Man
-            708, // Wasp
-            489, // Nick Fury
-        ]),
         exactMemberNames: new Set([
             'iron man',
             'captain america',
@@ -48,6 +35,7 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
             'black widow',
             'hawkeye',
             'ant-man',
+            'giant-man',
             'wasp',
             'nick fury',
         ]),
@@ -71,15 +59,6 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
         name: '4 Fantastiques',
         tagline: 'Cohésion Cosmique du Baxter Building',
         accentColor: 'border-cyan-400/60 bg-cyan-500/15 text-cyan-200',
-        memberCardIds: new Set([
-            456, // Mister Fantastic
-            344, // Invisible Woman
-            333, // Human Torch
-            658, // Thing
-            598, // Silver Surfer
-            269, // Franklin Richards
-            589, // She-Hulk
-        ]),
         exactMemberNames: new Set([
             'mister fantastic',
             'mr fantastic',
@@ -90,6 +69,9 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
             'johnny storm',
             'thing',
             'ben grimm',
+            'silver surfer',
+            'franklin richards',
+            'she-hulk',
         ]),
         tiers: [
             {
@@ -111,31 +93,17 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
         name: 'Sinister Six',
         tagline: 'Embuscade Coordonnée de Super-Vilains',
         accentColor: 'border-emerald-400/60 bg-emerald-500/15 text-emerald-200',
-        memberCardIds: new Set([
-            225, // Doctor Octopus
-            237, // Electro
-            395, // Kraven the Hunter
-            394, // Kraven II
-            479, // Mysterio
-            572, // Sandman
-            701, // Vulture
-            299, // Green Goblin
-            300, // Green Goblin II
-            328, // Hobgoblin
-            412, // Lizard
-            581, // Scorpion
-            556, // Rhino
-            591, // Shocker
-        ]),
         exactMemberNames: new Set([
             'doctor octopus',
             'otto octavius',
             'electro',
             'kraven the hunter',
+            'kraven ii',
             'mysterio',
             'sandman',
             'vulture',
             'green goblin',
+            'green goblin ii',
             'hobgoblin',
             'lizard',
             'scorpion',
@@ -162,31 +130,6 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
         name: 'X-Men',
         tagline: 'Fraternité Mutante de Krakoa',
         accentColor: 'border-amber-400/60 bg-amber-500/15 text-amber-200',
-        memberCardIds: new Set([
-            527, // Professor X
-            196, // Cyclops
-            356, // Jean Grey
-            517, // Phoenix
-            717, // Wolverine
-            638, // Storm
-            75, // Beast
-            567, // Rogue
-            274, // Gambit
-            490, // Nightcrawler
-            185, // Colossus
-            339, // Iceman
-            24, // Angel
-            40, // Archangel
-            529, // Psylocke
-            241, // Emma Frost
-            586, // Shadowcat
-            372, // Jubilee
-            92, // Bishop
-            145, // Cable
-            723, // X-23
-            45, // Armor
-            423, // Magneto
-        ]),
         exactMemberNames: new Set([
             'professor x',
             'cyclops',
@@ -200,6 +143,8 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
             'nightcrawler',
             'colossus',
             'iceman',
+            'angel',
+            'archangel',
             'psylocke',
             'emma frost',
             'shadowcat',
@@ -208,6 +153,8 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
             'bishop',
             'cable',
             'x-23',
+            'armor',
+            'magneto',
         ]),
         tiers: [
             {
@@ -229,18 +176,6 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
         name: 'Gardiens de la Galaxie',
         tagline: 'Escouade Stellaire du Milano',
         accentColor: 'border-purple-400/60 bg-purple-500/15 text-purple-200',
-        memberCardIds: new Set([
-            630, // Star-Lord
-            275, // Gamora
-            234, // Drax
-            566, // Rocket Raccoon
-            303, // Groot
-            431, // Mantis
-            487, // Nebula
-            705, // Warlock
-            496, // Nova
-            497, // Nova
-        ]),
         exactMemberNames: new Set([
             'star-lord',
             'peter quill',
@@ -251,7 +186,9 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
             'groot',
             'mantis',
             'nebula',
+            'warlock',
             'adam warlock',
+            'nova',
             'yondu',
             'cosmo',
             'moondragon',
@@ -276,21 +213,12 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
         name: 'Symbiotes',
         tagline: 'Esprit de Ruche de Klyntar',
         accentColor: 'border-rose-400/60 bg-rose-500/15 text-rose-200',
-        memberCardIds: new Set([
-            687, // Venom
-            688, // Venom II
-            689, // Venom III
-            690, // Venompool
-            162, // Carnage
-            617, // Spider-Carnage
-            34, // Anti-Venom
-            671, // Toxin
-            672, // Toxin
-            336, // Hybrid
-        ]),
         exactMemberNames: new Set([
             'venom',
+            'venom ii',
+            'venom iii',
             'carnage',
+            'spider-carnage',
             'anti-venom',
             'toxin',
             'hybrid',
@@ -325,22 +253,6 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
         name: 'Thunderbolts',
         tagline: 'Force d’Intervention Black-Ops',
         accentColor: 'border-orange-400/60 bg-orange-500/15 text-orange-200',
-        memberCardIds: new Set([
-            714, // Winter Soldier
-            108, // Black Widow II
-            653, // Taskmaster
-            583, // Sentry
-            547, // Red Hulk
-            141, // Bullseye
-            610, // Songbird
-            48, // Atlas
-            471, // Moonstone
-            421, // Mach-IV
-            530, // Punisher
-            213, // Deadpool
-            238, // Elektra
-            416, // Luke Cage
-        ]),
         exactMemberNames: new Set([
             'winter soldier',
             'bucky barnes',
@@ -361,9 +273,14 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
             'red hulk',
             'bullseye',
             'songbird',
+            'atlas',
             'moonstone',
+            'mach-iv',
             'crossbones',
             'punisher',
+            'deadpool',
+            'elektra',
+            'luke cage',
         ]),
         tiers: [
             {
@@ -390,8 +307,6 @@ export function isCardInSynergy(
     card: MarvelCard,
     synergy: SynergyDefinition
 ): boolean {
-    if (synergy.memberCardIds.has(card.id)) return true;
-
     const normName = normalizeHeroLabel(card.name);
     const normFull = normalizeHeroLabel(card.full_name);
 

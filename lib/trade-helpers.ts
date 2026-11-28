@@ -1,3 +1,4 @@
+import { remapDuplicateCardId } from '@/lib/legacy-card-map';
 import { MARVEL_CARD_BY_ID } from '@/lib/marvel-catalog';
 import { RARITY_METADATA } from '@/services/tcg-config';
 import {
@@ -70,14 +71,15 @@ export function getPlayerShieldRank(uniqueCount: number): ShieldRankInfo {
 export function countCardOccurrences(cardIds: number[]): Map<number, number> {
     const counts = new Map<number, number>();
     for (const id of cardIds) {
-        counts.set(id, (counts.get(id) || 0) + 1);
+        const canonId = remapDuplicateCardId(id);
+        counts.set(canonId, (counts.get(canonId) || 0) + 1);
     }
     return counts;
 }
 
 /**
- * Regroupe et déduplique proprement les entrées d'inventaire par `cardId`
- * (évite tout doublon de comptage si plusieurs lignes existent pour un même `(user_id, card_id)`).
+ * Regroupe et déduplique proprement les entrées d'inventaire par `cardId` officiel (1..390),
+ * en fusionnant également d'éventuels anciens IDs doublons (> 390 -> 1..390).
  */
 export function deduplicateInventoryItems(
     items: PublicPlayerInventoryItem[],
@@ -86,8 +88,12 @@ export function deduplicateInventoryItems(
     const byCard = new Map<number, number>();
     for (const item of items) {
         if (!item || item.quantity <= 0) continue;
-        if (validCardMap && !validCardMap.has(item.cardId)) continue;
-        byCard.set(item.cardId, (byCard.get(item.cardId) || 0) + item.quantity);
+        const canonicalId = remapDuplicateCardId(item.cardId);
+        if (validCardMap && !validCardMap.has(canonicalId)) continue;
+        byCard.set(
+            canonicalId,
+            (byCard.get(canonicalId) || 0) + item.quantity
+        );
     }
     return Array.from(byCard.entries()).map(([cardId, quantity]) => ({
         cardId,
@@ -102,11 +108,17 @@ export function enrichTradeOffer(
     cardLookupMap: ReadonlyMap<number, MarvelCard> = MARVEL_CARD_BY_ID
 ): EnrichedTradeOffer {
     const offeredCards: MarvelCard[] = offer.offeredCardIds
-        .map((id) => cardLookupMap.get(id) ?? MARVEL_CARD_BY_ID.get(id))
+        .map((rawId) => {
+            const id = remapDuplicateCardId(rawId);
+            return cardLookupMap.get(id) ?? MARVEL_CARD_BY_ID.get(id);
+        })
         .filter((c): c is MarvelCard => Boolean(c));
 
     const requestedCards: MarvelCard[] = offer.requestedCardIds
-        .map((id) => cardLookupMap.get(id) ?? MARVEL_CARD_BY_ID.get(id))
+        .map((rawId) => {
+            const id = remapDuplicateCardId(rawId);
+            return cardLookupMap.get(id) ?? MARVEL_CARD_BY_ID.get(id);
+        })
         .filter((c): c is MarvelCard => Boolean(c));
 
     const reqCounts = countCardOccurrences(offer.requestedCardIds);
@@ -209,7 +221,7 @@ export function buildPublicPlayerSummary(
 export const DEMO_SELF_ID = 'demo-agent-self';
 export const DEMO_SELF_USERNAME = 'Agent_Fury';
 
-const DEMO_STORAGE_KEY = 'marvel_tcg_demo_community_v1';
+const DEMO_STORAGE_KEY = 'marvel_tcg_demo_community_v2';
 
 interface DemoCommunityState {
     viewerInventory: PublicPlayerInventoryItem[];
@@ -225,18 +237,19 @@ interface DemoCommunityState {
 function createInitialDemoState(): DemoCommunityState {
     return {
         viewerInventory: [
-            { cardId: 659, quantity: 2 }, // Thor (Mythique)
-            { cardId: 517, quantity: 1 }, // Phoenix (Mythique)
-            { cardId: 346, quantity: 2 }, // Iron Man (Légendaire)
-            { cardId: 697, quantity: 1 }, // Vision (Légendaire)
-            { cardId: 379, quantity: 3 }, // Kang (Épique)
-            { cardId: 620, quantity: 2 }, // Spider-Man (Épique)
-            { cardId: 717, quantity: 1 }, // Wolverine (Épique)
-            { cardId: 149, quantity: 2 }, // Captain America (Rare)
-            { cardId: 106, quantity: 1 }, // Black Panther (Rare)
-            { cardId: 621, quantity: 2 }, // Spider-Man 2099 (Commune)
-            { cardId: 622, quantity: 2 }, // Miles Morales (Commune)
-            { cardId: 107, quantity: 3 }, // Black Widow (Commune)
+            { cardId: 335, quantity: 2 }, // Thor (#335)
+            { cardId: 265, quantity: 1 }, // Phoenix (#265)
+            { cardId: 185, quantity: 2 }, // Iron Man (#185)
+            { cardId: 362, quantity: 1 }, // Vision (#362)
+            { cardId: 372, quantity: 1 }, // Watcher (#372)
+            { cardId: 198, quantity: 3 }, // Kang (#198)
+            { cardId: 316, quantity: 2 }, // Spider-Man (#316)
+            { cardId: 378, quantity: 1 }, // Wolverine (#378)
+            { cardId: 78, quantity: 2 }, // Captain America (#78)
+            { cardId: 49, quantity: 1 }, // Black Panther (#49)
+            { cardId: 317, quantity: 2 }, // Spider-Man 2099 (#317)
+            { cardId: 318, quantity: 2 }, // Miles Morales (#318)
+            { cardId: 50, quantity: 3 }, // Black Widow (#50)
         ],
         otherPlayers: [
             {
@@ -244,22 +257,22 @@ function createInitialDemoState(): DemoCommunityState {
                 username: 'StarkArchives',
                 created_at: '2026-10-02T14:20:00.000Z',
                 inventory: [
-                    { cardId: 503, quantity: 1 }, // One-Above-All (Mythique)
-                    { cardId: 80, quantity: 2 }, // Beyonder (Mythique - doublon !)
-                    { cardId: 655, quantity: 2 }, // Thanos (Légendaire - doublon !)
-                    { cardId: 273, quantity: 2 }, // Galactus (Légendaire - doublon !)
-                    { cardId: 332, quantity: 1 }, // Hulk (Légendaire)
-                    { cardId: 157, quantity: 2 }, // Captain Marvel (Légendaire)
-                    { cardId: 222, quantity: 3 }, // Doctor Doom (Épique)
-                    { cardId: 423, quantity: 2 }, // Magneto (Épique)
-                    { cardId: 680, quantity: 2 }, // Ultron (Épique)
-                    { cardId: 213, quantity: 2 }, // Deadpool (Épique)
-                    { cardId: 226, quantity: 3 }, // Doctor Strange (Rare)
-                    { cardId: 579, quantity: 2 }, // Scarlet Witch (Rare)
-                    { cardId: 201, quantity: 2 }, // Daredevil (Rare)
-                    { cardId: 30, quantity: 4 }, // Ant-Man (Commune)
-                    { cardId: 31, quantity: 3 }, // Ant-Man II (Commune)
-                    { cardId: 313, quantity: 3 }, // Hawkeye (Commune)
+                    { cardId: 260, quantity: 1 }, // One-Above-All (#260)
+                    { cardId: 36, quantity: 2 }, // Beyonder (#36)
+                    { cardId: 333, quantity: 2 }, // Thanos (#333)
+                    { cardId: 143, quantity: 2 }, // Galactus (#143)
+                    { cardId: 175, quantity: 1 }, // Hulk (#175)
+                    { cardId: 81, quantity: 2 }, // Captain Marvel (#81)
+                    { cardId: 114, quantity: 3 }, // Doctor Doom (#114)
+                    { cardId: 218, quantity: 2 }, // Magneto (#218)
+                    { cardId: 350, quantity: 2 }, // Ultron (#350)
+                    { cardId: 108, quantity: 2 }, // Deadpool (#108)
+                    { cardId: 117, quantity: 3 }, // Doctor Strange (#117)
+                    { cardId: 290, quantity: 2 }, // Scarlet Witch (#290)
+                    { cardId: 104, quantity: 2 }, // Daredevil (#104)
+                    { cardId: 15, quantity: 4 }, // Ant-Man (#15)
+                    { cardId: 16, quantity: 3 }, // Ant-Man II (#16)
+                    { cardId: 165, quantity: 3 }, // Hawkeye (#165)
                 ],
             },
             {
@@ -267,17 +280,17 @@ function createInitialDemoState(): DemoCommunityState {
                 username: 'WakandaPrime',
                 created_at: '2026-10-11T09:15:00.000Z',
                 inventory: [
-                    { cardId: 631, quantity: 2 }, // Stardust (Mythique - doublon !)
-                    { cardId: 96, quantity: 2 }, // Black Bolt (Légendaire)
-                    { cardId: 232, quantity: 2 }, // Dormammu (Légendaire)
-                    { cardId: 687, quantity: 3 }, // Venom (Épique)
-                    { cardId: 414, quantity: 2 }, // Loki (Épique)
-                    { cardId: 598, quantity: 2 }, // Silver Surfer (Épique)
-                    { cardId: 106, quantity: 4 }, // Black Panther (Rare)
-                    { cardId: 40, quantity: 2 }, // Archangel (Rare)
-                    { cardId: 45, quantity: 3 }, // Armor (Rare)
-                    { cardId: 9, quantity: 4 }, // Agent 13 (Commune)
-                    { cardId: 24, quantity: 3 }, // Angel (Commune)
+                    { cardId: 326, quantity: 2 }, // Stardust (#326)
+                    { cardId: 44, quantity: 2 }, // Black Bolt (#44)
+                    { cardId: 120, quantity: 2 }, // Dormammu (#120)
+                    { cardId: 355, quantity: 3 }, // Venom (#355)
+                    { cardId: 211, quantity: 2 }, // Loki (#211)
+                    { cardId: 305, quantity: 2 }, // Silver Surfer (#305)
+                    { cardId: 49, quantity: 4 }, // Black Panther (#49)
+                    { cardId: 20, quantity: 2 }, // Archangel (#20)
+                    { cardId: 25, quantity: 3 }, // Armor (#25)
+                    { cardId: 5, quantity: 4 }, // Agent 13 (#5)
+                    { cardId: 11, quantity: 3 }, // Angel (#11)
                 ],
             },
             {
@@ -285,15 +298,16 @@ function createInitialDemoState(): DemoCommunityState {
                 username: 'VictorVonDoom',
                 created_at: '2026-10-19T18:45:00.000Z',
                 inventory: [
-                    { cardId: 35, quantity: 2 }, // Apocalypse (Légendaire)
-                    { cardId: 655, quantity: 1 }, // Thanos (Légendaire)
-                    { cardId: 222, quantity: 4 }, // Doctor Doom (Épique)
-                    { cardId: 423, quantity: 3 }, // Magneto (Épique)
-                    { cardId: 34, quantity: 2 }, // Anti-Venom (Épique)
-                    { cardId: 79, quantity: 2 }, // Beta Ray Bill (Épique)
-                    { cardId: 29, quantity: 3 }, // Annihilus (Rare)
-                    { cardId: 226, quantity: 2 }, // Doctor Strange (Rare)
-                    { cardId: 10, quantity: 5 }, // Agent Bob (Commune)
+                    { cardId: 388, quantity: 1 }, // God Doom (#388)
+                    { cardId: 18, quantity: 2 }, // Apocalypse (#18)
+                    { cardId: 333, quantity: 1 }, // Thanos (#333)
+                    { cardId: 114, quantity: 4 }, // Doctor Doom (#114)
+                    { cardId: 218, quantity: 3 }, // Magneto (#218)
+                    { cardId: 17, quantity: 2 }, // Anti-Venom (#17)
+                    { cardId: 35, quantity: 2 }, // Beta Ray Bill (#35)
+                    { cardId: 14, quantity: 3 }, // Annihilus (#14)
+                    { cardId: 117, quantity: 2 }, // Doctor Strange (#117)
+                    { cardId: 6, quantity: 5 }, // Agent Bob (#6)
                 ],
             },
             {
@@ -301,14 +315,14 @@ function createInitialDemoState(): DemoCommunityState {
                 username: 'CerebroMutant',
                 created_at: '2026-11-01T11:30:00.000Z',
                 inventory: [
-                    { cardId: 517, quantity: 2 }, // Phoenix (Mythique)
-                    { cardId: 35, quantity: 1 }, // Apocalypse (Légendaire)
-                    { cardId: 717, quantity: 3 }, // Wolverine (Épique)
-                    { cardId: 213, quantity: 3 }, // Deadpool (Épique)
-                    { cardId: 579, quantity: 3 }, // Scarlet Witch (Rare)
-                    { cardId: 40, quantity: 3 }, // Archangel (Rare)
-                    { cardId: 25, quantity: 4 }, // Angel Dust (Commune)
-                    { cardId: 26, quantity: 2 }, // Angel Salvadore (Commune)
+                    { cardId: 265, quantity: 2 }, // Phoenix (#265)
+                    { cardId: 18, quantity: 1 }, // Apocalypse (#18)
+                    { cardId: 378, quantity: 3 }, // Wolverine (#378)
+                    { cardId: 108, quantity: 3 }, // Deadpool (#108)
+                    { cardId: 290, quantity: 3 }, // Scarlet Witch (#290)
+                    { cardId: 20, quantity: 3 }, // Archangel (#20)
+                    { cardId: 12, quantity: 4 }, // Angel Dust (#12)
+                    { cardId: 13, quantity: 2 }, // Angel Salvadore (#13)
                 ],
             },
             {
@@ -316,12 +330,14 @@ function createInitialDemoState(): DemoCommunityState {
                 username: 'SanctumSorcerer',
                 created_at: '2026-11-14T20:05:00.000Z',
                 inventory: [
-                    { cardId: 232, quantity: 2 }, // Dormammu (Légendaire)
-                    { cardId: 414, quantity: 3 }, // Loki (Épique)
-                    { cardId: 226, quantity: 4 }, // Doctor Strange (Rare)
-                    { cardId: 201, quantity: 3 }, // Daredevil (Rare)
-                    { cardId: 1, quantity: 2 }, // A-Bomb (Rare)
-                    { cardId: 31, quantity: 3 }, // Ant-Man II (Commune)
+                    { cardId: 389, quantity: 1 }, // Knull (#389)
+                    { cardId: 390, quantity: 2 }, // US Agent (#390)
+                    { cardId: 120, quantity: 2 }, // Dormammu (#120)
+                    { cardId: 211, quantity: 3 }, // Loki (#211)
+                    { cardId: 117, quantity: 4 }, // Doctor Strange (#117)
+                    { cardId: 104, quantity: 3 }, // Daredevil (#104)
+                    { cardId: 1, quantity: 2 }, // A-Bomb (#1)
+                    { cardId: 16, quantity: 3 }, // Ant-Man II (#16)
                 ],
             },
         ],
@@ -332,8 +348,8 @@ function createInitialDemoState(): DemoCommunityState {
                 senderUsername: 'StarkArchives',
                 receiverId: DEMO_SELF_ID,
                 receiverUsername: DEMO_SELF_USERNAME,
-                offeredCardIds: [655], // Thanos (Légendaire)
-                requestedCardIds: [346], // Iron Man (Légendaire - possédé en x2 par le joueur démo !)
+                offeredCardIds: [333], // Thanos (#333)
+                requestedCardIds: [185], // Iron Man (#185)
                 message: 'Il me manque Tony Stark pour boucler mon escouade Avengers !',
                 status: 'pending',
                 createdAt: '2026-11-28T09:40:00.000Z',
@@ -347,8 +363,8 @@ function createInitialDemoState(): DemoCommunityState {
                 senderUsername: 'WakandaPrime',
                 receiverId: DEMO_SELF_ID,
                 receiverUsername: DEMO_SELF_USERNAME,
-                offeredCardIds: [687, 579], // Venom + Scarlet Witch
-                requestedCardIds: [379, 149], // Kang + Captain America (possédés en doublon !)
+                offeredCardIds: [355, 290], // Venom + Scarlet Witch
+                requestedCardIds: [198, 78], // Kang + Captain America
                 message: 'Échange 2 contre 2 équitable pour nos albums respectifs.',
                 status: 'pending',
                 createdAt: '2026-11-28T08:15:00.000Z',
@@ -362,8 +378,8 @@ function createInitialDemoState(): DemoCommunityState {
                 senderUsername: 'VictorVonDoom',
                 receiverId: null,
                 receiverUsername: null,
-                offeredCardIds: [222], // Doctor Doom (Épique)
-                requestedCardIds: [620], // Spider-Man (Épique - possédé en x2 !)
+                offeredCardIds: [114], // Doctor Doom (#114)
+                requestedCardIds: [316], // Spider-Man (#316)
                 message: 'Mon doublon Fatalis contre Spider-Man Peter Parker.',
                 status: 'pending',
                 createdAt: '2026-11-28T10:12:00.000Z',
@@ -377,8 +393,8 @@ function createInitialDemoState(): DemoCommunityState {
                 senderUsername: 'StarkArchives',
                 receiverId: null,
                 receiverUsername: null,
-                offeredCardIds: [80], // Beyonder (Mythique)
-                requestedCardIds: [659], // Thor (Mythique - possédé en x2 !)
+                offeredCardIds: [36], // Beyonder (#36)
+                requestedCardIds: [335], // Thor (#335)
                 message: 'Échange Mythique Comics #1 : Beyonder contre Thor Odinson !',
                 status: 'pending',
                 createdAt: '2026-11-28T07:50:00.000Z',
@@ -392,8 +408,8 @@ function createInitialDemoState(): DemoCommunityState {
                 senderUsername: 'CerebroMutant',
                 receiverId: null,
                 receiverUsername: null,
-                offeredCardIds: [213, 40], // Deadpool + Archangel
-                requestedCardIds: [423], // Magneto (manquant au joueur démo)
+                offeredCardIds: [108, 20], // Deadpool + Archangel
+                requestedCardIds: [218], // Magneto (#218)
                 message: 'Je cherche Magneto pour compléter la confrérie mutante.',
                 status: 'pending',
                 createdAt: '2026-11-28T06:20:00.000Z',
@@ -407,8 +423,8 @@ function createInitialDemoState(): DemoCommunityState {
                 senderUsername: DEMO_SELF_USERNAME,
                 receiverId: null,
                 receiverUsername: null,
-                offeredCardIds: [379], // Kang
-                requestedCardIds: [414], // Loki
+                offeredCardIds: [198], // Kang (#198)
+                requestedCardIds: [211], // Loki (#211)
                 message: 'Kang le Conquérant dispo contre Loki Laufeyson.',
                 status: 'pending',
                 createdAt: '2026-11-28T05:30:00.000Z',
@@ -422,8 +438,8 @@ function createInitialDemoState(): DemoCommunityState {
                 senderUsername: 'SanctumSorcerer',
                 receiverId: DEMO_SELF_ID,
                 receiverUsername: DEMO_SELF_USERNAME,
-                offeredCardIds: [697],
-                requestedCardIds: [332],
+                offeredCardIds: [362], // Vision (#362)
+                requestedCardIds: [175], // Hulk (#175)
                 message: 'Merci pour Hulk !',
                 status: 'accepted',
                 createdAt: '2026-11-27T19:00:00.000Z',

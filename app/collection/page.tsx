@@ -8,6 +8,10 @@ import { Navbar } from '@/components/ui/Navbar';
 import { MarvelCard, computeCardOvr } from '@/components/cards/MarvelCard';
 import { CardDetailModal } from '@/components/cards/CardDetailModal';
 import {
+    MAX_OFFICIAL_CARD_ID,
+    remapDuplicateCardId,
+} from '@/lib/legacy-card-map';
+import {
     MARVEL_CATALOG,
     resolveMarvelCardImage,
 } from '@/lib/marvel-catalog';
@@ -37,17 +41,17 @@ export default function CollectionPage() {
         supabaseReady
             ? new Map()
             : new Map<number, number>([
-                  [659, 2], // Thor (Mythique Comics #1)
-                  [517, 1], // Phoenix (Mythique Comics #1)
-                  [346, 2], // Iron Man (Légendaire Gold Foil)
-                  [697, 1], // Vision (Légendaire Gold Foil)
-                  [379, 2], // Kang (Épique Violet)
-                  [620, 1], // Spider-Man Peter Parker (Épique Violet)
-                  [621, 1], // Spider-Man Miguel O'Hara 2099
-                  [622, 1], // Spider-Man Miles Morales
-                  [416, 1], // Luke Cage
-                  [582, 1], // Sebastian Shaw
-                  [331, 1], // Howard the Duck
+                  [335, 2], // Thor (#335)
+                  [265, 1], // Phoenix (#265)
+                  [185, 2], // Iron Man (#185)
+                  [362, 1], // Vision (#362)
+                  [372, 1], // Watcher (#372)
+                  [198, 2], // Kang (#198)
+                  [316, 1], // Spider-Man Peter Parker (#316)
+                  [317, 1], // Spider-Man Miguel O'Hara 2099 (#317)
+                  [318, 1], // Spider-Man Miles Morales (#318)
+                  [388, 1], // God Doom (#388)
+                  [390, 1], // US Agent (#390)
               ])
     );
     const [loading, setLoading] = useState<boolean>(supabaseReady);
@@ -64,48 +68,6 @@ export default function CollectionPage() {
     const fetchRemoteCollection = useCallback(async () => {
         const supabase = createClient();
         try {
-            const { data: cardsData } = await supabase
-                .from('cards')
-                .select('*')
-                .order('id', { ascending: true })
-                .range(0, 4999);
-
-            const rawCards = ((cardsData as MarvelCardType[]) || []).map(
-                (c) => ({
-                    ...c,
-                    image_url: resolveMarvelCardImage(c.id, c.image_url),
-                })
-            );
-
-            const rawIds = new Set(rawCards.map((c) => c.id));
-            const needsCatalogSync =
-                rawCards.length === 0 ||
-                !rawIds.has(659) ||
-                !rawIds.has(379);
-
-            let effectiveCards: MarvelCardType[];
-            if (needsCatalogSync) {
-                const byId = new Map<number, MarvelCardType>();
-                for (const c of MARVEL_CATALOG) {
-                    byId.set(c.id, c);
-                }
-                for (const c of rawCards) {
-                    byId.set(c.id, c);
-                }
-                effectiveCards = Array.from(byId.values()).sort(
-                    (a, b) => a.id - b.id
-                );
-                setAllCards(effectiveCards);
-                void fetch('/api/sync-catalog', { method: 'POST' }).catch(
-                    () => undefined
-                );
-            } else {
-                effectiveCards = rawCards;
-                setAllCards(rawCards);
-            }
-
-            const validIds = new Set(effectiveCards.map((c) => c.id));
-
             const {
                 data: { user },
             } = await supabase.auth.getUser();
@@ -115,27 +77,84 @@ export default function CollectionPage() {
                 return;
             }
 
-            const { data: prof } = await supabase
-                .from('profiles')
-                .select('*')
-                .eq('id', user.id)
-                .single();
+            const [{ data: cardsData }, { data: prof }, { data: initialInv }] =
+                await Promise.all([
+                    supabase
+                        .from('cards')
+                        .select('*')
+                        .order('id', { ascending: true })
+                        .range(0, 4999),
+                    supabase
+                        .from('profiles')
+                        .select('*')
+                        .eq('id', user.id)
+                        .single(),
+                    supabase
+                        .from('user_cards')
+                        .select('card_id, quantity')
+                        .eq('user_id', user.id)
+                        .gt('quantity', 0)
+                        .range(0, 4999),
+                ]);
 
             if (prof) setProfile(prof as PlayerProfile);
 
-            const { data: invData } = await supabase
-                .from('user_cards')
-                .select('card_id, quantity')
-                .eq('user_id', user.id)
-                .gt('quantity', 0)
-                .range(0, 4999);
+            let rawAllCards = (cardsData as MarvelCardType[]) || [];
+            let invRows = initialInv || [];
+
+            const hasDuplicatesAbove390 =
+                rawAllCards.length === 0 ||
+                rawAllCards.some((c) => c.id > MAX_OFFICIAL_CARD_ID) ||
+                invRows.some((r) => r.card_id > MAX_OFFICIAL_CARD_ID);
+
+            if (hasDuplicatesAbove390) {
+                // Transfère automatiquement en base tous les doublons (> 390 -> 1..390) et supprime les cartes > 390
+                await fetch('/api/sync-catalog', { method: 'POST' }).catch(
+                    () => undefined
+                );
+
+                const [{ data: cleanedCards }, { data: cleanedInv }] =
+                    await Promise.all([
+                        supabase
+                            .from('cards')
+                            .select('*')
+                            .lte('id', MAX_OFFICIAL_CARD_ID)
+                            .order('id', { ascending: true })
+                            .range(0, 4999),
+                        supabase
+                            .from('user_cards')
+                            .select('card_id, quantity')
+                            .eq('user_id', user.id)
+                            .gt('quantity', 0)
+                            .range(0, 4999),
+                    ]);
+
+                if (cleanedCards) {
+                    rawAllCards = cleanedCards as MarvelCardType[];
+                }
+                if (cleanedInv) {
+                    invRows = cleanedInv;
+                }
+            }
+
+            const officialCards = rawAllCards
+                .filter((c) => c.id >= 1 && c.id <= MAX_OFFICIAL_CARD_ID)
+                .map((c) => ({
+                    ...c,
+                    image_url: resolveMarvelCardImage(c.id, c.image_url),
+                }));
+
+            setAllCards(officialCards);
+            const validIds = new Set(officialCards.map((c) => c.id));
 
             const map = new Map<number, number>();
-            for (const row of invData || []) {
-                if (row.quantity > 0 && validIds.has(row.card_id)) {
+            for (const row of invRows) {
+                if (row.quantity <= 0) continue;
+                const canonicalId = remapDuplicateCardId(row.card_id);
+                if (validIds.has(canonicalId)) {
                     map.set(
-                        row.card_id,
-                        (map.get(row.card_id) || 0) + row.quantity
+                        canonicalId,
+                        (map.get(canonicalId) || 0) + row.quantity
                     );
                 }
             }
