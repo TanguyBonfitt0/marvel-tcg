@@ -11,6 +11,7 @@ import {
     resolveMarvelCardImage,
 } from '@/lib/marvel-catalog';
 import { loadDemoArenaDecks } from '@/lib/arena-demo';
+import { DEMO_SELF_USERNAME } from '@/lib/trade-helpers';
 import {
     computeEnergyCurve,
     KEYWORD_METADATA,
@@ -35,6 +36,7 @@ import {
     ArenaDeck,
     BattleKeyword,
     MarvelCard,
+    PlayerProfile,
 } from '@/types/tcg';
 import {
     BarChart3,
@@ -58,6 +60,9 @@ export default function ArenaHubPage() {
     const supabaseReady = isSupabaseConfigured();
 
     const [loading, setLoading] = useState<boolean>(supabaseReady);
+    const [viewerProfile, setViewerProfile] = useState<PlayerProfile | null>(
+        null
+    );
     const [catalogCards, setCatalogCards] =
         useState<MarvelCard[]>(MARVEL_CATALOG);
     const [decks, setDecks] = useState<ArenaDeck[]>(() =>
@@ -77,6 +82,9 @@ export default function ArenaHubPage() {
             .then((res) => res.json())
             .then((data) => {
                 if (cancelled) return;
+                if (data.viewerProfile) {
+                    setViewerProfile(data.viewerProfile as PlayerProfile);
+                }
                 if (
                     Array.isArray(data.catalogCards) &&
                     data.catalogCards.length > 0
@@ -137,7 +145,16 @@ export default function ArenaHubPage() {
 
     return (
         <div className="min-h-screen bg-[#07090f] text-white">
-            <Navbar />
+            <Navbar
+                username={
+                    viewerProfile?.username ??
+                    (supabaseReady ? null : DEMO_SELF_USERNAME)
+                }
+                credits={
+                    viewerProfile?.credits ?? (supabaseReady ? null : 1250)
+                }
+                isLoggedIn={Boolean(viewerProfile) || !supabaseReady}
+            />
 
             <main className="mx-auto max-w-7xl px-4 sm:px-6 py-8 space-y-10">
                 {/* ========================================================= */}
@@ -496,7 +513,7 @@ export default function ArenaHubPage() {
                                                     {meta.label}
                                                 </span>
                                                 <span className="font-mono text-[10px] text-zinc-400">
-                                                    Stat : {meta.statSource}
+                                                    Stat : {meta.dominantSource}
                                                 </span>
                                             </div>
                                             <p className="mt-1 text-xs text-zinc-300">
@@ -524,29 +541,38 @@ export default function ArenaHubPage() {
                         </p>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            {SYNERGY_DEFINITIONS.map((syn) => (
-                                <div
-                                    key={syn.id}
-                                    className="rounded-xl border border-white/10 bg-zinc-900/70 p-3"
-                                >
-                                    <div className="flex items-center justify-between gap-1">
-                                        <span className="font-comic-display text-sm font-black uppercase text-white">
-                                            {syn.name}
-                                        </span>
-                                        <span className="rounded border border-purple-400/40 bg-purple-950/70 px-1.5 py-0.5 font-mono text-[9px] font-bold text-purple-200">
-                                            2+ en vie : +{syn.boardBonus2.atk}/+
-                                            {syn.boardBonus2.hp}
-                                        </span>
+                            {SYNERGY_DEFINITIONS.map((syn) => {
+                                const tier2 = syn.tiers[0];
+                                const tier3 = syn.tiers[1];
+                                return (
+                                    <div
+                                        key={syn.id}
+                                        className="rounded-xl border border-white/10 bg-zinc-900/70 p-3"
+                                    >
+                                        <div className="flex items-center justify-between gap-1">
+                                            <span className="font-comic-display text-sm font-black uppercase text-white">
+                                                {syn.name}
+                                            </span>
+                                            {tier2 && (
+                                                <span className="rounded border border-purple-400/40 bg-purple-950/70 px-1.5 py-0.5 font-mono text-[9px] font-bold text-purple-200">
+                                                    {tier2.minCount}+ en vie : +
+                                                    {tier2.atkBonus}/+{tier2.hpBonus}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="mt-1 text-[11px] text-zinc-400 leading-snug">
+                                            {syn.tagline}
+                                        </p>
+                                        {tier3 && (
+                                            <p className="mt-1 font-mono text-[10px] text-amber-300">
+                                                Palier {tier3.minCount}+ en vie : +
+                                                {tier3.atkBonus} ATK / +{tier3.hpBonus}{' '}
+                                                PV
+                                            </p>
+                                        )}
                                     </div>
-                                    <p className="mt-1 text-[11px] text-zinc-400 leading-snug">
-                                        {syn.description}
-                                    </p>
-                                    <p className="mt-1 font-mono text-[10px] text-amber-300">
-                                        Palier 3+ en vie : +{syn.boardBonus3.atk} ATK / +
-                                        {syn.boardBonus3.hp} PV
-                                    </p>
-                                </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     </div>
                 </section>

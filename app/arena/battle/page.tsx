@@ -178,50 +178,25 @@ function BattleBoardContent() {
     const initialDifficulty = parseDifficulty(searchParams.get('difficulty'));
     const requestedDeckId = searchParams.get('deckId');
 
-    const [loading, setLoading] = useState<boolean>(supabaseReady);
+    const [loading, setLoading] = useState<boolean>(true);
     const [catalogCards, setCatalogCards] =
         useState<MarvelCard[]>(MARVEL_CATALOG);
     const [viewerUsername, setViewerUsername] = useState<string>(
         supabaseReady ? 'Agent S.H.I.E.L.D.' : DEMO_SELF_USERNAME
     );
-    const [decks, setDecks] = useState<ArenaDeck[]>(() =>
-        supabaseReady ? [] : loadDemoArenaDecks()
+    const [viewerCredits, setViewerCredits] = useState<number | null>(
+        supabaseReady ? null : 1250
     );
-    const [selectedDeckId, setSelectedDeckId] = useState<string>(() => {
-        if (requestedDeckId) return requestedDeckId;
-        if (!supabaseReady) {
-            const demo = loadDemoArenaDecks();
-            return demo[0]?.id || '';
-        }
-        return '';
-    });
+    const [isLoggedIn, setIsLoggedIn] = useState<boolean>(!supabaseReady);
+    const [decks, setDecks] = useState<ArenaDeck[]>([]);
+    const [selectedDeckId, setSelectedDeckId] = useState<string>(
+        requestedDeckId || ''
+    );
     const [difficulty, setDifficulty] =
         useState<AIDifficulty>(initialDifficulty);
 
-    // État temps réel du duel Hearthstone
-    const [match, setMatch] = useState<HearthstoneMatchState | null>(() => {
-        if (supabaseReady) return null;
-        const demoDecks = loadDemoArenaDecks();
-        const chosen =
-            demoDecks.find((d) => d.id === requestedDeckId) || demoDecks[0];
-        if (!chosen) return null;
-        const map = new Map(MARVEL_CATALOG.map((c) => [c.id, c]));
-        const pCards = resolveDeckCards(chosen, map);
-        const aiSetup = generateAISimulator12Deck(
-            MARVEL_CATALOG,
-            initialDifficulty,
-            chosen.camp
-        );
-        return createHearthstoneMatch({
-            playerUsername: DEMO_SELF_USERNAME,
-            playerCamp: chosen.camp,
-            playerDeckCards: pCards,
-            opponentUsername: aiSetup.username,
-            opponentCamp: aiSetup.camp,
-            opponentDeckCards: aiSetup.deckCards,
-            aiDifficulty: initialDifficulty,
-        });
-    });
+    // État temps réel du duel Hearthstone (initialisé côté client après montage pour éviter tout décalage SSR)
+    const [match, setMatch] = useState<HearthstoneMatchState | null>(null);
 
     const [selectedAttackerId, setSelectedAttackerId] = useState<string | null>(
         null
@@ -336,9 +311,33 @@ function BattleBoardContent() {
         [clearAllTimers]
     );
 
-    // Chargement initial lorsque Supabase est connecté
+    // Chargement initial côté client (Supabase connecté ou mode démo hors-ligne)
     useEffect(() => {
-        if (!supabaseReady) return;
+        if (!supabaseReady) {
+            const initTimer = window.setTimeout(() => {
+                const demoDecks = loadDemoArenaDecks();
+                const chosen =
+                    demoDecks.find((d) => d.id === requestedDeckId) ||
+                    demoDecks[0];
+                if (chosen) {
+                    const fallbackMap = new Map(
+                        MARVEL_CATALOG.map((c) => [c.id, c])
+                    );
+                    setDecks(demoDecks);
+                    setSelectedDeckId(chosen.id);
+                    launchNewMatch(
+                        chosen,
+                        initialDifficulty,
+                        MARVEL_CATALOG,
+                        fallbackMap,
+                        DEMO_SELF_USERNAME
+                    );
+                }
+                setLoading(false);
+            }, 0);
+            return () => window.clearTimeout(initTimer);
+        }
+
         let cancelled = false;
 
         fetch('/api/arena/decks', { cache: 'no-store' })
@@ -399,6 +398,8 @@ function BattleBoardContent() {
 
                 setCatalogCards(liveCatalog);
                 setViewerUsername(uname);
+                setViewerCredits(prof?.credits ?? null);
+                setIsLoggedIn(Boolean(prof));
                 setDecks(loadedDecks);
                 setSelectedDeckId(picked.id);
                 launchNewMatch(
@@ -826,7 +827,11 @@ function BattleBoardContent() {
     if (loading || !match) {
         return (
             <div className="min-h-screen bg-[#07090f] text-white">
-                <Navbar />
+                <Navbar
+                    username={viewerUsername}
+                    credits={viewerCredits}
+                    isLoggedIn={isLoggedIn}
+                />
                 <div className="mx-auto flex max-w-4xl flex-col items-center justify-center px-4 py-28 text-center">
                     <div className="h-12 w-12 animate-spin rounded-full border-4 border-[#ec1d24] border-t-transparent mb-4" />
                     <p className="font-comic-display text-2xl uppercase tracking-wider text-white">
@@ -851,7 +856,11 @@ function BattleBoardContent() {
 
     return (
         <div className="min-h-screen bg-[#06080e] text-white flex flex-col">
-            <Navbar />
+            <Navbar
+                username={viewerUsername}
+                credits={viewerCredits}
+                isLoggedIn={isLoggedIn}
+            />
 
             {/* Barre supérieure compacte de contrôle du Simulateur */}
             <header className="border-b border-white/10 bg-zinc-950/90 backdrop-blur-md px-3 sm:px-6 py-2">
@@ -1144,7 +1153,7 @@ function BattleBoardContent() {
                             {match.opponent.activeSynergies.map((syn) => (
                                 <span
                                     key={syn.id}
-                                    title={syn.description}
+                                    title={`${syn.tagline} — ${syn.tierLabel}`}
                                     className="inline-flex items-center gap-1 rounded-full border border-purple-400/60 bg-purple-950/90 px-2.5 py-0.5 font-mono text-[10px] font-bold text-purple-200 shadow"
                                 >
                                     <Sparkles className="h-3 w-3 text-amber-300" />
@@ -1392,7 +1401,7 @@ function BattleBoardContent() {
                                 {match.player.activeSynergies.map((syn) => (
                                     <span
                                         key={syn.id}
-                                        title={`${syn.description} — Actif tant que ${syn.matchedCount} membres sont en vie sur ton plateau`}
+                                        title={`${syn.tagline} (${syn.tierLabel}) — Actif tant que ${syn.matchedCount} membres sont en vie sur ton plateau`}
                                         className="inline-flex items-center gap-1 rounded-full border border-amber-300/80 bg-gradient-to-r from-purple-950 to-indigo-950 px-2.5 py-0.5 font-mono text-[10px] font-bold text-amber-200 shadow"
                                     >
                                         <Sparkles className="h-3 w-3 text-amber-300" />
