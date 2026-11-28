@@ -914,7 +914,7 @@ export default function HearthstoneDeckbuilderPage() {
                                                             ? 'border-amber-400/75 shadow-[0_8px_20px_-8px_rgba(251,191,36,0.4)]'
                                                             : check.allowed
                                                             ? 'border-white/15 hover:border-sky-400/60'
-                                                            : 'border-white/10 opacity-50'
+                                                            : 'border-white/10 opacity-80'
                                                     }`}
                                                 >
                                                     <div
