@@ -1,0 +1,1090 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
+import {
+    MARVEL_CARD_BY_ID,
+    MARVEL_CATALOG_COUNT,
+    resolveMarvelCardImage,
+} from '@/lib/marvel-catalog';
+import {
+    DEMO_SELF_ID,
+    DEMO_SELF_USERNAME,
+    getDemoPlayersSnapshot,
+    getPlayerShieldRank,
+    loadDemoCommunityState,
+    notifyTradesUpdated,
+    saveDemoCommunityState,
+} from '@/lib/trade-helpers';
+import { RARITY_METADATA } from '@/services/tcg-config';
+import { Navbar } from '@/components/ui/Navbar';
+import {
+    CARD_RARITY_THEME,
+    computeCardOvr,
+    MarvelCard,
+} from '@/components/cards/MarvelCard';
+import { CardDetailModal } from '@/components/cards/CardDetailModal';
+import { TradeComposerModal } from '@/components/trades/TradeComposerModal';
+import {
+    CardRarity,
+    MarvelCard as MarvelCardType,
+    PlayerProfile,
+    PublicPlayerDetail,
+    PublicPlayerInventoryItem,
+    PublicPlayerSummary,
+    TradeOffer,
+} from '@/types/tcg';
+import {
+    ArrowLeft,
+    ArrowLeftRight,
+    CheckCircle2,
+    Crown,
+    Eye,
+    Layers,
+    Search,
+    Shield,
+    Sparkles,
+    Trophy,
+    Users,
+} from 'lucide-react';
+
+type PlayerSortMode = 'completion' | 'useful' | 'highRarity' | 'duplicates';
+type InspectorFilter = 'all' | 'duplicates' | 'missingForMe' | 'idealTrade';
+
+export default function PlayersPage() {
+    const router = useRouter();
+    const supabaseReady = isSupabaseConfigured();
+
+    const initialDemo = useMemo(
+        () => (supabaseReady ? null : getDemoPlayersSnapshot()),
+        [supabaseReady]
+    );
+
+    const [viewerProfile, setViewerProfile] = useState<PlayerProfile | null>(
+        null
+    );
+    const [viewerId, setViewerId] = useState<string | null>(() =>
+        supabaseReady ? null : DEMO_SELF_ID
+    );
+    const [viewerInventory, setViewerInventory] = useState<
+        PublicPlayerInventoryItem[]
+    >(() =>
+        supabaseReady
+            ? []
+            : Array.from(initialDemo?.viewerOwnedMap.entries() || []).map(
+                  ([cardId, quantity]) => ({ cardId, quantity })
+              )
+    );
+    const [players, setPlayers] = useState<PublicPlayerSummary[]>(() =>
+        supabaseReady ? [] : initialDemo?.players || []
+    );
+    const [loading, setLoading] = useState<boolean>(supabaseReady);
+
+    // Filtres annuaire
+    const [searchQuery, setSearchQuery] = useState('');
+    const [sortMode, setSortMode] = useState<PlayerSortMode>('completion');
+    const [onlyWithUsefulDupes, setOnlyWithUsefulDupes] = useState(false);
+
+    // Inspection d'un joueur précis
+    const [inspectedPlayer, setInspectedPlayer] =
+        useState<PublicPlayerDetail | null>(null);
+    const [loadingPlayerAlbum, setLoadingPlayerAlbum] = useState(false);
+    const [albumFilter, setAlbumFilter] = useState<InspectorFilter>('all');
+    const [albumRarity, setAlbumRarity] = useState<'all' | CardRarity>('all');
+    const [albumSearch, setAlbumSearch] = useState('');
+
+    // Modale zoom 3D carte & Modale proposition d'échange
+    const [zoomedCard, setZoomedCard] = useState<{
+        card: MarvelCardType;
+        quantity: number;
+    } | null>(null);
+
+    const [tradeModalState, setTradeModalState] = useState<{
+        open: boolean;
+        sessionKey: number;
+        targetPlayer: PublicPlayerDetail | null;
+        requestedCardId: number | null;
+    }>({
+        open: false,
+        sessionKey: 0,
+        targetPlayer: null,
+        requestedCardId: null,
+    });
+
+    const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
+
+    const viewerOwnedMap = useMemo(() => {
+        const m = new Map<number, number>();
+        for (const item of viewerInventory) {
+            if (item.quantity > 0) m.set(item.cardId, item.quantity);
+        }
+        return m;
+    }, [viewerInventory]);
+
+    const fetchRemoteDirectory = useCallback(async () => {
+        try {
+            const res = await fetch('/api/players', { cache: 'no-store' });
+            const data = (await res.json()) as {
+                configured?: boolean;
+                players?: PublicPlayerSummary[];
+                viewerId?: string | null;
+                viewerProfile?: PlayerProfile | null;
+                viewerInventory?: PublicPlayerInventoryItem[];
+            };
+
+            if (data.configured === false) {
+                const snap = getDemoPlayersSnapshot();
+                setPlayers(snap.players);
+                setViewerId(DEMO_SELF_ID);
+                setViewerInventory(
+                    Array.from(snap.viewerOwnedMap.entries()).map(
+                        ([cardId, quantity]) => ({ cardId, quantity })
+                    )
+                );
+                return;
+            }
+
+            setPlayers(data.players || []);
+            setViewerId(data.viewerId ?? null);
+            setViewerProfile(data.viewerProfile ?? null);
+            setViewerInventory(data.viewerInventory || []);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!supabaseReady) return;
+        void fetchRemoteDirectory();
+    }, [supabaseReady, fetchRemoteDirectory]);
+
+    async function handleInspectPlayer(playerId: string) {
+        setFeedbackBanner(null);
+        setAlbumFilter('all');
+        setAlbumRarity('all');
+        setAlbumSearch('');
+
+        if (!supabaseReady) {
+            const snap = getDemoPlayersSnapshot();
+            const detail = snap.getPlayerDetail(playerId);
+            if (detail) setInspectedPlayer(detail);
+            return;
+        }
+
+        setLoadingPlayerAlbum(true);
+        try {
+            const res = await fetch(
+                `/api/players?playerId=${encodeURIComponent(playerId)}`,
+                { cache: 'no-store' }
+            );
+            const data = (await res.json()) as {
+                player?: PublicPlayerDetail;
+            };
+            if (res.ok && data.player) {
+                setInspectedPlayer(data.player);
+            }
+        } finally {
+            setLoadingPlayerAlbum(false);
+        }
+    }
+
+    async function handleOpenTradeWithPlayer(
+        playerSummaryOrDetail: PublicPlayerSummary | PublicPlayerDetail,
+        preselectedCardId: number | null = null
+    ) {
+        if (supabaseReady && !viewerId) {
+            router.push('/login');
+            return;
+        }
+
+        let detail: PublicPlayerDetail | null = null;
+        if ('inventory' in playerSummaryOrDetail) {
+            detail = playerSummaryOrDetail;
+        } else if (!supabaseReady) {
+            detail = getDemoPlayersSnapshot().getPlayerDetail(
+                playerSummaryOrDetail.id
+            );
+        } else {
+            const res = await fetch(
+                `/api/players?playerId=${encodeURIComponent(
+                    playerSummaryOrDetail.id
+                )}`
+            );
+            const data = (await res.json()) as { player?: PublicPlayerDetail };
+            detail = data.player || null;
+        }
+
+        setTradeModalState((prev) => ({
+            open: true,
+            sessionKey: prev.sessionKey + 1,
+            targetPlayer: detail,
+            requestedCardId: preselectedCardId,
+        }));
+    }
+
+    async function handleSubmitOffer(payload: {
+        offeredCardIds: number[];
+        requestedCardIds: number[];
+        receiverId: string | null;
+        receiverUsername: string | null;
+        message: string;
+    }) {
+        if (!supabaseReady) {
+            const state = loadDemoCommunityState();
+            const newTrade: TradeOffer = {
+                id: `demo-trade-${Date.now()}`,
+                senderId: DEMO_SELF_ID,
+                senderUsername: DEMO_SELF_USERNAME,
+                receiverId: payload.receiverId,
+                receiverUsername: payload.receiverUsername,
+                offeredCardIds: payload.offeredCardIds,
+                requestedCardIds: payload.requestedCardIds,
+                message: payload.message || null,
+                status: 'pending',
+                createdAt: new Date().toISOString(),
+                resolvedAt: null,
+                acceptedById: null,
+                acceptedByUsername: null,
+            };
+            state.trades = [newTrade, ...state.trades];
+            saveDemoCommunityState(state);
+            setFeedbackBanner(
+                payload.receiverUsername
+                    ? `Proposition d’échange envoyée à ${payload.receiverUsername} !`
+                    : 'Annonce publiée sur le Marché Global !'
+            );
+            return;
+        }
+
+        const res = await fetch('/api/trades', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        const data = (await res.json()) as { error?: string };
+        if (!res.ok) {
+            throw new Error(data.error || 'Erreur lors de l’envoi de l’offre.');
+        }
+
+        notifyTradesUpdated();
+        setFeedbackBanner(
+            payload.receiverUsername
+                ? `Proposition d’échange envoyée à ${payload.receiverUsername} !`
+                : 'Annonce publiée sur le Marché Global !'
+        );
+    }
+
+    const filteredPlayers = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return players
+            .filter((p) => {
+                if (q && !p.username.toLowerCase().includes(q)) return false;
+                if (onlyWithUsefulDupes && p.usefulDuplicatesForViewer <= 0) {
+                    return false;
+                }
+                return true;
+            })
+            .sort((a, b) => {
+                if (sortMode === 'useful') {
+                    if (
+                        b.usefulDuplicatesForViewer !==
+                        a.usefulDuplicatesForViewer
+                    ) {
+                        return (
+                            b.usefulDuplicatesForViewer -
+                            a.usefulDuplicatesForViewer
+                        );
+                    }
+                } else if (sortMode === 'highRarity') {
+                    const scoreB =
+                        b.rarityCounts.mythic * 10 + b.rarityCounts.legendary;
+                    const scoreA =
+                        a.rarityCounts.mythic * 10 + a.rarityCounts.legendary;
+                    if (scoreB !== scoreA) return scoreB - scoreA;
+                } else if (sortMode === 'duplicates') {
+                    if (b.duplicateCount !== a.duplicateCount) {
+                        return b.duplicateCount - a.duplicateCount;
+                    }
+                }
+
+                if (b.uniqueCount !== a.uniqueCount) {
+                    return b.uniqueCount - a.uniqueCount;
+                }
+                return b.totalCards - a.totalCards;
+            });
+    }, [players, searchQuery, onlyWithUsefulDupes, sortMode]);
+
+    const inspectedAlbumCards = useMemo(() => {
+        if (!inspectedPlayer) return [];
+        const q = albumSearch.trim().toLowerCase();
+        const list: Array<{
+            card: MarvelCardType;
+            quantity: number;
+            missingForViewer: boolean;
+        }> = [];
+
+        for (const item of inspectedPlayer.inventory) {
+            if (item.quantity <= 0) continue;
+            const card = MARVEL_CARD_BY_ID.get(item.cardId);
+            if (!card) continue;
+
+            const missingForViewer =
+                !inspectedPlayer.isSelf &&
+                (viewerOwnedMap.get(card.id) || 0) === 0;
+
+            if (albumFilter === 'duplicates' && item.quantity < 2) continue;
+            if (albumFilter === 'missingForMe' && !missingForViewer) continue;
+            if (
+                albumFilter === 'idealTrade' &&
+                !(item.quantity >= 2 && missingForViewer)
+            ) {
+                continue;
+            }
+            if (albumRarity !== 'all' && card.rarity !== albumRarity) continue;
+            if (
+                q &&
+                !card.name.toLowerCase().includes(q) &&
+                !(card.full_name || '').toLowerCase().includes(q)
+            ) {
+                continue;
+            }
+
+            list.push({ card, quantity: item.quantity, missingForViewer });
+        }
+
+        return list.sort((a, b) => {
+            const rDiff =
+                RARITY_METADATA[b.card.rarity].rank -
+                RARITY_METADATA[a.card.rarity].rank;
+            if (rDiff !== 0) return rDiff;
+            return computeCardOvr(b.card) - computeCardOvr(a.card);
+        });
+    }, [
+        inspectedPlayer,
+        albumFilter,
+        albumRarity,
+        albumSearch,
+        viewerOwnedMap,
+    ]);
+
+    const totalUsefulOpportunities = useMemo(
+        () =>
+            players.reduce(
+                (acc, p) => acc + (p.isSelf ? 0 : p.usefulDuplicatesForViewer),
+                0
+            ),
+        [players]
+    );
+
+    return (
+        <div className="min-h-screen flex flex-col">
+            <Navbar
+                username={
+                    viewerProfile?.username ??
+                    (!supabaseReady ? DEMO_SELF_USERNAME : null)
+                }
+                credits={viewerProfile?.credits ?? (!supabaseReady ? 1250 : 0)}
+                isLoggedIn={Boolean(viewerId)}
+            />
+
+            <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 space-y-7">
+                {/* Bannière de confirmation d'offre envoyée */}
+                {feedbackBanner && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-400/40 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-200 shadow-lg">
+                        <div className="flex items-center gap-2.5">
+                            <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
+                            <span className="font-semibold">
+                                {feedbackBanner}
+                            </span>
+                        </div>
+                        <Link
+                            href="/trades"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/40 px-3 py-1.5 text-xs font-bold text-emerald-200 hover:bg-emerald-500/30 transition"
+                        >
+                            <span>Voir mes Échanges</span>
+                            <ArrowLeftRight className="h-3.5 w-3.5" />
+                        </Link>
+                    </div>
+                )}
+
+                {/* =========================================================
+                    VUE INSPECTION D'ALBUM D'UN JOUEUR
+                   ========================================================= */}
+                {inspectedPlayer ? (
+                    <section className="space-y-6">
+                        <div className="surface-vault relative overflow-hidden rounded-2xl border border-white/15 p-5 sm:p-6">
+                            <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#ec1d24] via-amber-400 to-sky-400" />
+
+                            <div className="flex flex-wrap items-center justify-between gap-4">
+                                <div className="space-y-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setInspectedPlayer(null)}
+                                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-zinc-300 hover:bg-white/10 hover:text-white transition cursor-pointer"
+                                    >
+                                        <ArrowLeft className="h-3.5 w-3.5" />
+                                        <span>Retour à l’annuaire des joueurs</span>
+                                    </button>
+
+                                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                                        <h1 className="font-comic-display text-2xl sm:text-3xl font-extrabold uppercase tracking-wide text-white">
+                                            Album de {inspectedPlayer.username}
+                                        </h1>
+                                        <span
+                                            className={`rounded-md border px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase ${
+                                                getPlayerShieldRank(
+                                                    inspectedPlayer.uniqueCount
+                                                ).badgeClass
+                                            }`}
+                                        >
+                                            {
+                                                getPlayerShieldRank(
+                                                    inspectedPlayer.uniqueCount
+                                                ).title
+                                            }
+                                        </span>
+                                    </div>
+
+                                    <p className="text-xs sm:text-sm text-zinc-400">
+                                        Progression :{' '}
+                                        <strong className="text-white">
+                                            {inspectedPlayer.uniqueCount} /{' '}
+                                            {MARVEL_CATALOG_COUNT}
+                                        </strong>{' '}
+                                        cartes uniques •{' '}
+                                        <strong className="text-amber-300">
+                                            {inspectedPlayer.duplicateCount}{' '}
+                                            doublon(s)
+                                        </strong>
+                                        {!inspectedPlayer.isSelf &&
+                                            inspectedPlayer.usefulDuplicatesForViewer >
+                                                0 && (
+                                                <span className="ml-2 inline-flex items-center gap-1 text-emerald-300 font-semibold">
+                                                    •{' '}
+                                                    <Sparkles className="h-3.5 w-3.5" />
+                                                    {
+                                                        inspectedPlayer.usefulDuplicatesForViewer
+                                                    }{' '}
+                                                    doublon(s) absent(s) de ton
+                                                    album
+                                                </span>
+                                            )}
+                                    </p>
+                                </div>
+
+                                {!inspectedPlayer.isSelf && (
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            void handleOpenTradeWithPlayer(
+                                                inspectedPlayer,
+                                                null
+                                            )
+                                        }
+                                        className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#ec1d24] via-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 px-5 py-3 font-comic-display text-sm font-bold uppercase tracking-wider text-white shadow-[0_8px_25px_rgba(236,29,36,0.4)] transition cursor-pointer"
+                                    >
+                                        <ArrowLeftRight className="h-4 w-4" />
+                                        <span>
+                                            Proposer un Échange à{' '}
+                                            {inspectedPlayer.username}
+                                        </span>
+                                    </button>
+                                )}
+                            </div>
+
+                            {/* Barre de filtres de l'album inspecté */}
+                            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
+                                <div className="flex flex-wrap gap-1.5">
+                                    {(
+                                        [
+                                            {
+                                                id: 'all',
+                                                label: `Toutes (${inspectedPlayer.uniqueCount})`,
+                                            },
+                                            {
+                                                id: 'duplicates',
+                                                label: 'Ses Doublons (×2+)',
+                                            },
+                                            ...(!inspectedPlayer.isSelf
+                                                ? [
+                                                      {
+                                                          id: 'missingForMe',
+                                                          label: 'Manquantes chez moi',
+                                                      },
+                                                      {
+                                                          id: 'idealTrade',
+                                                          label: `Doublons idéaux (${inspectedPlayer.usefulDuplicatesForViewer})`,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ] as Array<{
+                                            id: InspectorFilter;
+                                            label: string;
+                                        }>
+                                    ).map((tab) => (
+                                        <button
+                                            key={tab.id}
+                                            type="button"
+                                            onClick={() =>
+                                                setAlbumFilter(tab.id)
+                                            }
+                                            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                                                albumFilter === tab.id
+                                                    ? 'bg-[#ec1d24] text-white shadow'
+                                                    : 'border border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
+                                            }`}
+                                        >
+                                            {tab.label}
+                                        </button>
+                                    ))}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <div className="relative">
+                                        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+                                        <input
+                                            type="text"
+                                            value={albumSearch}
+                                            onChange={(e) =>
+                                                setAlbumSearch(e.target.value)
+                                            }
+                                            placeholder="Rechercher une carte…"
+                                            className="rounded-lg border border-white/10 bg-black/50 py-1.5 pl-8 pr-3 text-xs text-white placeholder-zinc-500 focus:border-[#ec1d24]/60 focus:outline-none"
+                                        />
+                                    </div>
+                                    <select
+                                        aria-label="Filtrer par rareté"
+                                        value={albumRarity}
+                                        onChange={(e) =>
+                                            setAlbumRarity(
+                                                e.target.value as
+                                                    | 'all'
+                                                    | CardRarity
+                                            )
+                                        }
+                                        className="rounded-lg border border-white/10 bg-black/60 px-2.5 py-1.5 text-xs font-semibold text-zinc-200 focus:outline-none"
+                                    >
+                                        <option value="all">
+                                            Toutes raretés
+                                        </option>
+                                        <option value="mythic">Mythique</option>
+                                        <option value="legendary">
+                                            Légendaire
+                                        </option>
+                                        <option value="epic">Épique</option>
+                                        <option value="rare">Rare</option>
+                                        <option value="common">Commune</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Grille des cartes Marvel débloquées par ce joueur */}
+                        {inspectedAlbumCards.length === 0 ? (
+                            <div className="surface-vault rounded-2xl border border-white/10 p-10 text-center text-sm text-zinc-400">
+                                Aucune carte de {inspectedPlayer.username} ne
+                                correspond à ces critères.
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5">
+                                {inspectedAlbumCards.map(
+                                    ({ card, quantity, missingForViewer }) => (
+                                        <div
+                                            key={card.id}
+                                            className="flex flex-col gap-2"
+                                        >
+                                            <MarvelCard
+                                                card={card}
+                                                quantity={quantity}
+                                                onSelect={(c) =>
+                                                    setZoomedCard({
+                                                        card: c,
+                                                        quantity,
+                                                    })
+                                                }
+                                            />
+
+                                            {!inspectedPlayer.isSelf && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        void handleOpenTradeWithPlayer(
+                                                            inspectedPlayer,
+                                                            card.id
+                                                        )
+                                                    }
+                                                    className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer ${
+                                                        missingForViewer
+                                                            ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                                                            : 'border-white/10 bg-white/[0.04] text-zinc-200 hover:border-[#ec1d24]/50 hover:bg-[#ec1d24]/15 hover:text-white'
+                                                    }`}
+                                                >
+                                                    <ArrowLeftRight className="h-3.5 w-3.5" />
+                                                    <span>
+                                                        {missingForViewer
+                                                            ? 'Me manque • Demander'
+                                                            : 'Demander en échange'}
+                                                    </span>
+                                                </button>
+                                            )}
+                                        </div>
+                                    )
+                                )}
+                            </div>
+                        )}
+                    </section>
+                ) : (
+                    /* =========================================================
+                        VUE ANNUAIRE GLOBAL DES JOUEURS & CLASSEMENT
+                       ========================================================= */
+                    <>
+                        {/* Bandeau Héro Annuaire */}
+                        <section className="surface-vault relative overflow-hidden rounded-2xl border border-white/15 p-6 sm:p-8">
+                            <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#ec1d24] via-amber-400 to-sky-500" />
+                            <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-[#ec1d24]/15 blur-3xl" />
+
+                            <div className="relative flex flex-wrap items-center justify-between gap-6">
+                                <div className="max-w-2xl space-y-2.5">
+                                    <div className="inline-flex items-center gap-2 rounded-md border border-[#ec1d24]/40 bg-[#ec1d24]/15 px-2.5 py-1 font-mono text-[11px] font-bold uppercase tracking-widest text-red-300">
+                                        <Users className="h-3.5 w-3.5" />
+                                        <span>RÉSEAU D’AGENTS S.H.I.E.L.D.</span>
+                                    </div>
+                                    <h1 className="font-comic-display text-3xl sm:text-4xl font-black uppercase tracking-wide text-white">
+                                        Collectionneurs & Classement Marvel
+                                    </h1>
+                                    <p className="text-sm text-zinc-300 leading-relaxed">
+                                        Explore les albums des autres joueurs,
+                                        repère immédiatement leurs doublons qui
+                                        manquent à ta collection et propose-leur
+                                        un échange direct en un clic.
+                                    </p>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-3">
+                                    <div className="rounded-xl border border-white/10 bg-black/45 px-4 py-3 text-center">
+                                        <p className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                                            Agents actifs
+                                        </p>
+                                        <p className="font-comic-display text-2xl font-black text-white">
+                                            {players.length}
+                                        </p>
+                                    </div>
+
+                                    <div className="rounded-xl border border-emerald-400/30 bg-emerald-950/25 px-4 py-3 text-center">
+                                        <p className="font-mono text-[10px] uppercase tracking-wider text-emerald-300/80">
+                                            Doublons utiles repérés
+                                        </p>
+                                        <p className="font-comic-display text-2xl font-black text-emerald-300">
+                                            {totalUsefulOpportunities}
+                                        </p>
+                                    </div>
+
+                                    <Link
+                                        href="/trades"
+                                        className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#ec1d24] via-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 px-5 py-3.5 font-comic-display text-sm font-bold uppercase tracking-wider text-white shadow-[0_8px_24px_rgba(236,29,36,0.38)] transition"
+                                    >
+                                        <ArrowLeftRight className="h-4 w-4" />
+                                        <span>Ouvrir le Centre d’Échanges</span>
+                                    </Link>
+                                </div>
+                            </div>
+
+                            {/* Barre de recherche & tri */}
+                            <div className="relative mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
+                                <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[240px]">
+                                    <div className="relative flex-1 max-w-sm min-w-[200px]">
+                                        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                                        <input
+                                            type="text"
+                                            value={searchQuery}
+                                            onChange={(e) =>
+                                                setSearchQuery(e.target.value)
+                                            }
+                                            placeholder="Rechercher un pseudo d’agent…"
+                                            className="w-full rounded-xl border border-white/10 bg-black/55 py-2 pl-9 pr-3 text-xs sm:text-sm text-white placeholder-zinc-500 focus:border-[#ec1d24]/60 focus:outline-none"
+                                        />
+                                    </div>
+
+                                    <label className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-200 cursor-pointer select-none">
+                                        <input
+                                            type="checkbox"
+                                            checked={onlyWithUsefulDupes}
+                                            onChange={(e) =>
+                                                setOnlyWithUsefulDupes(
+                                                    e.target.checked
+                                                )
+                                            }
+                                            className="accent-emerald-400 rounded"
+                                        />
+                                        <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
+                                        <span>
+                                            Ont des doublons qu’il me manque
+                                        </span>
+                                    </label>
+                                </div>
+
+                                <div className="flex items-center gap-2">
+                                    <span className="font-mono text-[11px] uppercase text-zinc-400">
+                                        Trier par :
+                                    </span>
+                                    <select
+                                        aria-label="Trier les joueurs"
+                                        value={sortMode}
+                                        onChange={(e) =>
+                                            setSortMode(
+                                                e.target.value as PlayerSortMode
+                                            )
+                                        }
+                                        className="rounded-xl border border-white/15 bg-black/65 px-3 py-2 text-xs font-bold text-white focus:border-[#ec1d24] focus:outline-none"
+                                    >
+                                        <option value="completion">
+                                            Progression d’Album
+                                        </option>
+                                        <option value="useful">
+                                            Doublons utiles pour moi
+                                        </option>
+                                        <option value="highRarity">
+                                            Mythiques & Légendaires
+                                        </option>
+                                        <option value="duplicates">
+                                            Volume de doublons
+                                        </option>
+                                    </select>
+                                </div>
+                            </div>
+                        </section>
+
+                        {/* Liste des cartes Joueurs */}
+                        {loading || loadingPlayerAlbum ? (
+                            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                                {Array.from({ length: 6 }).map((_, i) => (
+                                    <div
+                                        key={i}
+                                        className="h-72 animate-pulse rounded-2xl border border-white/10 bg-white/[0.03]"
+                                    />
+                                ))}
+                            </div>
+                        ) : filteredPlayers.length === 0 ? (
+                            <div className="surface-vault rounded-2xl border border-white/10 p-12 text-center space-y-2">
+                                <p className="font-comic-display text-lg font-bold text-white">
+                                    Aucun agent trouvé
+                                </p>
+                                <p className="text-xs text-zinc-400">
+                                    Modifie ta recherche ou désactive le filtre
+                                    de doublons utiles.
+                                </p>
+                            </div>
+                        ) : (
+                            <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                                {filteredPlayers.map((player, index) => {
+                                    const rankInfo = getPlayerShieldRank(
+                                        player.uniqueCount
+                                    );
+                                    const completionPct = Math.min(
+                                        100,
+                                        Math.round(
+                                            (player.uniqueCount /
+                                                MARVEL_CATALOG_COUNT) *
+                                                1000
+                                        ) / 10
+                                    );
+
+                                    return (
+                                        <article
+                                            key={player.id}
+                                            className={`surface-vault relative flex flex-col justify-between overflow-hidden rounded-2xl border p-5 transition duration-200 hover:-translate-y-0.5 ${
+                                                player.isSelf
+                                                    ? 'border-sky-400/45 shadow-[0_12px_35px_-12px_rgba(56,189,248,0.3)]'
+                                                    : 'border-white/12 hover:border-white/25'
+                                            }`}
+                                        >
+                                            {/* En-tête du joueur */}
+                                            <div>
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <div className="flex items-center gap-3 min-w-0">
+                                                        <div
+                                                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border font-comic-display text-sm font-black ${
+                                                                index === 0
+                                                                    ? 'border-amber-400/60 bg-amber-500/20 text-amber-300'
+                                                                    : index === 1
+                                                                    ? 'border-slate-300/50 bg-slate-400/15 text-slate-200'
+                                                                    : index === 2
+                                                                    ? 'border-orange-400/50 bg-orange-500/15 text-orange-300'
+                                                                    : 'border-white/10 bg-white/[0.04] text-zinc-400'
+                                                            }`}
+                                                        >
+                                                            {index === 0 ? (
+                                                                <Trophy className="h-4 w-4" />
+                                                            ) : (
+                                                                `#${index + 1}`
+                                                            )}
+                                                        </div>
+
+                                                        <div className="min-w-0">
+                                                            <div className="flex items-center gap-2">
+                                                                <h2 className="truncate font-comic-display text-lg font-extrabold tracking-wide text-white">
+                                                                    {
+                                                                        player.username
+                                                                    }
+                                                                </h2>
+                                                                {player.isSelf && (
+                                                                    <span className="rounded bg-sky-500/25 border border-sky-400/40 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-sky-200">
+                                                                        TOI
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            <span
+                                                                className={`mt-0.5 inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${rankInfo.badgeClass}`}
+                                                            >
+                                                                <Shield className="h-2.5 w-2.5" />
+                                                                {rankInfo.title}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+
+                                                    {!player.isSelf &&
+                                                        player.usefulDuplicatesForViewer >
+                                                            0 && (
+                                                            <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-400/45 bg-emerald-500/15 px-2 py-1 font-mono text-[10px] font-extrabold text-emerald-200">
+                                                                <Sparkles className="h-3 w-3 text-emerald-300" />
+                                                                +
+                                                                {
+                                                                    player.usefulDuplicatesForViewer
+                                                                }{' '}
+                                                                utile(s)
+                                                            </span>
+                                                        )}
+                                                </div>
+
+                                                {/* Barre de progression Album */}
+                                                <div className="mt-4 space-y-1.5">
+                                                    <div className="flex items-center justify-between text-xs">
+                                                        <span className="text-zinc-400 flex items-center gap-1.5">
+                                                            <Layers className="h-3.5 w-3.5 text-zinc-500" />
+                                                            Album Marvel
+                                                        </span>
+                                                        <span className="font-mono font-bold text-white">
+                                                            {player.uniqueCount}{' '}
+                                                            /{' '}
+                                                            {
+                                                                MARVEL_CATALOG_COUNT
+                                                            }{' '}
+                                                            <span className="text-zinc-400">
+                                                                ({completionPct}
+                                                                %)
+                                                            </span>
+                                                        </span>
+                                                    </div>
+                                                    <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.07]">
+                                                        <div
+                                                            className="h-full rounded-full bg-gradient-to-r from-[#ec1d24] via-amber-400 to-sky-400 transition-all duration-500"
+                                                            style={{
+                                                                width: `${Math.max(
+                                                                    3,
+                                                                    completionPct
+                                                                )}%`,
+                                                            }}
+                                                        />
+                                                    </div>
+                                                </div>
+
+                                                {/* Compteurs de rareté + Doublons */}
+                                                <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-white/8 bg-black/40 px-3 py-2 text-[11px]">
+                                                    <div className="flex items-center gap-2.5 font-mono">
+                                                        <span
+                                                            title="Mythiques"
+                                                            className="font-bold text-red-400"
+                                                        >
+                                                            M:
+                                                            {
+                                                                player
+                                                                    .rarityCounts
+                                                                    .mythic
+                                                            }
+                                                        </span>
+                                                        <span
+                                                            title="Légendaires"
+                                                            className="font-bold text-amber-300"
+                                                        >
+                                                            L:
+                                                            {
+                                                                player
+                                                                    .rarityCounts
+                                                                    .legendary
+                                                            }
+                                                        </span>
+                                                        <span
+                                                            title="Épiques"
+                                                            className="font-bold text-purple-300"
+                                                        >
+                                                            E:
+                                                            {
+                                                                player
+                                                                    .rarityCounts
+                                                                    .epic
+                                                            }
+                                                        </span>
+                                                        <span
+                                                            title="Rares"
+                                                            className="font-bold text-sky-300"
+                                                        >
+                                                            R:
+                                                            {
+                                                                player
+                                                                    .rarityCounts
+                                                                    .rare
+                                                            }
+                                                        </span>
+                                                    </div>
+                                                    <span className="font-mono text-[10px] font-bold text-zinc-300">
+                                                        {player.duplicateCount}{' '}
+                                                        doublon(s)
+                                                    </span>
+                                                </div>
+
+                                                {/* Vitrine Top 3 Cartes */}
+                                                <div className="mt-4">
+                                                    <p className="mb-2 flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                                                        <Crown className="h-3 w-3 text-amber-400" />
+                                                        Meilleures cartes
+                                                        débloquées
+                                                    </p>
+                                                    {player.showcaseCards
+                                                        .length === 0 ? (
+                                                        <div className="rounded-xl border border-dashed border-white/10 py-5 text-center text-xs text-zinc-500">
+                                                            Aucun booster ouvert
+                                                            pour le moment
+                                                        </div>
+                                                    ) : (
+                                                        <div className="grid grid-cols-3 gap-2">
+                                                            {player.showcaseCards.map(
+                                                                (card) => {
+                                                                    const img =
+                                                                        resolveMarvelCardImage(
+                                                                            card.id,
+                                                                            card.image_url
+                                                                        );
+                                                                    const theme =
+                                                                        CARD_RARITY_THEME[
+                                                                            card
+                                                                                .rarity
+                                                                        ];
+                                                                    return (
+                                                                        <button
+                                                                            key={
+                                                                                card.id
+                                                                            }
+                                                                            type="button"
+                                                                            onClick={() =>
+                                                                                setZoomedCard(
+                                                                                    {
+                                                                                        card,
+                                                                                        quantity: 1,
+                                                                                    }
+                                                                                )
+                                                                            }
+                                                                            className="group relative aspect-[3/4] overflow-hidden rounded-lg border border-white/15 bg-zinc-950 text-left transition hover:border-amber-400/60 cursor-pointer"
+                                                                        >
+                                                                            <Image
+                                                                                src={
+                                                                                    img
+                                                                                }
+                                                                                alt={
+                                                                                    card.name
+                                                                                }
+                                                                                fill
+                                                                                sizes="110px"
+                                                                                unoptimized
+                                                                                className="object-cover object-top transition-transform duration-300 group-hover:scale-105"
+                                                                            />
+                                                                            <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black via-black/60 to-transparent" />
+                                                                            <div className="absolute inset-x-1.5 bottom-1">
+                                                                                <p className="truncate font-comic-display text-[10px] font-bold text-white">
+                                                                                    {
+                                                                                        card.name
+                                                                                    }
+                                                                                </p>
+                                                                                <span
+                                                                                    className={`inline-block rounded border px-1 font-mono text-[7px] font-bold uppercase ${theme.badgeClass}`}
+                                                                                >
+                                                                                    {
+                                                                                        theme.label
+                                                                                    }
+                                                                                </span>
+                                                                            </div>
+                                                                        </button>
+                                                                    );
+                                                                }
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            {/* Actions bas de carte joueur */}
+                                            <div className="mt-5 flex items-center gap-2 pt-2 border-t border-white/10">
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        void handleInspectPlayer(
+                                                            player.id
+                                                        )
+                                                    }
+                                                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] hover:bg-white/[0.1] px-3 py-2.5 text-xs font-bold text-white transition cursor-pointer"
+                                                >
+                                                    <Eye className="h-3.5 w-3.5 text-sky-400" />
+                                                    <span>Voir son Album</span>
+                                                </button>
+
+                                                {!player.isSelf && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            void handleOpenTradeWithPlayer(
+                                                                player,
+                                                                null
+                                                            )
+                                                        }
+                                                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#ec1d24] to-rose-600 hover:from-red-500 hover:to-rose-500 px-3 py-2.5 text-xs font-bold text-white shadow-[0_4px_16px_rgba(236,29,36,0.3)] transition cursor-pointer"
+                                                    >
+                                                        <ArrowLeftRight className="h-3.5 w-3.5" />
+                                                        <span>Échanger</span>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </article>
+                                    );
+                                })}
+                            </section>
+                        )}
+                    </>
+                )}
+            </main>
+
+            {/* Modale Inspection 3D d'une carte */}
+            <CardDetailModal
+                card={zoomedCard?.card ?? null}
+                quantity={zoomedCard?.quantity ?? 1}
+                onClose={() => setZoomedCard(null)}
+            />
+
+            {/* Modale Compositeur d'Échange */}
+            {tradeModalState.open && (
+                <TradeComposerModal
+                    key={tradeModalState.sessionKey}
+                    onClose={() =>
+                        setTradeModalState((prev) => ({ ...prev, open: false }))
+                    }
+                    viewerInventory={viewerInventory}
+                    availablePlayers={players}
+                    initialTargetPlayer={tradeModalState.targetPlayer}
+                    initialRequestedCardId={tradeModalState.requestedCardId}
+                    onSubmitOffer={handleSubmitOffer}
+                />
+            )}
+        </div>
+    );
+}

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { Navbar } from '@/components/ui/Navbar';
@@ -20,7 +21,7 @@ import {
     MarvelCard as MarvelCardType,
     PlayerProfile,
 } from '@/types/tcg';
-import { ArrowUpDown, Coins, Recycle, Search, Trophy } from 'lucide-react';
+import { ArrowLeftRight, ArrowUpDown, Coins, Recycle, Search, Trophy } from 'lucide-react';
 
 type OwnershipFilter = 'all' | 'owned' | 'missing' | 'duplicates';
 type SortMode = 'id' | 'ovr' | 'rarity' | 'name';
@@ -284,21 +285,31 @@ export default function CollectionPage() {
                             </p>
                         </div>
 
-                        {duplicateCount > 0 && !previewOffline && (
-                            <button
-                                id="recycle-all-duplicates-btn"
-                                type="button"
-                                disabled={recycling}
-                                onClick={() => handleRecycle('all-duplicates')}
-                                className="inline-flex items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 disabled:opacity-50 px-5 py-3 font-comic-display text-base font-black tracking-wider text-zinc-950 shadow-lg transition cursor-pointer"
+                        <div className="flex flex-wrap items-center gap-3">
+                            <Link
+                                href="/trades"
+                                className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#ec1d24]/50 bg-[#ec1d24]/15 hover:bg-[#ec1d24]/25 px-4 py-3 font-comic-display text-sm sm:text-base font-bold uppercase tracking-wider text-white transition"
                             >
-                                <Recycle className="w-4 h-4" />
-                                <span>Forger tous les doublons</span>
-                                <span className="inline-flex items-center gap-1 rounded-md bg-black/20 px-2 py-0.5 font-mono text-xs font-bold">
-                                    <Coins className="w-3.5 h-3.5" />+{totalDuplicateCredits}
-                                </span>
-                            </button>
-                        )}
+                                <ArrowLeftRight className="w-4 h-4 text-[#ec1d24]" />
+                                <span>Échanger mes doublons</span>
+                            </Link>
+
+                            {duplicateCount > 0 && !previewOffline && (
+                                <button
+                                    id="recycle-all-duplicates-btn"
+                                    type="button"
+                                    disabled={recycling}
+                                    onClick={() => handleRecycle('all-duplicates')}
+                                    className="inline-flex items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 disabled:opacity-50 px-5 py-3 font-comic-display text-base font-black tracking-wider text-zinc-950 shadow-lg transition cursor-pointer"
+                                >
+                                    <Recycle className="w-4 h-4" />
+                                    <span>Forger tous les doublons</span>
+                                    <span className="inline-flex items-center gap-1 rounded-md bg-black/20 px-2 py-0.5 font-mono text-xs font-bold">
+                                        <Coins className="w-3.5 h-3.5" />+{totalDuplicateCredits}
+                                    </span>
+                                </button>
+                            )}
+                        </div>
                     </div>
 
                     {/* Barre de progression globale & compteurs par rareté */}

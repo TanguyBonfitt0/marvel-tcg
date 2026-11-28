@@ -1,0 +1,331 @@
+import { NextResponse } from 'next/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { MARVEL_CARD_BY_ID } from '@/lib/marvel-catalog';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
+import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { countCardOccurrences } from '@/lib/trade-helpers';
+import { getPendingTradeById, resolveTradeRecord } from '@/lib/trades-store';
+import { MarvelCard, TradeOffer } from '@/types/tcg';
+
+interface UserCardDbRow {
+    id: string;
+    card_id: number;
+    quantity: number;
+}
+
+async function applyInventoryDeltas(
+    admin: SupabaseClient,
+    userId: string,
+    existingRows: UserCardDbRow[],
+    deltas: Map<number, number>,
+    nowIso: string
+): Promise<void> {
+    const byCardId = new Map<number, UserCardDbRow>();
+    for (const row of existingRows) {
+        byCardId.set(row.card_id, row);
+    }
+
+    const operations: PromiseLike<unknown>[] = [];
+    const toInsert: Array<{
+        user_id: string;
+        card_id: number;
+        quantity: number;
+        obtained_at: string;
+    }> = [];
+
+    for (const [cardId, delta] of deltas.entries()) {
+        if (delta === 0) continue;
+        const current = byCardId.get(cardId);
+        const nextQty = (current?.quantity || 0) + delta;
+
+        if (nextQty < 0) {
+            throw new Error(
+                `Quantité négative détectée lors du transfert de la carte #${cardId}`
+            );
+        }
+
+        if (current) {
+            if (nextQty === 0) {
+                operations.push(
+                    admin.from('user_cards').delete().eq('id', current.id)
+                );
+            } else {
+                operations.push(
+                    admin
+                        .from('user_cards')
+                        .update({
+                            quantity: nextQty,
+                            ...(delta > 0 ? { obtained_at: nowIso } : {}),
+                        })
+                        .eq('id', current.id)
+                );
+            }
+        } else if (nextQty > 0) {
+            toInsert.push({
+                user_id: userId,
+                card_id: cardId,
+                quantity: nextQty,
+                obtained_at: nowIso,
+            });
+        }
+    }
+
+    if (toInsert.length > 0) {
+        operations.push(admin.from('user_cards').insert(toInsert));
+    }
+
+    if (operations.length > 0) {
+        const results = await Promise.all(operations);
+        for (const res of results) {
+            const err = (res as { error?: unknown })?.error;
+            if (err) throw err;
+        }
+    }
+}
+
+export async function POST(
+    request: Request,
+    { params }: { params: Promise<{ id: string }> }
+) {
+    try {
+        if (!isSupabaseConfigured() || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+            return NextResponse.json(
+                { error: 'Supabase non configuré.' },
+                { status: 503 }
+            );
+        }
+
+        const { id: tradeId } = await params;
+        const body = await request.json().catch(() => ({}));
+        const action = body.action as 'accept' | 'decline' | 'cancel';
+
+        if (!['accept', 'decline', 'cancel'].includes(action)) {
+            return NextResponse.json(
+                { error: 'Action invalide.' },
+                { status: 400 }
+            );
+        }
+
+        const supabase = await createServerSupabaseClient();
+        const {
+            data: { user },
+            error: authErr,
+        } = await supabase.auth.getUser();
+
+        if (authErr || !user) {
+            return NextResponse.json(
+                { error: 'Non authentifié.' },
+                { status: 401 }
+            );
+        }
+
+        const admin = createAdminSupabaseClient();
+        const offer = await getPendingTradeById(admin, tradeId);
+
+        if (!offer || offer.status !== 'pending') {
+            return NextResponse.json(
+                {
+                    error: 'Cette offre n’est plus disponible ou a déjà été résolue.',
+                },
+                { status: 404 }
+            );
+        }
+
+        const nowIso = new Date().toISOString();
+
+        if (action === 'cancel') {
+            if (offer.senderId !== user.id) {
+                return NextResponse.json(
+                    { error: 'Seul le créateur peut annuler cette offre.' },
+                    { status: 403 }
+                );
+            }
+
+            const cancelled: TradeOffer = {
+                ...offer,
+                status: 'cancelled',
+                resolvedAt: nowIso,
+            };
+            await resolveTradeRecord(admin, cancelled);
+
+            return NextResponse.json({
+                trade: cancelled,
+                message: 'Ton offre d’échange a été annulée.',
+            });
+        }
+
+        if (action === 'decline') {
+            if (offer.receiverId !== user.id) {
+                return NextResponse.json(
+                    {
+                        error: 'Seul le destinataire direct peut refuser cette offre.',
+                    },
+                    { status: 403 }
+                );
+            }
+
+            const declined: TradeOffer = {
+                ...offer,
+                status: 'declined',
+                resolvedAt: nowIso,
+            };
+            await resolveTradeRecord(admin, declined);
+
+            return NextResponse.json({
+                trade: declined,
+                message: 'Offre refusée.',
+            });
+        }
+
+        // Action === 'accept'
+        if (offer.senderId === user.id) {
+            return NextResponse.json(
+                { error: 'Tu ne peux pas accepter ta propre offre.' },
+                { status: 400 }
+            );
+        }
+
+        if (offer.receiverId !== null && offer.receiverId !== user.id) {
+            return NextResponse.json(
+                { error: 'Cette offre privée est réservée à un autre agent.' },
+                { status: 403 }
+            );
+        }
+
+        const offeredCounts = countCardOccurrences(offer.offeredCardIds);
+        const requestedCounts = countCardOccurrences(offer.requestedCardIds);
+        const involvedCardIds = Array.from(
+            new Set([...offeredCounts.keys(), ...requestedCounts.keys()])
+        );
+
+        // S'assurer que les cartes impliquées existent bien dans la table `cards` (FK `user_cards.card_id`)
+        const catalogRows = involvedCardIds
+            .map((cid) => MARVEL_CARD_BY_ID.get(cid))
+            .filter((c): c is MarvelCard => Boolean(c));
+        if (catalogRows.length > 0) {
+            await admin
+                .from('cards')
+                .upsert(catalogRows, { onConflict: 'id' });
+        }
+
+        const [
+            { data: acceptorProfile },
+            { data: senderRows, error: senderErr },
+            { data: acceptorRows, error: acceptorErr },
+        ] = await Promise.all([
+            admin
+                .from('profiles')
+                .select('id, username')
+                .eq('id', user.id)
+                .single(),
+            admin
+                .from('user_cards')
+                .select('id, card_id, quantity')
+                .eq('user_id', offer.senderId)
+                .in('card_id', involvedCardIds),
+            admin
+                .from('user_cards')
+                .select('id, card_id, quantity')
+                .eq('user_id', user.id)
+                .in('card_id', involvedCardIds),
+        ]);
+
+        if (senderErr) throw senderErr;
+        if (acceptorErr) throw acceptorErr;
+        if (!acceptorProfile) {
+            return NextResponse.json(
+                { error: 'Profil joueur introuvable.' },
+                { status: 404 }
+            );
+        }
+
+        const senderList = (senderRows as UserCardDbRow[]) || [];
+        const acceptorList = (acceptorRows as UserCardDbRow[]) || [];
+
+        const senderQtyMap = new Map<number, number>();
+        for (const r of senderList) senderQtyMap.set(r.card_id, r.quantity);
+
+        const acceptorQtyMap = new Map<number, number>();
+        for (const r of acceptorList) acceptorQtyMap.set(r.card_id, r.quantity);
+
+        // 1. Vérifier que le créateur possède toujours toutes les cartes offertes
+        for (const [cardId, needed] of offeredCounts.entries()) {
+            if ((senderQtyMap.get(cardId) || 0) < needed) {
+                const cardName =
+                    MARVEL_CARD_BY_ID.get(cardId)?.name || `#${cardId}`;
+                return NextResponse.json(
+                    {
+                        error: `${offer.senderUsername} ne possède plus ${cardName}. L’offre ne peut plus être honorée.`,
+                    },
+                    { status: 409 }
+                );
+            }
+        }
+
+        // 2. Vérifier que l'accepteur possède bien toutes les cartes demandées
+        for (const [cardId, needed] of requestedCounts.entries()) {
+            if ((acceptorQtyMap.get(cardId) || 0) < needed) {
+                const cardName =
+                    MARVEL_CARD_BY_ID.get(cardId)?.name || `#${cardId}`;
+                return NextResponse.json(
+                    {
+                        error: `Il te manque ${cardName} pour accepter cet échange.`,
+                    },
+                    { status: 400 }
+                );
+            }
+        }
+
+        // 3. Calculer les variations nettes d'inventaire des deux joueurs
+        const senderDeltas = new Map<number, number>();
+        const acceptorDeltas = new Map<number, number>();
+
+        for (const [cardId, qty] of offeredCounts.entries()) {
+            senderDeltas.set(cardId, (senderDeltas.get(cardId) || 0) - qty);
+            acceptorDeltas.set(cardId, (acceptorDeltas.get(cardId) || 0) + qty);
+        }
+        for (const [cardId, qty] of requestedCounts.entries()) {
+            senderDeltas.set(cardId, (senderDeltas.get(cardId) || 0) + qty);
+            acceptorDeltas.set(cardId, (acceptorDeltas.get(cardId) || 0) - qty);
+        }
+
+        await Promise.all([
+            applyInventoryDeltas(
+                admin,
+                offer.senderId,
+                senderList,
+                senderDeltas,
+                nowIso
+            ),
+            applyInventoryDeltas(
+                admin,
+                user.id,
+                acceptorList,
+                acceptorDeltas,
+                nowIso
+            ),
+        ]);
+
+        const acceptedOffer: TradeOffer = {
+            ...offer,
+            status: 'accepted',
+            resolvedAt: nowIso,
+            acceptedById: user.id,
+            acceptedByUsername: acceptorProfile.username || 'Agent',
+        };
+
+        await resolveTradeRecord(admin, acceptedOffer);
+
+        return NextResponse.json({
+            trade: acceptedOffer,
+            message: `Échange conclu avec ${offer.senderUsername} ! Tes nouvelles cartes sont dans ton Album.`,
+        });
+    } catch (err) {
+        console.error('Erreur POST /api/trades/[id]:', err);
+        return NextResponse.json(
+            { error: 'Erreur serveur lors du traitement de l’échange.' },
+            { status: 500 }
+        );
+    }
+}

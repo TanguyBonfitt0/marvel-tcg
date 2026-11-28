@@ -46,3 +46,52 @@ export interface OpenPackResponse {
     credits: number;
     lastFreePack: string | null;
 }
+
+export type TradeStatus = 'pending' | 'accepted' | 'declined' | 'cancelled';
+
+export interface TradeOffer {
+    id: string;
+    senderId: string;
+    senderUsername: string;
+    /** `null` pour une annonce ouverte sur le Marché Global, sinon l'ID du joueur ciblé */
+    receiverId: string | null;
+    receiverUsername: string | null;
+    offeredCardIds: number[];
+    requestedCardIds: number[];
+    message: string | null;
+    status: TradeStatus;
+    createdAt: string;
+    resolvedAt: string | null;
+    acceptedById: string | null;
+    acceptedByUsername: string | null;
+}
+
+export interface EnrichedTradeOffer extends TradeOffer {
+    offeredCards: MarvelCard[];
+    requestedCards: MarvelCard[];
+    canViewerAccept: boolean;
+    missingRequestedCardIdsForViewer: number[];
+}
+
+export interface PublicPlayerInventoryItem {
+    cardId: number;
+    quantity: number;
+}
+
+export interface PublicPlayerSummary {
+    id: string;
+    username: string;
+    createdAt: string;
+    isSelf: boolean;
+    uniqueCount: number;
+    totalCards: number;
+    duplicateCount: number;
+    rarityCounts: Record<CardRarity, number>;
+    showcaseCards: MarvelCard[];
+    /** Nombre de cartes que ce joueur possède en doublon (qté >= 2) et que le visiteur ne possède pas */
+    usefulDuplicatesForViewer: number;
+}
+
+export interface PublicPlayerDetail extends PublicPlayerSummary {
+    inventory: PublicPlayerInventoryItem[];
+}

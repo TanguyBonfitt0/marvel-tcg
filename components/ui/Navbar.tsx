@@ -1,10 +1,19 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
-import { Coins, Layers, LogOut, Package, ShieldCheck } from 'lucide-react';
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { DEMO_SELF_ID, loadDemoCommunityState } from '@/lib/trade-helpers';
+import {
+    ArrowLeftRight,
+    Coins,
+    Layers,
+    LogOut,
+    Package,
+    ShieldCheck,
+    Users,
+} from 'lucide-react';
 
 interface NavbarProps {
     username?: string | null;
@@ -15,7 +24,63 @@ interface NavbarProps {
 export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
     const pathname = usePathname();
     const router = useRouter();
+    const supabaseReady = isSupabaseConfigured();
     const supabase = createClient();
+
+    const [incomingTradesCount, setIncomingTradesCount] = useState<number>(() => {
+        if (supabaseReady) return 0;
+        const demo = loadDemoCommunityState();
+        return demo.trades.filter(
+            (t) => t.status === 'pending' && t.receiverId === DEMO_SELF_ID
+        ).length;
+    });
+
+    useEffect(() => {
+        let cancelled = false;
+
+        const fetchCount = () => {
+            fetch('/api/trades?summaryOnly=1', { cache: 'no-store' })
+                .then((res) => (res.ok ? res.json() : null))
+                .then((data: { incomingPendingCount?: number } | null) => {
+                    if (
+                        !cancelled &&
+                        data &&
+                        typeof data.incomingPendingCount === 'number'
+                    ) {
+                        setIncomingTradesCount(data.incomingPendingCount);
+                    }
+                })
+                .catch(() => undefined);
+        };
+
+        if (supabaseReady && isLoggedIn) {
+            fetchCount();
+        }
+
+        const onTradesUpdated = () => {
+            if (!supabaseReady) {
+                const demo = loadDemoCommunityState();
+                const count = demo.trades.filter(
+                    (t) =>
+                        t.status === 'pending' && t.receiverId === DEMO_SELF_ID
+                ).length;
+                if (!cancelled) setIncomingTradesCount(count);
+                return;
+            }
+            if (isLoggedIn) {
+                fetchCount();
+            }
+        };
+
+        window.addEventListener('marvel-tcg-trades-updated', onTradesUpdated);
+        return () => {
+            cancelled = true;
+            window.removeEventListener(
+                'marvel-tcg-trades-updated',
+                onTradesUpdated
+            );
+        };
+    }, [supabaseReady, isLoggedIn, pathname]);
 
     async function handleLogout() {
         await supabase.auth.signOut();
@@ -25,7 +90,25 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
 
     const navItems = [
         { href: '/', label: 'Boosters', icon: Package, id: 'nav-shop' },
-        { href: '/collection', label: 'Album Collector', icon: Layers, id: 'nav-collection' },
+        {
+            href: '/collection',
+            label: 'Album',
+            icon: Layers,
+            id: 'nav-collection',
+        },
+        {
+            href: '/players',
+            label: 'Joueurs',
+            icon: Users,
+            id: 'nav-players',
+        },
+        {
+            href: '/trades',
+            label: 'Échanges',
+            icon: ArrowLeftRight,
+            id: 'nav-trades',
+            badge: incomingTradesCount,
+        },
     ];
 
     return (
@@ -34,16 +117,16 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
             <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#ec1d24] to-transparent opacity-85" />
 
             <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
-                <div className="flex items-center gap-5 sm:gap-8">
+                <div className="flex items-center gap-4 sm:gap-7">
                     <Link
                         href="/"
                         id="nav-brand-logo"
-                        className="group flex items-center gap-2.5 focus:outline-none"
+                        className="group flex items-center gap-2.5 focus:outline-none shrink-0"
                     >
                         <span className="marvel-brick px-2.5 py-1 text-2xl sm:text-[26px] select-none transition-transform duration-200 group-hover:scale-[1.03]">
                             MARVEL
                         </span>
-                        <div className="flex flex-col leading-none">
+                        <div className="hidden xs:flex sm:flex flex-col leading-none">
                             <span className="font-comic-display text-lg sm:text-xl font-extrabold tracking-wider text-white">
                                 TCG
                             </span>
@@ -53,29 +136,48 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
                         </div>
                     </Link>
 
-                    <nav aria-label="Navigation principale" className="flex items-center gap-1.5">
+                    <nav
+                        aria-label="Navigation principale"
+                        className="flex items-center gap-1 sm:gap-1.5"
+                    >
                         {navItems.map((item) => {
                             const Icon = item.icon;
                             const active = pathname === item.href;
+                            const badgeCount = item.badge ?? 0;
+
                             return (
                                 <Link
                                     key={item.href}
                                     id={item.id}
                                     href={item.href}
-                                    className={`relative flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs sm:text-sm font-semibold tracking-wide transition-all ${
+                                    className={`relative flex items-center gap-1.5 sm:gap-2 rounded-lg px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold tracking-wide transition-all ${
                                         active
                                             ? 'bg-white/[0.08] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
                                             : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100'
                                     }`}
                                 >
                                     <Icon
-                                        className={`w-4 h-4 ${
-                                            active ? 'text-[#ec1d24]' : 'text-zinc-400'
+                                        className={`w-4 h-4 shrink-0 ${
+                                            active
+                                                ? 'text-[#ec1d24]'
+                                                : 'text-zinc-400'
                                         }`}
                                     />
-                                    <span className="hidden sm:inline">{item.label}</span>
+                                    <span className="hidden md:inline">
+                                        {item.label}
+                                    </span>
+
+                                    {badgeCount > 0 && (
+                                        <span
+                                            title={`${badgeCount} offre(s) d'échange reçue(s)`}
+                                            className="inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-[#ec1d24] px-1 font-mono text-[10px] font-extrabold text-white shadow-[0_0_10px_rgba(236,29,36,0.75)]"
+                                        >
+                                            {badgeCount}
+                                        </span>
+                                    )}
+
                                     {active && (
-                                        <span className="absolute inset-x-3 -bottom-[13px] h-[2px] bg-[#ec1d24] shadow-[0_0_10px_#ec1d24]" />
+                                        <span className="absolute inset-x-2.5 -bottom-[13px] h-[2px] bg-[#ec1d24] shadow-[0_0_10px_#ec1d24]" />
                                     )}
                                 </Link>
                             );
@@ -83,7 +185,7 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
                     </nav>
                 </div>
 
-                <div className="flex items-center gap-2.5 sm:gap-3">
+                <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                     {isLoggedIn ? (
                         <>
                             {/* Module Crédits S.H.I.E.L.D. */}
@@ -102,9 +204,11 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
                             </div>
 
                             {username && (
-                                <div className="hidden md:flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-xs font-medium text-zinc-300">
+                                <div className="hidden lg:flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-xs font-medium text-zinc-300">
                                     <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
-                                    <span className="max-w-[120px] truncate">{username}</span>
+                                    <span className="max-w-[120px] truncate">
+                                        {username}
+                                    </span>
                                 </div>
                             )}
 
