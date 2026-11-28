@@ -41,6 +41,10 @@ import { Navbar } from '@/components/ui/Navbar';
 import { CARD_RARITY_THEME } from '@/components/cards/MarvelCard';
 import { CardDetailModal } from '@/components/cards/CardDetailModal';
 import {
+    ActiveBattleAnimationCue,
+    BattleworldArenaStage,
+} from '@/components/arena/BattleworldArenaStage';
+import {
     AIDifficulty,
     ArenaDeck,
     BattleActionCommand,
@@ -52,11 +56,8 @@ import {
 import {
     ArrowRightLeft,
     Bot,
-    Check,
-    Crown,
     Flame,
     Globe,
-    Heart,
     Layers,
     RefreshCw,
     Shield,
@@ -65,8 +66,10 @@ import {
     Trophy,
     Wand2,
     Wrench,
-    Zap,
 } from 'lucide-react';
+
+const sleep = (ms: number) =>
+    new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export default function ArenaBattlePage() {
     const router = useRouter();
@@ -107,10 +110,13 @@ export default function ArenaBattlePage() {
     const [pvpLobbies, setPvpLobbies] = useState<BattleMatchState[]>([]);
     const [loadingPvp, setLoadingPvp] = useState(false);
 
-    // État du combat en cours
+    // État du combat & Chorégraphie Battleworld
     const [match, setMatch] = useState<BattleMatchState | null>(null);
+    const [activeCue, setActiveCue] =
+        useState<ActiveBattleAnimationCue | null>(null);
     const [pickedStarters, setPickedStarters] = useState<number[]>([]);
     const [showRelayMenu, setShowRelayMenu] = useState(false);
+    const [logsOpen, setLogsOpen] = useState(false);
     const [busyTurn, setBusyTurn] = useState(false);
     const [errorBanner, setErrorBanner] = useState<string | null>(null);
     const [zoomedCard, setZoomedCard] = useState<MarvelCard | null>(null);
@@ -170,9 +176,11 @@ export default function ArenaBattlePage() {
         };
     }, [supabaseReady, router]);
 
-    // Rafraîchissement périodique léger lorsqu'un match PvP attend l'action adverse
+    // Synchronisation périodique légère en PvP lorsqu'on attend l'adversaire
     useEffect(() => {
-        if (!supabaseReady || !match || match.mode !== 'pvp') return;
+        if (!supabaseReady || !match || match.mode !== 'pvp' || busyTurn) {
+            return;
+        }
         if (match.status === 'finished') return;
 
         const interval = setInterval(() => {
@@ -181,13 +189,21 @@ export default function ArenaBattlePage() {
             })
                 .then((r) => (r.ok ? r.json() : null))
                 .then((d: { match?: BattleMatchState } | null) => {
-                    if (d?.match) setMatch(d.match);
+                    if (d?.match && d.match.turn !== match.turn) {
+                        setMatch(d.match);
+                    } else if (
+                        d?.match &&
+                        match.status === 'waiting_opponent' &&
+                        d.match.status !== 'waiting_opponent'
+                    ) {
+                        setMatch(d.match);
+                    }
                 })
                 .catch(() => undefined);
         }, 2500);
 
         return () => clearInterval(interval);
-    }, [supabaseReady, match]);
+    }, [supabaseReady, match, busyTurn]);
 
     const cardMap = useMemo(() => {
         const m = new Map<number, MarvelCard>();
@@ -296,6 +312,8 @@ export default function ArenaBattlePage() {
 
         setPickedStarters(defaultStarters);
         setShowRelayMenu(false);
+        setLogsOpen(false);
+        setActiveCue(null);
 
         const playerSide = createBattleSide({
             playerId: viewerProfile?.id || DEMO_SELF_ID,
@@ -365,11 +383,169 @@ export default function ArenaBattlePage() {
                     actorUsername: updatedPlayerSide.username,
                     fighterName: updatedPlayerSide.fighters[0].card.name,
                     actionType: 'physical',
-                    summary: `Déploiement confirmé ! ${updatedPlayerSide.fighters[0].card.name} entre en pointe face à ${match.playerB.fighters[0].card.name}.`,
+                    summary: `Les portails de Battleworld s’ouvrent ! ${updatedPlayerSide.fighters[0].card.name} fait face à ${match.playerB.fighters[0].card.name}.`,
                 },
             ],
         });
     }
+
+    /**
+     * Séquenceur chorégraphique : rejoue visuellement chaque action du tour dans l'ordre exact
+     * d'Initiative (ruée physique, rayon Perce-Armure, bouclier -50%, relais et impact PV).
+     */
+    async function playChoreographedTurn(
+        beforeState: BattleMatchState,
+        afterState: BattleMatchState,
+        localSideKey: 'playerA' | 'playerB'
+    ) {
+        const turnEvents = afterState.logs.filter(
+            (entry) =>
+                entry.turn === beforeState.turn && entry.id !== 'intro-log'
+        );
+
+        const staged = JSON.parse(
+            JSON.stringify(beforeState)
+        ) as BattleMatchState;
+
+        for (const f of [
+            ...staged.playerA.fighters,
+            ...staged.playerB.fighters,
+        ]) {
+            f.damageReductionRatio = 0;
+            f.stanceLabel = null;
+        }
+        setMatch(JSON.parse(JSON.stringify(staged)) as BattleMatchState);
+
+        for (const event of turnEvents) {
+            const cueSide: 'left' | 'right' =
+                event.actorSide === localSideKey ? 'left' : 'right';
+            const actingSide =
+                event.actorSide === 'playerA' ? staged.playerA : staged.playerB;
+            const defendingSide =
+                event.actorSide === 'playerA' ? staged.playerB : staged.playerA;
+
+            if (event.actionType === 'defend') {
+                actingSide.energy = Math.max(0, actingSide.energy - 1);
+                const defender = actingSide.fighters[actingSide.activeIndex];
+                if (defender) {
+                    defender.damageReductionRatio = 0.5;
+                    defender.stanceLabel = 'Garde -50%';
+                    if (event.healedHp) {
+                        defender.currentHp = Math.min(
+                            defender.maxHp,
+                            defender.currentHp + event.healedHp
+                        );
+                    }
+                }
+                setActiveCue({
+                    actorSide: cueSide,
+                    actionType: 'defend',
+                    phase: 'impact',
+                    fighterName: event.fighterName,
+                    healedHp: event.healedHp,
+                });
+                setMatch(
+                    JSON.parse(JSON.stringify(staged)) as BattleMatchState
+                );
+                await sleep(560);
+            } else if (event.actionType === 'relay') {
+                actingSide.energy = Math.max(0, actingSide.energy - 1);
+                const incomingIdx = actingSide.fighters.findIndex(
+                    (f) => f.card.name === event.fighterName && !f.isKO
+                );
+                if (incomingIdx !== -1) {
+                    actingSide.activeIndex = incomingIdx;
+                    actingSide.fighters[incomingIdx].damageReductionRatio = 0.5;
+                    actingSide.fighters[incomingIdx].stanceLabel =
+                        'Relais -50%';
+                }
+                setActiveCue({
+                    actorSide: cueSide,
+                    actionType: 'relay',
+                    phase: 'impact',
+                    fighterName: event.fighterName,
+                });
+                setMatch(
+                    JSON.parse(JSON.stringify(staged)) as BattleMatchState
+                );
+                await sleep(580);
+            } else {
+                // Attaque Physique ou Attaque Pouvoir : Phase 1 (Élan / Rayon) -> Phase 2 (Impact & Perte PV)
+                if (event.actionType === 'power') {
+                    actingSide.energy = Math.max(0, actingSide.energy - 2);
+                } else {
+                    actingSide.energy = Math.min(
+                        actingSide.maxEnergy,
+                        actingSide.energy + 1
+                    );
+                }
+
+                setActiveCue({
+                    actorSide: cueSide,
+                    actionType: event.actionType,
+                    phase: 'windup',
+                    fighterName: event.fighterName,
+                });
+                setMatch(
+                    JSON.parse(JSON.stringify(staged)) as BattleMatchState
+                );
+                await sleep(260);
+
+                const target =
+                    defendingSide.fighters[defendingSide.activeIndex];
+                if (target && typeof event.damageDealt === 'number') {
+                    target.currentHp = Math.max(
+                        0,
+                        target.currentHp - event.damageDealt
+                    );
+                    if (target.currentHp <= 0) {
+                        target.isKO = true;
+                    }
+                }
+
+                setActiveCue({
+                    actorSide: cueSide,
+                    actionType: event.actionType,
+                    phase: 'impact',
+                    fighterName: event.fighterName,
+                    damageDealt: event.damageDealt,
+                    isCrit: event.isCrit,
+                    armorPierced: event.armorPierced,
+                    mitigated: event.mitigated,
+                    koTargetName: event.koTargetName,
+                });
+                setMatch(
+                    JSON.parse(JSON.stringify(staged)) as BattleMatchState
+                );
+                await sleep(620);
+
+                if (target?.isKO) {
+                    const nextIdx = defendingSide.fighters.findIndex(
+                        (f) => !f.isKO
+                    );
+                    if (nextIdx !== -1) {
+                        defendingSide.activeIndex = nextIdx;
+                        setMatch(
+                            JSON.parse(
+                                JSON.stringify(staged)
+                            ) as BattleMatchState
+                        );
+                        await sleep(240);
+                    }
+                }
+            }
+        }
+
+        setActiveCue(null);
+        setMatch(afterState);
+    }
+
+    const viewerSideKey: 'playerA' | 'playerB' =
+        match &&
+        viewerProfile &&
+        match.playerB.playerId === viewerProfile.id
+            ? 'playerB'
+            : 'playerA';
 
     async function handleExecuteAction(command: BattleActionCommand) {
         if (!match || match.status !== 'in_progress' || busyTurn) return;
@@ -377,16 +553,32 @@ export default function ArenaBattlePage() {
 
         if (match.mode === 'ai') {
             setBusyTurn(true);
-            const aiDecision = chooseAIBattleAction(match, 'playerB');
-            const resolved = resolveBattleTurn(match, command, aiDecision);
-            setMatch(resolved);
-            setBusyTurn(false);
+            try {
+                const snapshotBefore = match;
+                const aiDecision = chooseAIBattleAction(
+                    snapshotBefore,
+                    'playerB'
+                );
+                const resolved = resolveBattleTurn(
+                    snapshotBefore,
+                    command,
+                    aiDecision
+                );
+                await playChoreographedTurn(
+                    snapshotBefore,
+                    resolved,
+                    viewerSideKey
+                );
+            } finally {
+                setBusyTurn(false);
+            }
             return;
         }
 
         // Mode PvP serveur via /api/arena/matches
         setBusyTurn(true);
         try {
+            const snapshotBefore = match;
             const res = await fetch('/api/arena/matches', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -401,7 +593,15 @@ export default function ArenaBattlePage() {
                 error?: string;
             };
             if (res.ok && data.match) {
-                setMatch(data.match);
+                if (data.match.turn !== snapshotBefore.turn || data.match.status === 'finished') {
+                    await playChoreographedTurn(
+                        snapshotBefore,
+                        data.match,
+                        viewerSideKey
+                    );
+                } else {
+                    setMatch(data.match);
+                }
             } else if (data.error) {
                 setErrorBanner(data.error);
             }
@@ -467,14 +667,6 @@ export default function ArenaBattlePage() {
         }
     }
 
-    // Déterminer de quel côté se trouve le joueur local (utile en PvP quand on rejoint en tant que playerB)
-    const viewerSideKey: 'playerA' | 'playerB' =
-        match &&
-        viewerProfile &&
-        match.playerB.playerId === viewerProfile.id
-            ? 'playerB'
-            : 'playerA';
-
     const mySide = match
         ? viewerSideKey === 'playerA'
             ? match.playerA
@@ -533,7 +725,7 @@ export default function ArenaBattlePage() {
                 isLoggedIn={Boolean(viewerProfile) || !supabaseReady}
             />
 
-            <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 space-y-6">
+            <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 space-y-5">
                 {errorBanner && (
                     <div className="rounded-xl border border-red-400/45 bg-red-950/45 px-4 py-3 text-xs sm:text-sm font-semibold text-red-200">
                         {errorBanner}
@@ -541,29 +733,38 @@ export default function ArenaBattlePage() {
                 )}
 
                 {/* =============================================================
-                    ÉCRAN 1 : HUB ARÈNE (CHOIX DU DECK & NIVEAU IA / PVP)
+                    ÉCRAN 1 : HUB ARÈNE BATTLEWORLD (CHOIX DU DECK & NIVEAU IA / PVP)
                    ============================================================= */}
                 {!match && (
                     <>
-                        <section className="surface-vault relative overflow-hidden rounded-2xl border border-white/15 p-6 sm:p-8">
+                        <section className="relative overflow-hidden rounded-2xl border border-white/15 p-6 sm:p-8 shadow-2xl">
+                            <Image
+                                src="/arena/battleworld.jpg"
+                                alt="Battleworld Arena"
+                                fill
+                                sizes="1280px"
+                                unoptimized
+                                className="object-cover object-center opacity-40"
+                            />
+                            <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#07080c] via-[#07080c]/85 to-[#07080c]/55" />
                             <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#ec1d24] via-amber-400 to-sky-400" />
-                            <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#ec1d24]/15 blur-3xl" />
 
                             <div className="relative flex flex-wrap items-center justify-between gap-6">
                                 <div className="max-w-2xl space-y-2.5">
-                                    <div className="inline-flex items-center gap-2 rounded-md border border-[#ec1d24]/45 bg-[#ec1d24]/15 px-2.5 py-1 font-mono text-[11px] font-bold uppercase tracking-widest text-red-300">
+                                    <div className="inline-flex items-center gap-2 rounded-md border border-[#ec1d24]/45 bg-[#ec1d24]/20 px-2.5 py-1 font-mono text-[11px] font-bold uppercase tracking-widest text-red-200">
                                         <Swords className="h-3.5 w-3.5" />
-                                        <span>ARÈNE TACTIQUE MARVEL 3v3</span>
+                                        <span>BATTLEWORLD • ARÈNE 3v3</span>
                                     </div>
                                     <h1 className="font-comic-display text-3xl sm:text-4xl font-black uppercase tracking-wide text-white">
-                                        S.H.I.E.L.D. Battle Simulator & PvP
+                                        Arène Battleworld & S.H.I.E.L.D. Simulator
                                     </h1>
-                                    <p className="text-sm text-zinc-300 leading-relaxed">
-                                        Compose une escouade de 6 cartes sous
-                                        450 OVR, active des Ententes d’équipe
-                                        officielles, déploie tes 3 titulaires et
-                                        domine l’arène grâce à l’Initiative, au
-                                        Perce-Armure et aux Relais tactiques.
+                                    <p className="text-sm text-zinc-200 leading-relaxed">
+                                        Déploie tes héros et vilains face à face
+                                        sur les falaises fracturées du
+                                        Battleworld : compose une escouade de 6
+                                        cartes sous 450 OVR, active tes Ententes
+                                        et enchaîne assauts physiques, rayons
+                                        Perce-Armure et relais tactiques.
                                     </p>
                                 </div>
 
@@ -584,7 +785,7 @@ export default function ArenaBattlePage() {
                             <section className="surface-vault rounded-2xl border border-white/15 p-5 space-y-4">
                                 <div className="flex items-center justify-between">
                                     <h2 className="font-comic-display text-lg font-extrabold uppercase tracking-wide text-white">
-                                        1. Ton Deck de Combat
+                                        1. Ton Escouade Active
                                     </h2>
                                     <Link
                                         href="/arena/deck"
@@ -677,7 +878,6 @@ export default function ArenaBattlePage() {
                                                     </span>
                                                 </div>
 
-                                                {/* Miniatures des 6 cartes */}
                                                 <div className="grid grid-cols-6 gap-2">
                                                     {selectedDeckCards.map(
                                                         (card) => {
@@ -732,7 +932,6 @@ export default function ArenaBattlePage() {
                                                     )}
                                                 </div>
 
-                                                {/* Ententes actives */}
                                                 <div className="flex flex-wrap gap-1.5 pt-1">
                                                     {selectedDeckSynergies.length ===
                                                     0 ? (
@@ -863,7 +1062,7 @@ export default function ArenaBattlePage() {
                                         >
                                             <Swords className="h-5 w-5" />
                                             <span>
-                                                Lancer la Simulation 3v3
+                                                Entrer dans le Battleworld 3v3
                                             </span>
                                         </button>
                                     </div>
@@ -877,9 +1076,9 @@ export default function ArenaBattlePage() {
                                             <p className="text-xs text-zinc-300">
                                                 Ouvre un salon avec ton deck
                                                 actuel ou rejoins le défi d’un
-                                                autre agent connecté : le moteur
-                                                serveur résout simultanément les
-                                                tours et l’initiative.
+                                                autre agent connecté : les deux
+                                                escouades s’affrontent en direct
+                                                dans le Battleworld.
                                             </p>
                                             {supabaseReady && (
                                                 <button
@@ -996,7 +1195,8 @@ export default function ArenaBattlePage() {
                     <section className="surface-vault rounded-2xl border border-sky-400/40 p-10 text-center space-y-4">
                         <RefreshCw className="mx-auto h-10 w-10 animate-spin text-sky-400" />
                         <h2 className="font-comic-display text-2xl font-black uppercase text-white">
-                            Salon PvP ouvert — En attente d’un challenger…
+                            Portail Battleworld ouvert — En attente d’un
+                            adversaire…
                         </h2>
                         <p className="text-xs sm:text-sm text-zinc-300">
                             Un autre joueur connecté peut rejoindre ton défi
@@ -1013,22 +1213,31 @@ export default function ArenaBattlePage() {
                 )}
 
                 {/* =============================================================
-                    ÉCRAN 2 : SÉLECTION TACTIQUE DES 3 TITULAIRES PARMI LES 6
+                    ÉCRAN 2 : SÉLECTION TACTIQUE DES 3 TITULAIRES AVANT DÉPLOIEMENT
                    ============================================================= */}
                 {match && match.status === 'selecting_starters' && mySide && oppSide && (
-                    <section className="surface-vault rounded-2xl border border-white/15 p-6 space-y-6">
-                        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
+                    <section className="relative overflow-hidden rounded-2xl border border-white/15 p-6 space-y-6">
+                        <Image
+                            src="/arena/battleworld.jpg"
+                            alt="Battleworld Briefing"
+                            fill
+                            sizes="1280px"
+                            unoptimized
+                            className="object-cover object-center opacity-25"
+                        />
+                        <div className="pointer-events-none absolute inset-0 bg-[#080a11]/85" />
+
+                        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
                             <div>
                                 <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-amber-300">
-                                    BRIEFING PRÉ-COMBAT S.H.I.E.L.D.
+                                    DÉPLOIEMENT BATTLEWORLD
                                 </span>
                                 <h2 className="font-comic-display text-2xl sm:text-3xl font-black uppercase text-white">
-                                    Choisis tes 3 Titulaires (sur 6)
+                                    Choisis tes 3 Combattants Titulaires (sur 6)
                                 </h2>
-                                <p className="text-xs sm:text-sm text-zinc-400">
-                                    Le 1er sélectionné entrera en pointe. Les
-                                    Ententes de tes 6 cartes restent actives sur
-                                    tes 3 combattants !
+                                <p className="text-xs sm:text-sm text-zinc-300">
+                                    Le #1 prendra la pointe sur la falaise
+                                    gauche face à l’escouade adverse.
                                 </p>
                             </div>
 
@@ -1036,7 +1245,7 @@ export default function ArenaBattlePage() {
                                 <button
                                     type="button"
                                     onClick={() => setMatch(null)}
-                                    className="rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-xs font-bold text-zinc-300 cursor-pointer"
+                                    className="rounded-xl border border-white/15 bg-white/[0.05] px-4 py-2.5 text-xs font-bold text-zinc-200 cursor-pointer"
                                 >
                                     Annuler
                                 </button>
@@ -1052,7 +1261,7 @@ export default function ArenaBattlePage() {
                                 >
                                     <Swords className="h-4 w-4" />
                                     <span>
-                                        Engager le Combat (
+                                        Déployer sur Battleworld (
                                         {pickedStarters.length}/3)
                                     </span>
                                 </button>
@@ -1060,17 +1269,18 @@ export default function ArenaBattlePage() {
                         </div>
 
                         {/* Radar escouade adverse */}
-                        <div className="rounded-xl border border-red-400/25 bg-red-950/15 p-4 space-y-2.5">
+                        <div className="relative z-10 rounded-xl border border-red-400/25 bg-red-950/20 p-4 space-y-2.5">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="font-mono text-xs font-bold uppercase text-red-300">
-                                    Radar Adverse : {oppSide.username} (
+                                    Escouade Adverse Détectée :{' '}
+                                    {oppSide.username} (
                                     {computeDeckTotalOvr(oppSide.deckCards)} OVR)
                                 </span>
                                 <div className="flex flex-wrap gap-1.5">
                                     {oppSide.activeSynergies.map((s) => (
                                         <span
                                             key={s.id}
-                                            className="rounded border border-red-400/35 bg-black/50 px-2 py-0.5 font-mono text-[10px] text-red-200"
+                                            className="rounded border border-red-400/35 bg-black/60 px-2 py-0.5 font-mono text-[10px] text-red-200"
                                         >
                                             {s.name} ({s.matchedCount})
                                         </span>
@@ -1086,7 +1296,7 @@ export default function ArenaBattlePage() {
                                     return (
                                         <div
                                             key={c.id}
-                                            className="flex items-center gap-2 rounded-lg border border-white/10 bg-black/50 p-1.5"
+                                            className="flex items-center gap-2 rounded-lg border border-white/10 bg-black/55 p-1.5"
                                         >
                                             <div className="relative h-10 w-8 shrink-0 overflow-hidden rounded">
                                                 <Image
@@ -1113,8 +1323,8 @@ export default function ArenaBattlePage() {
                             </div>
                         </div>
 
-                        {/* Grille de tes 6 cartes pour choisir les 3 titulaires */}
-                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+                        {/* Grille de tes 6 cartes */}
+                        <div className="relative z-10 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
                             {mySide.deckCards.map((card) => {
                                 const orderIdx = pickedStarters.indexOf(card.id);
                                 const isPicked = orderIdx !== -1;
@@ -1166,7 +1376,7 @@ export default function ArenaBattlePage() {
                                                 <span className="absolute right-2 top-2 rounded-md bg-amber-400 px-2 py-0.5 font-mono text-[10px] font-black text-slate-950">
                                                     {orderIdx === 0
                                                         ? '#1 POINTE'
-                                                        : `#${orderIdx + 1} RELAIS`}
+                                                        : `#${orderIdx + 1} AILIER`}
                                                 </span>
                                             )}
 
@@ -1201,7 +1411,7 @@ export default function ArenaBattlePage() {
                 )}
 
                 {/* =============================================================
-                    ÉCRAN 3 : TERRAIN DE COMBAT 3v3 EN DIRECT
+                    ÉCRAN 3 : ARÈNE BATTLEWORLD 3v3 AVEC PERSONNAGES FACE À FACE
                    ============================================================= */}
                 {match &&
                     (match.status === 'in_progress' ||
@@ -1210,84 +1420,60 @@ export default function ArenaBattlePage() {
                     oppSide &&
                     myActiveFighter &&
                     oppActiveFighter && (
-                        <div className="space-y-5">
-                            {/* Barre HUD Supérieure : Tour, Initiative & Quitter */}
-                            <section className="surface-vault flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 px-5 py-3.5">
-                                <div className="flex items-center gap-3">
-                                    <span className="rounded-lg bg-[#ec1d24] px-3 py-1 font-comic-display text-sm font-black uppercase tracking-wider text-white">
-                                        Tour {match.turn} / {match.maxTurns}
-                                    </span>
-                                    <span className="font-mono text-xs text-zinc-300">
-                                        {myActiveFighter.effectiveStats.speed >=
-                                        oppActiveFighter.effectiveStats.speed ? (
-                                            <strong className="text-emerald-300">
-                                                ⚡ Initiative :{' '}
-                                                {myActiveFighter.card.name} (VIT{' '}
-                                                {
-                                                    myActiveFighter
-                                                        .effectiveStats.speed
-                                                }{' '}
-                                                vs{' '}
-                                                {
-                                                    oppActiveFighter
-                                                        .effectiveStats.speed
-                                                }
-                                                )
-                                            </strong>
-                                        ) : (
-                                            <strong className="text-amber-300">
-                                                ⚠️ Initiative adverse :{' '}
-                                                {oppActiveFighter.card.name}{' '}
-                                                (VIT{' '}
-                                                {
-                                                    oppActiveFighter
-                                                        .effectiveStats.speed
-                                                }{' '}
-                                                vs{' '}
-                                                {
-                                                    myActiveFighter
-                                                        .effectiveStats.speed
-                                                }
-                                                )
-                                            </strong>
-                                        )}
-                                    </span>
-                                </div>
+                        <div className="space-y-4">
+                            {/* SCÈNE VISUELLE BATTLEWORLD 3v3 */}
+                            <BattleworldArenaStage
+                                turn={match.turn}
+                                maxTurns={match.maxTurns}
+                                leftSide={mySide}
+                                rightSide={oppSide}
+                                activeCue={activeCue}
+                                onInspectCard={(c) => setZoomedCard(c)}
+                                onQuickRelay={
+                                    match.status === 'in_progress' &&
+                                    !busyTurn &&
+                                    mySide.energy >= 1
+                                        ? (targetIdx) =>
+                                              void handleExecuteAction({
+                                                  type: 'relay',
+                                                  targetFighterIndex: targetIdx,
+                                              })
+                                        : undefined
+                                }
+                                onQuitBattle={() => {
+                                    setActiveCue(null);
+                                    setMatch(null);
+                                }}
+                                onToggleLogs={() => setLogsOpen((v) => !v)}
+                                logsOpen={logsOpen}
+                                logsCount={match.logs.length}
+                            />
 
-                                <button
-                                    type="button"
-                                    onClick={() => setMatch(null)}
-                                    className="rounded-lg border border-white/15 bg-white/[0.05] hover:bg-white/[0.12] px-3 py-1.5 text-xs font-bold text-zinc-300 cursor-pointer"
-                                >
-                                    Quitter le combat
-                                </button>
-                            </section>
-
-                            {/* Bannière de Fin de Match */}
-                            {match.status === 'finished' && (
+                            {/* Écran de Victoire / Défaite */}
+                            {match.status === 'finished' ? (
                                 <motion.section
-                                    initial={{ opacity: 0, scale: 0.96 }}
-                                    animate={{ opacity: 1, scale: 1 }}
+                                    initial={{ opacity: 0, y: 12 }}
+                                    animate={{ opacity: 1, y: 0 }}
                                     className={`rounded-2xl border p-6 text-center space-y-3 ${
                                         didViewerWin
-                                            ? 'border-emerald-400/50 bg-gradient-to-b from-emerald-950/70 to-black shadow-[0_0_45px_rgba(16,185,129,0.25)]'
-                                            : 'border-red-400/50 bg-gradient-to-b from-red-950/70 to-black'
+                                            ? 'border-emerald-400/50 bg-gradient-to-b from-emerald-950/75 to-black shadow-[0_0_45px_rgba(16,185,129,0.28)]'
+                                            : 'border-red-400/50 bg-gradient-to-b from-red-950/75 to-black'
                                     }`}
                                 >
                                     <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/50 px-3.5 py-1 font-mono text-xs font-bold uppercase text-amber-300">
                                         <Trophy className="h-4 w-4" />
                                         <span>
                                             {match.winnerSide === 'draw'
-                                                ? 'ÉGALITÉ TACTIQUE'
+                                                ? 'ÉGALITÉ SUR BATTLEWORLD'
                                                 : didViewerWin
-                                                ? 'VICTOIRE DÉCISIVE S.H.I.E.L.D.'
-                                                : 'ESCOUADE NEUTRALISÉE'}
+                                                ? 'CHAMPION DU BATTLEWORLD !'
+                                                : 'ESCOUADE VAINCUE'}
                                         </span>
                                     </div>
                                     <h2 className="font-comic-display text-3xl sm:text-4xl font-black uppercase text-white">
                                         {didViewerWin
                                             ? `Triomphe de ${mySide.username} !`
-                                            : `${oppSide.username} remporte le duel`}
+                                            : `${oppSide.username} remporte l’affrontement`}
                                     </h2>
                                     {mvpFighter && (
                                         <p className="text-xs sm:text-sm text-zinc-300">
@@ -1296,7 +1482,7 @@ export default function ArenaBattlePage() {
                                                 {mvpFighter.card.name}
                                             </strong>{' '}
                                             ({mvpFighter.totalDamageDealt} PV
-                                            infligés au total)
+                                            infligés)
                                         </p>
                                     )}
                                     <div className="flex flex-wrap justify-center gap-3 pt-2">
@@ -1309,7 +1495,7 @@ export default function ArenaBattlePage() {
                                                 className="inline-flex items-center gap-2 rounded-xl bg-[#ec1d24] hover:bg-red-500 px-5 py-2.5 font-comic-display text-sm font-black uppercase text-white cursor-pointer"
                                             >
                                                 <RefreshCw className="h-4 w-4" />
-                                                <span>Rejouer la Simulation</span>
+                                                <span>Rejouer un Duel</span>
                                             </button>
                                         )}
                                         <Link
@@ -1321,55 +1507,11 @@ export default function ArenaBattlePage() {
                                         </Link>
                                     </div>
                                 </motion.section>
-                            )}
-
-                            {/* Arène Face-à-Face : Mon Combattant vs Combattant Adverse */}
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                                {/* CÔTÉ JOUEUR */}
-                                <FighterStagePanel
-                                    side={mySide}
-                                    activeFighter={myActiveFighter}
-                                    isPlayerSide
-                                    onInspectCard={(c) => setZoomedCard(c)}
-                                    onQuickRelay={
-                                        match.status === 'in_progress' &&
-                                        mySide.energy >= 1
-                                            ? (targetIdx) =>
-                                                  void handleExecuteAction({
-                                                      type: 'relay',
-                                                      targetFighterIndex:
-                                                          targetIdx,
-                                                  })
-                                            : undefined
-                                    }
-                                />
-
-                                {/* CÔTÉ ADVERSE */}
-                                <FighterStagePanel
-                                    side={oppSide}
-                                    activeFighter={oppActiveFighter}
-                                    isPlayerSide={false}
-                                    onInspectCard={(c) => setZoomedCard(c)}
-                                />
-                            </div>
-
-                            {/* Console des 3 Actions par Tour */}
-                            {match.status === 'in_progress' && (
-                                <section className="surface-vault rounded-2xl border border-white/15 p-5 space-y-4">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <h3 className="font-comic-display text-base sm:text-lg font-black uppercase tracking-wide text-white">
-                                            Ordres Tactiques —{' '}
-                                            {myActiveFighter.card.name}
-                                        </h3>
-                                        <span className="font-mono text-xs font-bold text-amber-300">
-                                            Énergie disponible : ⚡{' '}
-                                            {mySide.energy} / {mySide.maxEnergy}{' '}
-                                            (+1 ⚡ passif en fin de tour)
-                                        </span>
-                                    </div>
-
+                            ) : (
+                                /* CONSOLE D'ACTIONS ARCADE SOUS L'ARÈNE */
+                                <section className="surface-vault rounded-2xl border border-white/15 p-4 sm:p-5">
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-                                        {/* ACTION 1 : ATTAQUE PHYSIQUE (0 ÉNERGIE) */}
+                                        {/* ACTION 1 : ATTAQUE PHYSIQUE */}
                                         <button
                                             id="action-physical-btn"
                                             type="button"
@@ -1379,32 +1521,35 @@ export default function ArenaBattlePage() {
                                                     type: 'physical',
                                                 })
                                             }
-                                            className="group flex flex-col justify-between rounded-xl border border-amber-400/45 bg-gradient-to-b from-amber-500/15 to-black/60 hover:from-amber-500/25 p-4 text-left transition cursor-pointer disabled:opacity-50"
+                                            className="group flex flex-col justify-between rounded-xl border border-amber-400/50 bg-gradient-to-b from-amber-500/20 to-black/70 hover:from-amber-500/30 p-3.5 text-left transition cursor-pointer disabled:opacity-45"
                                         >
-                                            <div className="flex items-center justify-between">
+                                            <div className="flex items-center justify-between gap-2">
                                                 <span className="inline-flex items-center gap-1.5 font-comic-display text-base font-black uppercase text-white">
                                                     <Swords className="h-4 w-4 text-amber-400" />
                                                     Attaque Physique
                                                 </span>
-                                                <span className="rounded-md bg-emerald-500/20 border border-emerald-400/40 px-2 py-0.5 font-mono text-[10px] font-extrabold text-emerald-300">
-                                                    0 ⚡ • +1 ⚡ ÉLAN
+                                                <span className="rounded bg-emerald-500/20 border border-emerald-400/40 px-2 py-0.5 font-mono text-[10px] font-extrabold text-emerald-300">
+                                                    0 ⚡ • +1 ⚡
                                                 </span>
                                             </div>
-                                            <p className="mt-2 text-xs text-zinc-300">
-                                                Frappe directe basée sur{' '}
-                                                <strong>FOR + CMB</strong> (réduite
-                                                par l’Endurance adverse).
-                                            </p>
-                                            {physPreview && (
-                                                <p className="mt-3 font-mono text-xs font-bold text-amber-300">
-                                                    Estimation : ~
-                                                    {physPreview.expectedDamage}{' '}
-                                                    PV
-                                                </p>
-                                            )}
+                                            <div className="mt-2 flex items-center justify-between text-xs">
+                                                <span className="text-zinc-300">
+                                                    Ruée CàC (
+                                                    <strong>FOR + CMB</strong>)
+                                                </span>
+                                                {physPreview && (
+                                                    <span className="font-mono font-black text-amber-300">
+                                                        ~
+                                                        {
+                                                            physPreview.expectedDamage
+                                                        }{' '}
+                                                        PV
+                                                    </span>
+                                                )}
+                                            </div>
                                         </button>
 
-                                        {/* ACTION 2 : ATTAQUE POUVOIR (2 ÉNERGIE • PERCE-ARMURE) */}
+                                        {/* ACTION 2 : ATTAQUE POUVOIR PERCE-ARMURE */}
                                         <button
                                             id="action-power-btn"
                                             type="button"
@@ -1416,62 +1561,56 @@ export default function ArenaBattlePage() {
                                                     type: 'power',
                                                 })
                                             }
-                                            className={`group flex flex-col justify-between rounded-xl border p-4 text-left transition ${
-                                                mySide.energy >= 2
-                                                    ? 'border-purple-400/65 bg-gradient-to-b from-purple-600/25 to-black/60 hover:from-purple-500/35 cursor-pointer shadow-[0_8px_24px_-8px_rgba(168,85,247,0.45)]'
-                                                    : 'border-white/10 bg-black/40 opacity-45 cursor-not-allowed'
+                                            className={`group flex flex-col justify-between rounded-xl border p-3.5 text-left transition ${
+                                                mySide.energy >= 2 && !busyTurn
+                                                    ? 'border-purple-400/75 bg-gradient-to-b from-purple-600/30 to-black/70 hover:from-purple-500/40 cursor-pointer shadow-[0_8px_24px_-8px_rgba(168,85,247,0.5)]'
+                                                    : 'border-white/10 bg-black/45 opacity-45 cursor-not-allowed'
                                             }`}
                                         >
-                                            <div className="flex items-center justify-between">
+                                            <div className="flex items-center justify-between gap-2">
                                                 <span className="inline-flex items-center gap-1.5 font-comic-display text-base font-black uppercase text-white">
                                                     <Flame className="h-4 w-4 text-purple-300" />
                                                     Attaque Pouvoir
                                                 </span>
-                                                <span className="rounded-md bg-purple-500/25 border border-purple-400/50 px-2 py-0.5 font-mono text-[10px] font-extrabold text-purple-200">
+                                                <span className="rounded bg-purple-500/25 border border-purple-400/50 px-2 py-0.5 font-mono text-[10px] font-extrabold text-purple-200">
                                                     2 ⚡ • PERCE-ARMURE
                                                 </span>
                                             </div>
-                                            <p className="mt-2 text-xs text-zinc-300">
-                                                Décharge basée sur{' '}
-                                                <strong>PUI + INT</strong>{' '}
-                                                ignorant 100% de l’armure
-                                                passive adverse.
-                                            </p>
-                                            {powerPreview && (
-                                                <p className="mt-3 font-mono text-xs font-bold text-purple-300">
-                                                    Estimation : ~
-                                                    {
-                                                        powerPreview.expectedDamage
-                                                    }{' '}
-                                                    PV (Perce-Armure)
-                                                </p>
-                                            )}
+                                            <div className="mt-2 flex items-center justify-between text-xs">
+                                                <span className="text-zinc-300">
+                                                    Rayon cosmique (
+                                                    <strong>PUI + INT</strong>)
+                                                </span>
+                                                {powerPreview && (
+                                                    <span className="font-mono font-black text-purple-300">
+                                                        ~
+                                                        {
+                                                            powerPreview.expectedDamage
+                                                        }{' '}
+                                                        PV
+                                                    </span>
+                                                )}
+                                            </div>
                                         </button>
 
-                                        {/* ACTION 3 : RELAIS / DÉFENSE (1 ÉNERGIE) */}
+                                        {/* ACTION 3 : RELAIS / GARDE -50% */}
                                         <div
-                                            className={`flex flex-col justify-between rounded-xl border p-4 transition ${
-                                                mySide.energy >= 1
-                                                    ? 'border-sky-400/55 bg-gradient-to-b from-sky-600/20 to-black/60'
-                                                    : 'border-white/10 bg-black/40 opacity-45'
+                                            className={`flex flex-col justify-between rounded-xl border p-3.5 transition ${
+                                                mySide.energy >= 1 && !busyTurn
+                                                    ? 'border-sky-400/60 bg-gradient-to-b from-sky-600/25 to-black/70'
+                                                    : 'border-white/10 bg-black/45 opacity-45'
                                             }`}
                                         >
-                                            <div className="flex items-center justify-between">
+                                            <div className="flex items-center justify-between gap-2">
                                                 <span className="inline-flex items-center gap-1.5 font-comic-display text-base font-black uppercase text-white">
                                                     <Shield className="h-4 w-4 text-sky-300" />
                                                     Relais / Défense
                                                 </span>
-                                                <span className="rounded-md bg-sky-500/25 border border-sky-400/50 px-2 py-0.5 font-mono text-[10px] font-extrabold text-sky-200">
+                                                <span className="rounded bg-sky-500/25 border border-sky-400/50 px-2 py-0.5 font-mono text-[10px] font-extrabold text-sky-200">
                                                     1 ⚡ • VIT + INT
                                                 </span>
                                             </div>
-                                            <p className="mt-2 text-xs text-zinc-300">
-                                                Réduit les dégâts subis de{' '}
-                                                <strong>50%+</strong> (avec soin
-                                                léger) ou permute avec un allié
-                                                titulaire protégé.
-                                            </p>
-                                            <div className="mt-3 flex flex-wrap gap-2">
+                                            <div className="mt-2 flex gap-2">
                                                 <button
                                                     id="action-defend-btn"
                                                     type="button"
@@ -1484,7 +1623,7 @@ export default function ArenaBattlePage() {
                                                             { type: 'defend' }
                                                         )
                                                     }
-                                                    className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-40 px-3 py-2 font-mono text-[11px] font-black text-slate-950 cursor-pointer"
+                                                    className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-40 px-2.5 py-1.5 font-mono text-[11px] font-black text-slate-950 cursor-pointer"
                                                 >
                                                     <Shield className="h-3.5 w-3.5" />
                                                     <span>Garde -50%</span>
@@ -1502,7 +1641,7 @@ export default function ArenaBattlePage() {
                                                                 (v) => !v
                                                             )
                                                         }
-                                                        className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg border border-sky-300/50 bg-sky-950/60 hover:bg-sky-900/70 disabled:opacity-40 px-3 py-2 font-mono text-[11px] font-bold text-sky-200 cursor-pointer"
+                                                        className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg border border-sky-300/50 bg-sky-950/70 hover:bg-sky-900/80 disabled:opacity-40 px-2.5 py-1.5 font-mono text-[11px] font-bold text-sky-200 cursor-pointer"
                                                     >
                                                         <ArrowRightLeft className="h-3.5 w-3.5" />
                                                         <span>Relayer</span>
@@ -1512,7 +1651,7 @@ export default function ArenaBattlePage() {
 
                                             {showRelayMenu &&
                                                 myBenchAlive.length > 0 && (
-                                                    <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-white/10 pt-2.5">
+                                                    <div className="mt-2 flex flex-wrap gap-1.5 border-t border-white/10 pt-2">
                                                         {myBenchAlive.map(
                                                             ({
                                                                 fighter,
@@ -1534,7 +1673,7 @@ export default function ArenaBattlePage() {
                                                                             }
                                                                         )
                                                                     }
-                                                                    className="flex-1 rounded-lg bg-emerald-500/20 border border-emerald-400/45 px-2.5 py-1.5 text-left font-mono text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/30 cursor-pointer"
+                                                                    className="flex-1 rounded-lg bg-emerald-500/20 border border-emerald-400/45 px-2 py-1 text-left font-mono text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/30 cursor-pointer"
                                                                 >
                                                                     →{' '}
                                                                     {
@@ -1557,37 +1696,39 @@ export default function ArenaBattlePage() {
                                 </section>
                             )}
 
-                            {/* Journal Tactique de Combat */}
-                            <section className="surface-vault rounded-2xl border border-white/12 p-5 space-y-3">
-                                <h3 className="font-comic-display text-sm font-extrabold uppercase tracking-wider text-zinc-300">
-                                    Journal Tactique S.H.I.E.L.D.
-                                </h3>
-                                <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1">
-                                    {match.logs.map((entry) => (
-                                        <div
-                                            key={entry.id}
-                                            className={`flex items-start justify-between gap-3 rounded-lg border px-3 py-2 text-xs ${
-                                                entry.actorSide ===
-                                                viewerSideKey
-                                                    ? 'border-sky-400/20 bg-sky-950/15 text-zinc-100'
-                                                    : 'border-red-400/20 bg-red-950/15 text-zinc-200'
-                                            }`}
-                                        >
-                                            <div>
-                                                <span className="mr-2 rounded bg-black/50 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
-                                                    T{entry.turn}
-                                                </span>
-                                                <span>{entry.summary}</span>
+                            {/* Tiroir Journal Tactique (affiché à la demande ou en fin de match) */}
+                            {(logsOpen || match.status === 'finished') && (
+                                <section className="surface-vault rounded-2xl border border-white/12 p-4 space-y-2.5">
+                                    <h3 className="font-comic-display text-xs font-extrabold uppercase tracking-wider text-zinc-300">
+                                        Historique des Échanges Battleworld
+                                    </h3>
+                                    <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+                                        {match.logs.map((entry) => (
+                                            <div
+                                                key={entry.id}
+                                                className={`flex items-start justify-between gap-3 rounded-lg border px-3 py-1.5 text-xs ${
+                                                    entry.actorSide ===
+                                                    viewerSideKey
+                                                        ? 'border-sky-400/20 bg-sky-950/15 text-zinc-100'
+                                                        : 'border-red-400/20 bg-red-950/15 text-zinc-200'
+                                                }`}
+                                            >
+                                                <div>
+                                                    <span className="mr-2 rounded bg-black/50 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                                                        T{entry.turn}
+                                                    </span>
+                                                    <span>{entry.summary}</span>
+                                                </div>
+                                                {entry.armorPierced && (
+                                                    <span className="shrink-0 rounded bg-purple-500/25 px-1.5 py-0.5 font-mono text-[9px] font-bold text-purple-200">
+                                                        PERCE-ARMURE
+                                                    </span>
+                                                )}
                                             </div>
-                                            {entry.armorPierced && (
-                                                <span className="shrink-0 rounded bg-purple-500/25 px-1.5 py-0.5 font-mono text-[9px] font-bold text-purple-200">
-                                                    PERCE-ARMURE
-                                                </span>
-                                            )}
-                                        </div>
-                                    ))}
-                                </div>
-                            </section>
+                                        ))}
+                                    </div>
+                                </section>
+                            )}
                         </div>
                     )}
             </main>
@@ -1598,267 +1739,5 @@ export default function ArenaBattlePage() {
                 onClose={() => setZoomedCard(null)}
             />
         </div>
-    );
-}
-
-// ============================================================================
-// Sous-composant Panneau Combattant Actif + 2 Titulaires en Réserve
-// ============================================================================
-
-function FighterStagePanel({
-    side,
-    activeFighter,
-    isPlayerSide,
-    onInspectCard,
-    onQuickRelay,
-}: {
-    side: BattleMatchState['playerA'];
-    activeFighter: BattleFighterState;
-    isPlayerSide: boolean;
-    onInspectCard: (card: MarvelCard) => void;
-    onQuickRelay?: (targetIndex: number) => void;
-}) {
-    const img = resolveMarvelCardImage(
-        activeFighter.card.id,
-        activeFighter.card.image_url
-    );
-    const theme = CARD_RARITY_THEME[activeFighter.card.rarity];
-    const hpPct = Math.max(
-        0,
-        Math.min(
-            100,
-            Math.round((activeFighter.currentHp / activeFighter.maxHp) * 100)
-        )
-    );
-    const stats = activeFighter.effectiveStats;
-    const base = activeFighter.baseStats;
-
-    return (
-        <section
-            className={`surface-vault rounded-2xl border p-5 space-y-4 ${
-                isPlayerSide ? 'border-sky-400/35' : 'border-[#ec1d24]/35'
-            }`}
-        >
-            {/* En-tête Camp + Jauge Énergie */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
-                <div>
-                    <div className="flex items-center gap-2">
-                        <span
-                            className={`font-comic-display text-base font-black uppercase ${
-                                isPlayerSide ? 'text-sky-300' : 'text-red-300'
-                            }`}
-                        >
-                            {side.username}
-                        </span>
-                        <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[9px] uppercase text-zinc-300">
-                            {CAMP_METADATA[side.camp].label}
-                        </span>
-                    </div>
-                    {side.activeSynergies.length > 0 && (
-                        <div className="mt-1 flex flex-wrap gap-1">
-                            {side.activeSynergies.map((syn) => (
-                                <span
-                                    key={syn.id}
-                                    className="inline-flex items-center gap-1 rounded border border-purple-400/35 bg-purple-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-purple-200"
-                                >
-                                    <Sparkles className="h-2.5 w-2.5" />
-                                    {syn.name}
-                                </span>
-                            ))}
-                        </div>
-                    )}
-                </div>
-
-                {/* Cellules d'Énergie */}
-                <div className="flex items-center gap-1.5 rounded-xl border border-amber-400/30 bg-black/50 px-3 py-1.5">
-                    <Zap className="h-4 w-4 text-amber-400" />
-                    <div className="flex items-center gap-1">
-                        {Array.from({ length: side.maxEnergy }).map((_, i) => (
-                            <span
-                                key={i}
-                                className={`h-2.5 w-4 rounded-sm transition-all ${
-                                    i < side.energy
-                                        ? 'bg-amber-400 shadow-[0_0_8px_#fbbf24]'
-                                        : 'bg-white/10'
-                                }`}
-                            />
-                        ))}
-                    </div>
-                    <span className="ml-1 font-mono text-xs font-black text-amber-200">
-                        {side.energy}/{side.maxEnergy}
-                    </span>
-                </div>
-            </div>
-
-            {/* Combattant Actif */}
-            <div className="grid grid-cols-1 sm:grid-cols-[155px_1fr] gap-4 items-center">
-                <div
-                    onClick={() => onInspectCard(activeFighter.card)}
-                    className="relative mx-auto sm:mx-0 aspect-[3/4] w-[145px] sm:w-full overflow-hidden rounded-xl border-2 border-white/25 bg-zinc-950 shadow-xl cursor-pointer"
-                >
-                    <Image
-                        src={img}
-                        alt={activeFighter.card.name}
-                        fill
-                        sizes="180px"
-                        unoptimized
-                        className="object-cover object-top"
-                    />
-                    <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black to-transparent" />
-                    <span
-                        className={`absolute left-1.5 top-1.5 rounded border bg-gradient-to-b px-1.5 py-0.5 font-mono text-[10px] font-black ${theme.ovrBg}`}
-                    >
-                        {computeBaseCardOvr(activeFighter.card)}
-                    </span>
-                    {activeFighter.stanceLabel && (
-                        <span className="absolute right-1.5 top-1.5 rounded bg-sky-400 px-1.5 py-0.5 font-mono text-[9px] font-black text-slate-950">
-                            {activeFighter.stanceLabel}
-                        </span>
-                    )}
-                    <div className="absolute inset-x-2 bottom-1.5">
-                        <span
-                            className={`inline-block rounded border px-1 font-mono text-[8px] font-bold uppercase ${theme.badgeClass}`}
-                        >
-                            {theme.label}
-                        </span>
-                    </div>
-                </div>
-
-                <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                        <h3 className="font-comic-display text-xl sm:text-2xl font-black uppercase text-white">
-                            {activeFighter.card.name}
-                        </h3>
-                        <span className="inline-flex items-center gap-1 font-mono text-sm font-black text-emerald-300">
-                            <Heart className="h-4 w-4 text-emerald-400" />
-                            {activeFighter.currentHp} / {activeFighter.maxHp} PV
-                        </span>
-                    </div>
-
-                    {/* Barre de PV animée */}
-                    <div className="h-3.5 w-full overflow-hidden rounded-full border border-white/15 bg-black/65">
-                        <div
-                            className={`h-full transition-all duration-300 ${
-                                hpPct > 50
-                                    ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
-                                    : hpPct > 25
-                                    ? 'bg-gradient-to-r from-amber-500 to-yellow-400'
-                                    : 'bg-gradient-to-r from-red-600 to-rose-400'
-                            }`}
-                            style={{ width: `${hpPct}%` }}
-                        />
-                    </div>
-
-                    {/* Grille des 6 Stats effectives (avec surbrillance si boostées par Entente) */}
-                    <div className="grid grid-cols-3 gap-2">
-                        {(
-                            [
-                                ['INT', stats.intelligence, base.intelligence],
-                                ['FOR', stats.strength, base.strength],
-                                ['VIT', stats.speed, base.speed],
-                                ['END', stats.durability, base.durability],
-                                ['PUI', stats.power, base.power],
-                                ['CMB', stats.combat, base.combat],
-                            ] as Array<[string, number, number]>
-                        ).map(([code, val, raw]) => (
-                            <div
-                                key={code}
-                                className="flex items-center justify-between rounded-lg border border-white/8 bg-black/45 px-2.5 py-1.5 font-mono text-xs"
-                            >
-                                <span className="text-zinc-400">{code}</span>
-                                <span
-                                    className={`font-bold ${
-                                        val > raw
-                                            ? 'text-emerald-300'
-                                            : 'text-white'
-                                    }`}
-                                >
-                                    {val}
-                                </span>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            </div>
-
-            {/* Banc des 2 autres titulaires */}
-            <div className="border-t border-white/10 pt-3">
-                <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-zinc-400">
-                    Escouade Titulaire (3v3)
-                </p>
-                <div className="grid grid-cols-3 gap-2.5">
-                    {side.fighters.map((f, idx) => {
-                        const isActive = idx === side.activeIndex;
-                        const fPct = Math.round((f.currentHp / f.maxHp) * 100);
-                        const fImg = resolveMarvelCardImage(
-                            f.card.id,
-                            f.card.image_url
-                        );
-
-                        return (
-                            <div
-                                key={f.card.id}
-                                className={`relative flex items-center gap-2 rounded-xl border p-2 transition ${
-                                    f.isKO
-                                        ? 'border-red-900/40 bg-black/50 opacity-45 grayscale'
-                                        : isActive
-                                        ? 'border-amber-400/70 bg-amber-500/10'
-                                        : 'border-white/10 bg-black/40'
-                                }`}
-                            >
-                                <div className="relative h-11 w-9 shrink-0 overflow-hidden rounded-lg bg-zinc-900">
-                                    <Image
-                                        src={fImg}
-                                        alt={f.card.name}
-                                        fill
-                                        sizes="50px"
-                                        unoptimized
-                                        className="object-cover object-top"
-                                    />
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                    <p className="truncate font-comic-display text-xs font-bold text-white">
-                                        {f.card.name}
-                                    </p>
-                                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                                        <div
-                                            className="h-full bg-emerald-400"
-                                            style={{ width: `${fPct}%` }}
-                                        />
-                                    </div>
-                                    <div className="mt-0.5 flex items-center justify-between font-mono text-[9px] text-zinc-400">
-                                        <span>
-                                            {f.isKO
-                                                ? 'K.O.'
-                                                : `${f.currentHp}/${f.maxHp}`}
-                                        </span>
-                                        {isPlayerSide &&
-                                            !isActive &&
-                                            !f.isKO &&
-                                            onQuickRelay && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        onQuickRelay(idx)
-                                                    }
-                                                    className="text-sky-300 hover:underline font-bold cursor-pointer"
-                                                >
-                                                    Relais 1⚡
-                                                </button>
-                                            )}
-                                    </div>
-                                </div>
-                                {isActive && !f.isKO && (
-                                    <Crown className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-                                )}
-                                {!isActive && !f.isKO && isPlayerSide && !onQuickRelay && (
-                                    <Check className="h-3 w-3 text-zinc-500 shrink-0" />
-                                )}
-                            </div>
-                        );
-                    })}
-                </div>
-            </div>
-        </section>
     );
 }
