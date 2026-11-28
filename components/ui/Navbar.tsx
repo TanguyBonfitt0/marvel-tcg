@@ -12,6 +12,7 @@ import {
     LogOut,
     Package,
     ShieldCheck,
+    Swords,
     Users,
 } from 'lucide-react';
 
@@ -97,6 +98,12 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
             id: 'nav-collection',
         },
         {
+            href: '/arena',
+            label: 'Arène 3v3',
+            icon: Swords,
+            id: 'nav-arena',
+        },
+        {
             href: '/players',
             label: 'Joueurs',
             icon: Users,
@@ -142,7 +149,11 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
                     >
                         {navItems.map((item) => {
                             const Icon = item.icon;
-                            const active = pathname === item.href;
+                            const active =
+                                item.href === '/'
+                                    ? pathname === '/'
+                                    : pathname === item.href ||
+                                      pathname.startsWith(`${item.href}/`);
                             const badgeCount = item.badge ?? 0;
 
                             return (
