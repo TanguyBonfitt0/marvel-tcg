@@ -2,6 +2,11 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import {
+    MARVEL_CATALOG,
+    MARVEL_CATALOG_COUNT,
+    resolveMarvelCardImage,
+} from '@/lib/marvel-catalog';
+import {
     consumeFreePackCharge,
     drawCardsFromPool,
     getFreePackStackState,
@@ -41,7 +46,7 @@ export async function POST(request: Request) {
         // 2. Récupérer le profil du joueur et le catalogue de cartes en parallèle
         const [
             { data: profile, error: profileError },
-            { data: allCards, error: cardsError },
+            { data: dbCards, error: cardsError },
         ] = await Promise.all([
             admin.from('profiles').select('*').eq('id', user.id).single(),
             admin.from('cards').select('*'),
@@ -86,15 +91,27 @@ export async function POST(request: Request) {
             updatedCredits = profile.credits - packDef.cost;
         }
 
-        // 4. Vérifier le catalogue et effectuer le tirage
-        if (cardsError || !allCards || allCards.length === 0) {
-            return NextResponse.json(
-                { error: 'Catalogue de cartes vide.' },
-                { status: 500 }
+        // 4. Synchroniser automatiquement si des cartes Marvel manquent (ex: Kang, Thor) ou ont une ancienne URL cassée
+        let poolCards: MarvelCard[] = (dbCards as MarvelCard[]) || [];
+        if (cardsError || poolCards.length < MARVEL_CATALOG_COUNT) {
+            const chunks = [];
+            for (let i = 0; i < MARVEL_CATALOG.length; i += 100) {
+                chunks.push(MARVEL_CATALOG.slice(i, i + 100));
+            }
+            await Promise.all(
+                chunks.map((chunk) =>
+                    admin.from('cards').upsert(chunk, { onConflict: 'id' })
+                )
             );
+            poolCards = MARVEL_CATALOG;
+        } else {
+            poolCards = poolCards.map((c) => ({
+                ...c,
+                image_url: resolveMarvelCardImage(c.id, c.image_url),
+            }));
         }
 
-        const drawnCards = drawCardsFromPool(allCards as MarvelCard[], packDef);
+        const drawnCards = drawCardsFromPool(poolCards, packDef);
 
         // 5. Récupérer les cartes déjà possédées parmi celles tirées
         const uniqueCardIds = Array.from(new Set(drawnCards.map((c) => c.id)));

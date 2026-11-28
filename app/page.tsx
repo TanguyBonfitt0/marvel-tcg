@@ -12,8 +12,11 @@ import { CardDetailModal } from '@/components/cards/CardDetailModal';
 import { BoosterPackCard } from '@/components/boosters/BoosterPack3D';
 import { PackOpeningModal } from '@/components/boosters/PackOpeningModal';
 import {
+    MARVEL_CATALOG,
+    MARVEL_CATALOG_COUNT,
+} from '@/lib/marvel-catalog';
+import {
     consumeFreePackCharge,
-    DEMO_SHOWCASE_CARDS,
     drawCardsFromPool,
     getFreePackStackState,
     PACK_DEFINITIONS,
@@ -35,7 +38,7 @@ export default function ShopPage() {
 
     const [profile, setProfile] = useState<PlayerProfile | null>(null);
     const [totalCatalogCount, setTotalCatalogCount] = useState<number>(() =>
-        supabaseReady ? 0 : DEMO_SHOWCASE_CARDS.length
+        supabaseReady ? 0 : MARVEL_CATALOG_COUNT
     );
     const [ownedUniqueCount, setOwnedUniqueCount] = useState<number>(0);
     const [loadingInit, setLoadingInit] = useState<boolean>(supabaseReady);
@@ -73,7 +76,15 @@ export default function ShopPage() {
                     .from('cards')
                     .select('*', { count: 'exact', head: true });
                 if (cancelled) return;
-                setTotalCatalogCount(catalogCount ?? 0);
+
+                if ((catalogCount ?? 0) < MARVEL_CATALOG_COUNT) {
+                    setTotalCatalogCount(MARVEL_CATALOG_COUNT);
+                    void fetch('/api/sync-catalog', { method: 'POST' }).catch(
+                        () => undefined
+                    );
+                } else {
+                    setTotalCatalogCount(catalogCount ?? MARVEL_CATALOG_COUNT);
+                }
 
                 const {
                     data: { user },
@@ -201,7 +212,7 @@ export default function ShopPage() {
             setNowMs(Date.now());
         }
         const def = PACK_DEFINITIONS[packType];
-        const simulated = drawCardsFromPool(DEMO_SHOWCASE_CARDS, def).map(
+        const simulated = drawCardsFromPool(MARVEL_CATALOG, def).map(
             (card) => ({
                 card,
                 quantity: 1,

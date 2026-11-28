@@ -7,7 +7,11 @@ import { Navbar } from '@/components/ui/Navbar';
 import { MarvelCard, computeCardOvr } from '@/components/cards/MarvelCard';
 import { CardDetailModal } from '@/components/cards/CardDetailModal';
 import {
-    DEMO_SHOWCASE_CARDS,
+    MARVEL_CATALOG,
+    MARVEL_CATALOG_COUNT,
+    resolveMarvelCardImage,
+} from '@/lib/marvel-catalog';
+import {
     RARITY_METADATA,
     RECYCLE_VALUES,
 } from '@/services/tcg-config';
@@ -27,20 +31,23 @@ export default function CollectionPage() {
 
     const [profile, setProfile] = useState<PlayerProfile | null>(null);
     const [allCards, setAllCards] = useState<MarvelCardType[]>(() =>
-        supabaseReady ? [] : DEMO_SHOWCASE_CARDS
+        supabaseReady ? [] : MARVEL_CATALOG
     );
     const [ownedMap, setOwnedMap] = useState<Map<number, number>>(() =>
         supabaseReady
             ? new Map()
             : new Map<number, number>([
                   [659, 2], // Thor (Mythique Comics #1)
+                  [517, 1], // Phoenix (Mythique Comics #1)
                   [346, 2], // Iron Man (Légendaire Gold Foil)
-                  [655, 1], // Thanos (Légendaire Gold Foil)
-                  [620, 1], // Spider-Man (Épique Violet)
-                  [222, 3], // Doctor Doom (Épique Violet)
-                  [106, 1], // Black Panther (Rare)
-                  [149, 2], // Captain America (Rare)
-                  [107, 1], // Black Widow (Commune)
+                  [697, 1], // Vision (Légendaire Gold Foil)
+                  [379, 2], // Kang (Épique Violet)
+                  [620, 1], // Spider-Man Peter Parker (Épique Violet)
+                  [621, 1], // Spider-Man Miguel O'Hara 2099
+                  [622, 1], // Spider-Man Miles Morales
+                  [416, 1], // Luke Cage
+                  [582, 1], // Sebastian Shaw
+                  [331, 1], // Howard the Duck
               ])
     );
     const [loading, setLoading] = useState<boolean>(supabaseReady);
@@ -62,7 +69,37 @@ export default function CollectionPage() {
                 .select('*')
                 .order('id', { ascending: true });
 
-            setAllCards((cardsData as MarvelCardType[]) || []);
+            const rawCards = (cardsData as MarvelCardType[]) || [];
+            const needsCatalogSync =
+                rawCards.length < MARVEL_CATALOG_COUNT ||
+                rawCards.some(
+                    (c) =>
+                        !c.image_url ||
+                        c.image_url.includes('superherodb.com') ||
+                        c.image_url.includes('no-portrait')
+                );
+
+            if (needsCatalogSync) {
+                // Affichage immédiat des 387 cartes propres pendant que Supabase se met à jour en tâche de fond
+                const byId = new Map<number, MarvelCardType>();
+                for (const c of MARVEL_CATALOG) {
+                    byId.set(c.id, c);
+                }
+                for (const c of rawCards) {
+                    byId.set(c.id, {
+                        ...c,
+                        image_url: resolveMarvelCardImage(c.id, c.image_url),
+                    });
+                }
+                setAllCards(
+                    Array.from(byId.values()).sort((a, b) => a.id - b.id)
+                );
+                void fetch('/api/sync-catalog', { method: 'POST' }).catch(
+                    () => undefined
+                );
+            } else {
+                setAllCards(rawCards);
+            }
 
             const {
                 data: { user },

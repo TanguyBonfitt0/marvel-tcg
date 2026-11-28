@@ -9,6 +9,7 @@ import {
     useSpring,
 } from 'framer-motion';
 import { CardRarity, MarvelCard as MarvelCardType } from '@/types/tcg';
+import { MARVEL_IMAGE_BY_ID, resolveMarvelCardImage } from '@/lib/marvel-catalog';
 import { RECYCLE_VALUES } from '@/services/tcg-config';
 import { Coins, Crown, Diamond, Lock, Recycle, Sparkles, Swords } from 'lucide-react';
 
@@ -96,7 +97,13 @@ export const CARD_RARITY_THEME: Record<
     },
 };
 
-export function getCardImageSrc(imageUrl: string | undefined | null): string {
+export function getCardImageSrc(
+    imageUrl: string | undefined | null,
+    cardId?: number
+): string {
+    if (typeof cardId === 'number') {
+        return resolveMarvelCardImage(cardId, imageUrl);
+    }
     if (!imageUrl) return '';
     return imageUrl.includes('superherodb.com')
         ? `/api/image?url=${encodeURIComponent(imageUrl)}`
@@ -125,6 +132,7 @@ export function MarvelCard({
     onSelect,
 }: MarvelCardProps) {
     const cardRef = useRef<HTMLDivElement>(null);
+    const [useCatalogFallback, setUseCatalogFallback] = useState(false);
     const [imgError, setImgError] = useState(false);
 
     const sheenX = useMotionValue(50);
@@ -141,7 +149,17 @@ export function MarvelCard({
     const avgPower = computeCardOvr(card);
     const serialNumber = `#${String(card.id).padStart(3, '0')}`;
     const recycleGain = RECYCLE_VALUES[card.rarity];
-    const imgSrc = getCardImageSrc(card.image_url);
+    const primarySrc = getCardImageSrc(card.image_url, card.id);
+    const catalogBackupSrc = MARVEL_IMAGE_BY_ID.get(card.id) || '';
+    const imgSrc = useCatalogFallback ? catalogBackupSrc : primarySrc;
+
+    function handleImageError() {
+        if (!useCatalogFallback && catalogBackupSrc && catalogBackupSrc !== primarySrc) {
+            setUseCatalogFallback(true);
+            return;
+        }
+        setImgError(true);
+    }
 
     function handleMouseMove(e: React.MouseEvent<HTMLDivElement>) {
         if (locked || !cardRef.current) return;
@@ -250,7 +268,7 @@ export function MarvelCard({
                                         sizes="280px"
                                         unoptimized
                                         referrerPolicy="no-referrer"
-                                        onError={() => setImgError(true)}
+                                        onError={handleImageError}
                                         className="object-cover object-top saturate-125 contrast-110 transition-transform duration-500 ease-out group-hover:scale-108"
                                     />
                                 ) : (
@@ -430,7 +448,7 @@ export function MarvelCard({
                                     sizes="280px"
                                     unoptimized
                                     referrerPolicy="no-referrer"
-                                    onError={() => setImgError(true)}
+                                    onError={handleImageError}
                                     className="object-cover object-top saturate-115 transition-transform duration-500 ease-out group-hover:scale-108"
                                 />
                             ) : (
@@ -640,7 +658,7 @@ export function MarvelCard({
                                 sizes="280px"
                                 unoptimized
                                 referrerPolicy="no-referrer"
-                                onError={() => setImgError(true)}
+                                onError={handleImageError}
                                 className="object-cover object-top transition-transform duration-500 ease-out group-hover:scale-108"
                             />
                         ) : (
