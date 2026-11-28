@@ -2,26 +2,47 @@ import { NextRequest, NextResponse } from 'next/server';
 import { MARVEL_CARD_BY_ID } from '@/lib/marvel-catalog';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
-import { countCardOccurrences, enrichTradeOffer } from '@/lib/trade-helpers';
+import {
+    createAdminSupabaseClient,
+    hasServiceRoleKey,
+} from '@/lib/supabase/admin';
+import { fetchLiveCatalogCards } from '@/lib/server-cards';
+import {
+    countCardOccurrences,
+    deduplicateInventoryItems,
+    enrichTradeOffer,
+} from '@/lib/trade-helpers';
 import { createTradeRecord, listStoredTrades } from '@/lib/trades-store';
 import {
+    MarvelCard,
     PlayerProfile,
     PublicPlayerInventoryItem,
     TradeOffer,
 } from '@/types/tcg';
 
+export const dynamic = 'force-dynamic';
+
 const MAX_CARDS_PER_SIDE = 3;
 const MAX_ACTIVE_TRADES_PER_USER = 10;
 
-function parseCardIdList(raw: unknown): number[] | null {
+const NO_STORE_HEADERS = {
+    'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+};
+
+function parseCardIdList(
+    raw: unknown,
+    validCardMap: ReadonlyMap<number, MarvelCard>
+): number[] | null {
     if (!Array.isArray(raw)) return null;
     if (raw.length < 1 || raw.length > MAX_CARDS_PER_SIDE) return null;
 
     const cleaned: number[] = [];
     for (const item of raw) {
         const num = Number(item);
-        if (!Number.isInteger(num) || !MARVEL_CARD_BY_ID.has(num)) {
+        if (
+            !Number.isInteger(num) ||
+            (!validCardMap.has(num) && !MARVEL_CARD_BY_ID.has(num))
+        ) {
             return null;
         }
         cleaned.push(num);
@@ -31,16 +52,20 @@ function parseCardIdList(raw: unknown): number[] | null {
 
 export async function GET(request: NextRequest) {
     try {
-        if (!isSupabaseConfigured() || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-            return NextResponse.json({
-                configured: false,
-                pendingTrades: [],
-                historyTrades: [],
-                incomingPendingCount: 0,
-                viewerId: null,
-                viewerProfile: null,
-                viewerInventory: [],
-            });
+        if (!isSupabaseConfigured()) {
+            return NextResponse.json(
+                {
+                    configured: false,
+                    pendingTrades: [],
+                    historyTrades: [],
+                    incomingPendingCount: 0,
+                    catalogCards: [],
+                    viewerId: null,
+                    viewerProfile: null,
+                    viewerInventory: [],
+                },
+                { headers: NO_STORE_HEADERS }
+            );
         }
 
         const summaryOnly =
@@ -52,61 +77,91 @@ export async function GET(request: NextRequest) {
         } = await supabase.auth.getUser();
         const viewerId = user?.id ?? null;
 
+        if (!hasServiceRoleKey()) {
+            return NextResponse.json(
+                {
+                    configured: true,
+                    serviceRoleMissing: true,
+                    pendingTrades: [],
+                    historyTrades: [],
+                    incomingPendingCount: 0,
+                    catalogCards: [],
+                    viewerId,
+                    viewerProfile: null,
+                    viewerInventory: [],
+                },
+                { headers: NO_STORE_HEADERS }
+            );
+        }
+
         const admin = createAdminSupabaseClient();
 
         if (summaryOnly) {
             if (!viewerId) {
-                return NextResponse.json({
-                    configured: true,
-                    incomingPendingCount: 0,
-                });
+                return NextResponse.json(
+                    {
+                        configured: true,
+                        incomingPendingCount: 0,
+                    },
+                    { headers: NO_STORE_HEADERS }
+                );
             }
             const { pending } = await listStoredTrades(admin);
             const incomingPendingCount = pending.filter(
                 (t) => t.status === 'pending' && t.receiverId === viewerId
             ).length;
 
-            return NextResponse.json({
-                configured: true,
-                incomingPendingCount,
-            });
+            return NextResponse.json(
+                {
+                    configured: true,
+                    incomingPendingCount,
+                },
+                { headers: NO_STORE_HEADERS }
+            );
         }
 
         let viewerProfile: PlayerProfile | null = null;
-        const viewerOwnedMap = new Map<number, number>();
-        const viewerInventory: PublicPlayerInventoryItem[] = [];
+        let rawViewerInventory: PublicPlayerInventoryItem[] = [];
 
-        const [{ pending, history }] = await Promise.all([
-            listStoredTrades(admin),
-            (async () => {
-                if (!viewerId) return;
-                const [{ data: prof }, { data: invRows }] = await Promise.all([
-                    admin
-                        .from('profiles')
-                        .select('*')
-                        .eq('id', viewerId)
-                        .single(),
-                    admin
-                        .from('user_cards')
-                        .select('card_id, quantity')
-                        .eq('user_id', viewerId)
-                        .gt('quantity', 0),
-                ]);
+        const [{ cards: catalogCards, cardMap }, { pending, history }] =
+            await Promise.all([
+                fetchLiveCatalogCards(admin),
+                listStoredTrades(admin),
+                (async () => {
+                    if (!viewerId) return;
+                    const [{ data: prof }, { data: invRows }] =
+                        await Promise.all([
+                            admin
+                                .from('profiles')
+                                .select('*')
+                                .eq('id', viewerId)
+                                .single(),
+                            admin
+                                .from('user_cards')
+                                .select('id, card_id, quantity')
+                                .eq('user_id', viewerId)
+                                .gt('quantity', 0)
+                                .order('card_id', { ascending: true })
+                                .range(0, 4999),
+                        ]);
 
-                if (prof) viewerProfile = prof as PlayerProfile;
-                for (const row of invRows || []) {
-                    viewerOwnedMap.set(row.card_id, row.quantity);
-                    viewerInventory.push({
+                    if (prof) viewerProfile = prof as PlayerProfile;
+                    rawViewerInventory = (invRows || []).map((row) => ({
                         cardId: row.card_id,
                         quantity: row.quantity,
-                    });
-                }
-            })(),
-        ]);
+                    }));
+                })(),
+            ]);
 
-        // Visibilité :
-        // - Les annonces publiques (`receiverId === null`) sont visibles par tous.
-        // - Les offres directes (`receiverId !== null`) sont visibles par l'expéditeur et le destinataire.
+        const viewerInventory = deduplicateInventoryItems(
+            rawViewerInventory,
+            cardMap
+        );
+        const viewerOwnedMap = new Map<number, number>();
+        for (const item of viewerInventory) {
+            viewerOwnedMap.set(item.cardId, item.quantity);
+        }
+
         const visiblePending = pending
             .filter(
                 (t) =>
@@ -114,7 +169,7 @@ export async function GET(request: NextRequest) {
                     (viewerId !== null &&
                         (t.senderId === viewerId || t.receiverId === viewerId))
             )
-            .map((t) => enrichTradeOffer(t, viewerId, viewerOwnedMap));
+            .map((t) => enrichTradeOffer(t, viewerId, viewerOwnedMap, cardMap));
 
         const visibleHistory = history
             .filter(
@@ -125,42 +180,46 @@ export async function GET(request: NextRequest) {
                             t.receiverId === viewerId ||
                             t.acceptedById === viewerId))
             )
-            .map((t) => enrichTradeOffer(t, viewerId, viewerOwnedMap));
+            .map((t) => enrichTradeOffer(t, viewerId, viewerOwnedMap, cardMap));
 
         const incomingPendingCount = viewerId
             ? visiblePending.filter((t) => t.receiverId === viewerId).length
             : 0;
 
-        return NextResponse.json({
-            configured: true,
-            pendingTrades: visiblePending,
-            historyTrades: visibleHistory,
-            incomingPendingCount,
-            viewerId,
-            viewerProfile,
-            viewerInventory,
-        });
+        return NextResponse.json(
+            {
+                configured: true,
+                pendingTrades: visiblePending,
+                historyTrades: visibleHistory,
+                incomingPendingCount,
+                catalogCards,
+                viewerId,
+                viewerProfile,
+                viewerInventory,
+            },
+            { headers: NO_STORE_HEADERS }
+        );
     } catch (err) {
         console.error('Erreur GET /api/trades:', err);
         return NextResponse.json(
             { error: 'Impossible de charger les offres d’échange.' },
-            { status: 500 }
+            { status: 500, headers: NO_STORE_HEADERS }
         );
     }
 }
 
 export async function POST(request: Request) {
     try {
-        if (!isSupabaseConfigured() || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+        if (!isSupabaseConfigured() || !hasServiceRoleKey()) {
             return NextResponse.json(
-                { error: 'Supabase non configuré sur ce serveur.' },
+                {
+                    error: 'Clé serveur SUPABASE_SERVICE_ROLE_KEY manquante sur l’environnement de déploiement.',
+                },
                 { status: 503 }
             );
         }
 
         const body = await request.json().catch(() => ({}));
-        const offeredCardIds = parseCardIdList(body.offeredCardIds);
-        const requestedCardIds = parseCardIdList(body.requestedCardIds);
         const rawReceiverId =
             typeof body.receiverId === 'string' && body.receiverId.trim()
                 ? body.receiverId.trim()
@@ -169,25 +228,6 @@ export async function POST(request: Request) {
             typeof body.message === 'string' && body.message.trim()
                 ? body.message.trim().slice(0, 90)
                 : null;
-
-        if (!offeredCardIds || !requestedCardIds) {
-            return NextResponse.json(
-                {
-                    error: `Sélectionne entre 1 et ${MAX_CARDS_PER_SIDE} cartes valides de chaque côté.`,
-                },
-                { status: 400 }
-            );
-        }
-
-        const offeredSet = new Set(offeredCardIds);
-        if (requestedCardIds.some((id) => offeredSet.has(id))) {
-            return NextResponse.json(
-                {
-                    error: 'Impossible de proposer et de demander la même carte dans un échange.',
-                },
-                { status: 400 }
-            );
-        }
 
         const supabase = await createServerSupabaseClient();
         const {
@@ -211,20 +251,51 @@ export async function POST(request: Request) {
 
         const admin = createAdminSupabaseClient();
 
-        const [{ data: senderProfile }, { data: senderCards }, { pending }] =
-            await Promise.all([
-                admin
-                    .from('profiles')
-                    .select('id, username')
-                    .eq('id', user.id)
-                    .single(),
-                admin
-                    .from('user_cards')
-                    .select('card_id, quantity')
-                    .eq('user_id', user.id)
-                    .gt('quantity', 0),
-                listStoredTrades(admin),
-            ]);
+        const [
+            { cardMap },
+            { data: senderProfile },
+            { data: senderCards },
+            { pending },
+        ] = await Promise.all([
+            fetchLiveCatalogCards(admin),
+            admin
+                .from('profiles')
+                .select('id, username')
+                .eq('id', user.id)
+                .single(),
+            admin
+                .from('user_cards')
+                .select('card_id, quantity')
+                .eq('user_id', user.id)
+                .gt('quantity', 0)
+                .range(0, 4999),
+            listStoredTrades(admin),
+        ]);
+
+        const offeredCardIds = parseCardIdList(body.offeredCardIds, cardMap);
+        const requestedCardIds = parseCardIdList(
+            body.requestedCardIds,
+            cardMap
+        );
+
+        if (!offeredCardIds || !requestedCardIds) {
+            return NextResponse.json(
+                {
+                    error: `Sélectionne entre 1 et ${MAX_CARDS_PER_SIDE} cartes valides de chaque côté.`,
+                },
+                { status: 400 }
+            );
+        }
+
+        const offeredSet = new Set(offeredCardIds);
+        if (requestedCardIds.some((id) => offeredSet.has(id))) {
+            return NextResponse.json(
+                {
+                    error: 'Impossible de proposer et de demander la même carte dans un échange.',
+                },
+                { status: 400 }
+            );
+        }
 
         if (!senderProfile) {
             return NextResponse.json(
@@ -245,16 +316,23 @@ export async function POST(request: Request) {
             );
         }
 
+        const cleanSenderInv = deduplicateInventoryItems(
+            (senderCards || []).map((r) => ({
+                cardId: r.card_id,
+                quantity: r.quantity,
+            })),
+            cardMap
+        );
         const senderOwnedMap = new Map<number, number>();
-        for (const row of senderCards || []) {
-            senderOwnedMap.set(row.card_id, row.quantity);
+        for (const item of cleanSenderInv) {
+            senderOwnedMap.set(item.cardId, item.quantity);
         }
 
         const offeredCounts = countCardOccurrences(offeredCardIds);
         for (const [cardId, neededQty] of offeredCounts.entries()) {
             const ownedQty = senderOwnedMap.get(cardId) || 0;
             if (ownedQty < neededQty) {
-                const cardName = MARVEL_CARD_BY_ID.get(cardId)?.name || `#${cardId}`;
+                const cardName = cardMap.get(cardId)?.name || `#${cardId}`;
                 return NextResponse.json(
                     {
                         error: `Quantité insuffisante pour proposer ${cardName} (${ownedQty}/${neededQty}).`,
@@ -277,7 +355,8 @@ export async function POST(request: Request) {
                         .from('user_cards')
                         .select('card_id, quantity')
                         .eq('user_id', rawReceiverId)
-                        .gt('quantity', 0),
+                        .gt('quantity', 0)
+                        .range(0, 4999),
                 ]);
 
             if (!receiverProf) {
@@ -288,16 +367,22 @@ export async function POST(request: Request) {
             }
             receiverUsername = receiverProf.username || 'Agent';
 
+            const cleanReceiverInv = deduplicateInventoryItems(
+                (receiverCards || []).map((r) => ({
+                    cardId: r.card_id,
+                    quantity: r.quantity,
+                })),
+                cardMap
+            );
             const receiverOwnedMap = new Map<number, number>();
-            for (const row of receiverCards || []) {
-                receiverOwnedMap.set(row.card_id, row.quantity);
+            for (const item of cleanReceiverInv) {
+                receiverOwnedMap.set(item.cardId, item.quantity);
             }
 
             const reqCounts = countCardOccurrences(requestedCardIds);
             for (const [cardId, neededQty] of reqCounts.entries()) {
                 if ((receiverOwnedMap.get(cardId) || 0) < neededQty) {
-                    const cardName =
-                        MARVEL_CARD_BY_ID.get(cardId)?.name || `#${cardId}`;
+                    const cardName = cardMap.get(cardId)?.name || `#${cardId}`;
                     return NextResponse.json(
                         {
                             error: `${receiverUsername} ne possède pas assez d'exemplaires de ${cardName}.`,
@@ -327,7 +412,12 @@ export async function POST(request: Request) {
         await createTradeRecord(admin, newOffer);
 
         return NextResponse.json({
-            trade: enrichTradeOffer(newOffer, user.id, senderOwnedMap),
+            trade: enrichTradeOffer(
+                newOffer,
+                user.id,
+                senderOwnedMap,
+                cardMap
+            ),
         });
     } catch (err) {
         console.error('Erreur POST /api/trades:', err);

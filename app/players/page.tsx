@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import {
+    MARVEL_CATALOG,
     MARVEL_CARD_BY_ID,
     MARVEL_CATALOG_COUNT,
     resolveMarvelCardImage,
@@ -38,6 +39,7 @@ import {
     TradeOffer,
 } from '@/types/tcg';
 import {
+    AlertTriangle,
     ArrowLeft,
     ArrowLeftRight,
     CheckCircle2,
@@ -81,6 +83,11 @@ export default function PlayersPage() {
     const [players, setPlayers] = useState<PublicPlayerSummary[]>(() =>
         supabaseReady ? [] : initialDemo?.players || []
     );
+    const [catalogCards, setCatalogCards] = useState<MarvelCardType[]>(() =>
+        supabaseReady ? [] : MARVEL_CATALOG
+    );
+    const [serviceRoleMissing, setServiceRoleMissing] = useState(false);
+    const [apiError, setApiError] = useState<string | null>(null);
     const [loading, setLoading] = useState<boolean>(supabaseReady);
 
     // Filtres annuaire
@@ -116,6 +123,17 @@ export default function PlayersPage() {
 
     const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
 
+    const cardById = useMemo(() => {
+        const source =
+            catalogCards.length > 0 ? catalogCards : MARVEL_CATALOG;
+        const m = new Map<number, MarvelCardType>();
+        for (const c of source) m.set(c.id, c);
+        return m;
+    }, [catalogCards]);
+
+    const totalCatalogCount =
+        catalogCards.length > 0 ? catalogCards.length : MARVEL_CATALOG_COUNT;
+
     const viewerOwnedMap = useMemo(() => {
         const m = new Map<number, number>();
         for (const item of viewerInventory) {
@@ -124,42 +142,54 @@ export default function PlayersPage() {
         return m;
     }, [viewerInventory]);
 
-    const fetchRemoteDirectory = useCallback(async () => {
-        try {
-            const res = await fetch('/api/players', { cache: 'no-store' });
-            const data = (await res.json()) as {
-                configured?: boolean;
-                players?: PublicPlayerSummary[];
-                viewerId?: string | null;
-                viewerProfile?: PlayerProfile | null;
-                viewerInventory?: PublicPlayerInventoryItem[];
-            };
-
-            if (data.configured === false) {
-                const snap = getDemoPlayersSnapshot();
-                setPlayers(snap.players);
-                setViewerId(DEMO_SELF_ID);
-                setViewerInventory(
-                    Array.from(snap.viewerOwnedMap.entries()).map(
-                        ([cardId, quantity]) => ({ cardId, quantity })
-                    )
-                );
-                return;
-            }
-
-            setPlayers(data.players || []);
-            setViewerId(data.viewerId ?? null);
-            setViewerProfile(data.viewerProfile ?? null);
-            setViewerInventory(data.viewerInventory || []);
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
     useEffect(() => {
         if (!supabaseReady) return;
-        void fetchRemoteDirectory();
-    }, [supabaseReady, fetchRemoteDirectory]);
+        let cancelled = false;
+
+        fetch('/api/players', { cache: 'no-store' })
+            .then(async (res) => {
+                const data = (await res.json()) as {
+                    configured?: boolean;
+                    serviceRoleMissing?: boolean;
+                    error?: string;
+                    players?: PublicPlayerSummary[];
+                    catalogCards?: MarvelCardType[];
+                    viewerId?: string | null;
+                    viewerProfile?: PlayerProfile | null;
+                    viewerInventory?: PublicPlayerInventoryItem[];
+                };
+                if (cancelled) return;
+
+                if (!res.ok) {
+                    setApiError(
+                        data.error || 'Impossible de charger les albums publics.'
+                    );
+                    return;
+                }
+
+                setApiError(null);
+                setServiceRoleMissing(Boolean(data.serviceRoleMissing));
+                if (data.catalogCards && data.catalogCards.length > 0) {
+                    setCatalogCards(data.catalogCards);
+                }
+                setPlayers(data.players || []);
+                setViewerId(data.viewerId ?? null);
+                setViewerProfile(data.viewerProfile ?? null);
+                setViewerInventory(data.viewerInventory || []);
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setApiError('Erreur réseau lors du chargement des joueurs.');
+                }
+            })
+            .finally(() => {
+                if (!cancelled) setLoading(false);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [supabaseReady]);
 
     async function handleInspectPlayer(playerId: string) {
         setFeedbackBanner(null);
@@ -182,8 +212,12 @@ export default function PlayersPage() {
             );
             const data = (await res.json()) as {
                 player?: PublicPlayerDetail;
+                catalogCards?: MarvelCardType[];
             };
             if (res.ok && data.player) {
+                if (data.catalogCards && data.catalogCards.length > 0) {
+                    setCatalogCards(data.catalogCards);
+                }
                 setInspectedPlayer(data.player);
             }
         } finally {
@@ -211,9 +245,16 @@ export default function PlayersPage() {
             const res = await fetch(
                 `/api/players?playerId=${encodeURIComponent(
                     playerSummaryOrDetail.id
-                )}`
+                )}`,
+                { cache: 'no-store' }
             );
-            const data = (await res.json()) as { player?: PublicPlayerDetail };
+            const data = (await res.json()) as {
+                player?: PublicPlayerDetail;
+                catalogCards?: MarvelCardType[];
+            };
+            if (data.catalogCards && data.catalogCards.length > 0) {
+                setCatalogCards(data.catalogCards);
+            }
             detail = data.player || null;
         }
 
@@ -328,7 +369,9 @@ export default function PlayersPage() {
 
         for (const item of inspectedPlayer.inventory) {
             if (item.quantity <= 0) continue;
-            const card = MARVEL_CARD_BY_ID.get(item.cardId);
+            const card =
+                cardById.get(item.cardId) ??
+                MARVEL_CARD_BY_ID.get(item.cardId);
             if (!card) continue;
 
             const missingForViewer =
@@ -364,6 +407,7 @@ export default function PlayersPage() {
         });
     }, [
         inspectedPlayer,
+        cardById,
         albumFilter,
         albumRarity,
         albumSearch,
@@ -391,6 +435,27 @@ export default function PlayersPage() {
             />
 
             <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 space-y-7">
+                {serviceRoleMissing && (
+                    <div className="flex items-start gap-3 rounded-xl border border-amber-400/45 bg-amber-950/50 px-4 py-3 text-xs sm:text-sm text-amber-200">
+                        <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
+                        <div>
+                            <p className="font-bold">
+                                Clé serveur SUPABASE_SERVICE_ROLE_KEY absente sur cet hébergement
+                            </p>
+                            <p className="text-amber-200/85 mt-0.5">
+                                Sans cette variable d’environnement serveur (ex: dans les réglages Vercel), les politiques RLS de Supabase masquent les cartes des autres joueurs. Ajoute <code className="font-mono bg-black/40 px-1.5 py-0.5 rounded">SUPABASE_SERVICE_ROLE_KEY</code> puis redéploie pour afficher 100% des collections publiques.
+                            </p>
+                        </div>
+                    </div>
+                )}
+
+                {apiError && (
+                    <div className="flex items-center gap-3 rounded-xl border border-red-400/45 bg-red-950/50 px-4 py-3 text-xs sm:text-sm text-red-200">
+                        <AlertTriangle className="h-5 w-5 text-red-400 shrink-0" />
+                        <span>{apiError}</span>
+                    </div>
+                )}
+
                 {/* Bannière de confirmation d'offre envoyée */}
                 {feedbackBanner && (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-400/40 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-200 shadow-lg">
@@ -452,7 +517,7 @@ export default function PlayersPage() {
                                         Progression :{' '}
                                         <strong className="text-white">
                                             {inspectedPlayer.uniqueCount} /{' '}
-                                            {MARVEL_CATALOG_COUNT}
+                                            {totalCatalogCount}
                                         </strong>{' '}
                                         cartes uniques •{' '}
                                         <strong className="text-amber-300">
@@ -787,7 +852,7 @@ export default function PlayersPage() {
                                         100,
                                         Math.round(
                                             (player.uniqueCount /
-                                                MARVEL_CATALOG_COUNT) *
+                                                totalCatalogCount) *
                                                 1000
                                         ) / 10
                                     );
@@ -869,9 +934,7 @@ export default function PlayersPage() {
                                                         <span className="font-mono font-bold text-white">
                                                             {player.uniqueCount}{' '}
                                                             /{' '}
-                                                            {
-                                                                MARVEL_CATALOG_COUNT
-                                                            }{' '}
+                                                            {totalCatalogCount}{' '}
                                                             <span className="text-zinc-400">
                                                                 ({completionPct}
                                                                 %)
@@ -1079,6 +1142,7 @@ export default function PlayersPage() {
                         setTradeModalState((prev) => ({ ...prev, open: false }))
                     }
                     viewerInventory={viewerInventory}
+                    catalogCards={catalogCards}
                     availablePlayers={players}
                     initialTargetPlayer={tradeModalState.targetPlayer}
                     initialRequestedCardId={tradeModalState.requestedCardId}

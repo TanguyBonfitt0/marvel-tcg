@@ -9,7 +9,6 @@ import { MarvelCard, computeCardOvr } from '@/components/cards/MarvelCard';
 import { CardDetailModal } from '@/components/cards/CardDetailModal';
 import {
     MARVEL_CATALOG,
-    MARVEL_CATALOG_COUNT,
     resolveMarvelCardImage,
 } from '@/lib/marvel-catalog';
 import {
@@ -68,39 +67,44 @@ export default function CollectionPage() {
             const { data: cardsData } = await supabase
                 .from('cards')
                 .select('*')
-                .order('id', { ascending: true });
+                .order('id', { ascending: true })
+                .range(0, 4999);
 
-            const rawCards = (cardsData as MarvelCardType[]) || [];
+            const rawCards = ((cardsData as MarvelCardType[]) || []).map(
+                (c) => ({
+                    ...c,
+                    image_url: resolveMarvelCardImage(c.id, c.image_url),
+                })
+            );
+
+            const rawIds = new Set(rawCards.map((c) => c.id));
             const needsCatalogSync =
-                rawCards.length < MARVEL_CATALOG_COUNT ||
-                rawCards.some(
-                    (c) =>
-                        !c.image_url ||
-                        c.image_url.includes('superherodb.com') ||
-                        c.image_url.includes('no-portrait')
-                );
+                rawCards.length === 0 ||
+                !rawIds.has(659) ||
+                !rawIds.has(379);
 
+            let effectiveCards: MarvelCardType[];
             if (needsCatalogSync) {
-                // Affichage immédiat des 387 cartes propres pendant que Supabase se met à jour en tâche de fond
                 const byId = new Map<number, MarvelCardType>();
                 for (const c of MARVEL_CATALOG) {
                     byId.set(c.id, c);
                 }
                 for (const c of rawCards) {
-                    byId.set(c.id, {
-                        ...c,
-                        image_url: resolveMarvelCardImage(c.id, c.image_url),
-                    });
+                    byId.set(c.id, c);
                 }
-                setAllCards(
-                    Array.from(byId.values()).sort((a, b) => a.id - b.id)
+                effectiveCards = Array.from(byId.values()).sort(
+                    (a, b) => a.id - b.id
                 );
+                setAllCards(effectiveCards);
                 void fetch('/api/sync-catalog', { method: 'POST' }).catch(
                     () => undefined
                 );
             } else {
+                effectiveCards = rawCards;
                 setAllCards(rawCards);
             }
+
+            const validIds = new Set(effectiveCards.map((c) => c.id));
 
             const {
                 data: { user },
@@ -122,12 +126,17 @@ export default function CollectionPage() {
             const { data: invData } = await supabase
                 .from('user_cards')
                 .select('card_id, quantity')
-                .eq('user_id', user.id);
+                .eq('user_id', user.id)
+                .gt('quantity', 0)
+                .range(0, 4999);
 
             const map = new Map<number, number>();
             for (const row of invData || []) {
-                if (row.quantity > 0) {
-                    map.set(row.card_id, row.quantity);
+                if (row.quantity > 0 && validIds.has(row.card_id)) {
+                    map.set(
+                        row.card_id,
+                        (map.get(row.card_id) || 0) + row.quantity
+                    );
                 }
             }
             setOwnedMap(map);

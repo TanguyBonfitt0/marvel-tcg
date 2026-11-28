@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
+import { MARVEL_CATALOG } from '@/lib/marvel-catalog';
 import {
     countCardOccurrences,
     DEMO_SELF_ID,
@@ -29,6 +30,7 @@ import {
 } from '@/types/tcg';
 import {
     AlertCircle,
+    AlertTriangle,
     ArrowLeftRight,
     Check,
     CheckCircle2,
@@ -115,6 +117,10 @@ export default function TradesPage() {
     const [availablePlayers, setAvailablePlayers] = useState<
         PublicPlayerSummary[]
     >(() => (supabaseReady ? [] : initialDemo?.players || []));
+    const [catalogCards, setCatalogCards] = useState<MarvelCard[]>(() =>
+        supabaseReady ? [] : MARVEL_CATALOG
+    );
+    const [serviceRoleMissing, setServiceRoleMissing] = useState(false);
 
     const [pendingTrades, setPendingTrades] = useState<EnrichedTradeOffer[]>(
         () => (supabaseReady ? [] : initialDemo?.pendingTrades || [])
@@ -161,23 +167,19 @@ export default function TradesPage() {
 
             const tradesData = (await tradesRes.json()) as {
                 configured?: boolean;
+                serviceRoleMissing?: boolean;
                 pendingTrades?: EnrichedTradeOffer[];
                 historyTrades?: EnrichedTradeOffer[];
+                catalogCards?: MarvelCard[];
                 viewerId?: string | null;
                 viewerProfile?: PlayerProfile | null;
                 viewerInventory?: PublicPlayerInventoryItem[];
             };
 
-            if (tradesData.configured === false) {
-                const demoView = buildDemoTradesView();
-                setViewerId(DEMO_SELF_ID);
-                setPendingTrades(demoView.pendingTrades);
-                setHistoryTrades(demoView.historyTrades);
-                setViewerInventory(demoView.viewerInventory);
-                setAvailablePlayers(demoView.players);
-                return;
+            setServiceRoleMissing(Boolean(tradesData.serviceRoleMissing));
+            if (tradesData.catalogCards && tradesData.catalogCards.length > 0) {
+                setCatalogCards(tradesData.catalogCards);
             }
-
             setViewerId(tradesData.viewerId ?? null);
             setViewerProfile(tradesData.viewerProfile ?? null);
             setViewerInventory(tradesData.viewerInventory || []);
@@ -187,8 +189,15 @@ export default function TradesPage() {
             if (playersRes.ok) {
                 const playersData = (await playersRes.json()) as {
                     players?: PublicPlayerSummary[];
+                    catalogCards?: MarvelCard[];
                 };
                 setAvailablePlayers(playersData.players || []);
+                if (
+                    playersData.catalogCards &&
+                    playersData.catalogCards.length > 0
+                ) {
+                    setCatalogCards(playersData.catalogCards);
+                }
             }
         } finally {
             setLoading(false);
@@ -697,6 +706,20 @@ export default function TradesPage() {
                     </div>
                 </section>
 
+                {serviceRoleMissing && (
+                    <div className="flex items-start gap-3 rounded-xl border border-amber-400/45 bg-amber-950/50 px-4 py-3 text-xs sm:text-sm text-amber-200">
+                        <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
+                        <div>
+                            <p className="font-bold">
+                                Clé serveur SUPABASE_SERVICE_ROLE_KEY absente sur cet hébergement
+                            </p>
+                            <p className="text-amber-200/85 mt-0.5">
+                                Ajoute <code className="font-mono bg-black/40 px-1.5 py-0.5 rounded">SUPABASE_SERVICE_ROLE_KEY</code> dans les variables d’environnement serveur (ex: Vercel) pour activer le stockage et la validation sécurisée des échanges.
+                            </p>
+                        </div>
+                    </div>
+                )}
+
                 {/* Message de retour d'action */}
                 {feedback && (
                     <div
@@ -1080,6 +1103,7 @@ export default function TradesPage() {
                         setComposerSession((prev) => ({ ...prev, open: false }))
                     }
                     viewerInventory={viewerInventory}
+                    catalogCards={catalogCards}
                     availablePlayers={availablePlayers}
                     onSubmitOffer={handleCreateOffer}
                 />

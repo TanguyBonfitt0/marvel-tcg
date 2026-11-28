@@ -2,32 +2,49 @@ import { NextRequest, NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
-import { buildPublicPlayerSummary } from '@/lib/trade-helpers';
+import {
+    createAdminSupabaseClient,
+    hasServiceRoleKey,
+} from '@/lib/supabase/admin';
+import { fetchLiveCatalogCards } from '@/lib/server-cards';
+import {
+    buildPublicPlayerSummary,
+    deduplicateInventoryItems,
+} from '@/lib/trade-helpers';
 import {
     PlayerProfile,
     PublicPlayerDetail,
     PublicPlayerInventoryItem,
 } from '@/types/tcg';
 
+export const dynamic = 'force-dynamic';
+
 interface RawUserCardRow {
+    id: string;
     user_id: string;
     card_id: number;
     quantity: number;
 }
 
+const NO_STORE_HEADERS = {
+    'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+};
+
 async function fetchAllPositiveUserCards(
-    admin: SupabaseClient
+    db: SupabaseClient
 ): Promise<RawUserCardRow[]> {
     const allRows: RawUserCardRow[] = [];
     const pageSize = 1000;
     let offset = 0;
 
-    while (offset < 20000) {
-        const { data, error } = await admin
+    while (offset < 50000) {
+        const { data, error } = await db
             .from('user_cards')
-            .select('user_id, card_id, quantity')
+            .select('id, user_id, card_id, quantity')
             .gt('quantity', 0)
+            .order('user_id', { ascending: true })
+            .order('card_id', { ascending: true })
+            .order('id', { ascending: true })
             .range(offset, offset + pageSize - 1);
 
         if (error) throw error;
@@ -41,127 +58,169 @@ async function fetchAllPositiveUserCards(
     return allRows;
 }
 
+async function fetchSingleUserCards(
+    db: SupabaseClient,
+    userId: string
+): Promise<PublicPlayerInventoryItem[]> {
+    const items: PublicPlayerInventoryItem[] = [];
+    const pageSize = 1000;
+    let offset = 0;
+
+    while (offset < 10000) {
+        const { data, error } = await db
+            .from('user_cards')
+            .select('id, card_id, quantity')
+            .eq('user_id', userId)
+            .gt('quantity', 0)
+            .order('card_id', { ascending: true })
+            .order('id', { ascending: true })
+            .range(offset, offset + pageSize - 1);
+
+        if (error) throw error;
+        const batch =
+            (data as Array<{ id: string; card_id: number; quantity: number }>) ||
+            [];
+        for (const row of batch) {
+            items.push({ cardId: row.card_id, quantity: row.quantity });
+        }
+
+        if (batch.length < pageSize) break;
+        offset += pageSize;
+    }
+
+    return items;
+}
+
 export async function GET(request: NextRequest) {
     try {
-        if (!isSupabaseConfigured() || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-            return NextResponse.json({
-                configured: false,
-                players: [],
-                viewerId: null,
-                viewerProfile: null,
-                viewerInventory: [],
-            });
+        if (!isSupabaseConfigured()) {
+            return NextResponse.json(
+                {
+                    configured: false,
+                    players: [],
+                    catalogCards: [],
+                    totalCatalogCount: 0,
+                    viewerId: null,
+                    viewerProfile: null,
+                    viewerInventory: [],
+                },
+                { headers: NO_STORE_HEADERS }
+            );
         }
 
         const targetPlayerId = request.nextUrl.searchParams.get('playerId');
 
-        const supabase = await createServerSupabaseClient();
+        const serverClient = await createServerSupabaseClient();
         const {
             data: { user },
-        } = await supabase.auth.getUser();
+        } = await serverClient.auth.getUser();
         const viewerId = user?.id ?? null;
 
-        const admin = createAdminSupabaseClient();
+        const serviceRoleReady = hasServiceRoleKey();
+        const db: SupabaseClient = serviceRoleReady
+            ? createAdminSupabaseClient()
+            : serverClient;
 
+        // 1. Charger le vrai catalogue `cards` de Supabase (incluant God Doom, Knull, US Agent, etc.)
+        const { cards: catalogCards, cardMap } = await fetchLiveCatalogCards(db);
+
+        // 2. Charger le profil et l'inventaire réel dédupliqué du visiteur connecté
         let viewerProfile: PlayerProfile | null = null;
         const viewerOwnedMap = new Map<number, number>();
-        const viewerInventory: PublicPlayerInventoryItem[] = [];
+        let viewerInventory: PublicPlayerInventoryItem[] = [];
 
         if (viewerId) {
-            const [{ data: prof }, { data: viewerCards }] = await Promise.all([
-                admin.from('profiles').select('*').eq('id', viewerId).single(),
-                admin
-                    .from('user_cards')
-                    .select('card_id, quantity')
-                    .eq('user_id', viewerId)
-                    .gt('quantity', 0),
+            const [{ data: prof }, rawViewerCards] = await Promise.all([
+                db.from('profiles').select('*').eq('id', viewerId).single(),
+                fetchSingleUserCards(db, viewerId),
             ]);
 
             if (prof) viewerProfile = prof as PlayerProfile;
-            for (const row of viewerCards || []) {
-                viewerOwnedMap.set(row.card_id, row.quantity);
-                viewerInventory.push({
-                    cardId: row.card_id,
-                    quantity: row.quantity,
-                });
+            viewerInventory = deduplicateInventoryItems(rawViewerCards, cardMap);
+            for (const item of viewerInventory) {
+                viewerOwnedMap.set(item.cardId, item.quantity);
             }
         }
 
+        // 3. Mode inspection de l'album d'un joueur précis
         if (targetPlayerId) {
-            const [{ data: targetProf, error: profErr }, { data: targetCards }] =
+            const [{ data: targetProf, error: profErr }, rawTargetCards] =
                 await Promise.all([
-                    admin
+                    db
                         .from('profiles')
                         .select('id, username, created_at')
                         .eq('id', targetPlayerId)
                         .single(),
-                    admin
-                        .from('user_cards')
-                        .select('card_id, quantity')
-                        .eq('user_id', targetPlayerId)
-                        .gt('quantity', 0),
+                    fetchSingleUserCards(db, targetPlayerId),
                 ]);
 
             if (profErr || !targetProf) {
                 return NextResponse.json(
                     { error: 'Joueur introuvable.' },
-                    { status: 404 }
+                    { status: 404, headers: NO_STORE_HEADERS }
                 );
             }
 
-            const inventory: PublicPlayerInventoryItem[] = (
-                targetCards || []
-            ).map((r) => ({
-                cardId: r.card_id,
-                quantity: r.quantity,
-            }));
+            const cleanInventory = deduplicateInventoryItems(
+                rawTargetCards,
+                cardMap
+            );
 
             const summary = buildPublicPlayerSummary(
                 targetProf,
-                inventory,
+                cleanInventory,
                 viewerId,
-                viewerOwnedMap
+                viewerOwnedMap,
+                cardMap
             );
 
             const detail: PublicPlayerDetail = {
                 ...summary,
-                inventory,
+                inventory: cleanInventory,
             };
 
-            return NextResponse.json({
-                configured: true,
-                player: detail,
-                viewerId,
-                viewerProfile,
-                viewerInventory,
-            });
+            return NextResponse.json(
+                {
+                    configured: true,
+                    serviceRoleMissing: !serviceRoleReady,
+                    player: detail,
+                    catalogCards,
+                    totalCatalogCount: catalogCards.length,
+                    viewerId,
+                    viewerProfile,
+                    viewerInventory,
+                },
+                { headers: NO_STORE_HEADERS }
+            );
         }
 
+        // 4. Mode annuaire global : tous les profils + toutes leurs cartes débloquées
         const [{ data: profilesData, error: profilesErr }, allUserCards] =
             await Promise.all([
-                admin
+                db
                     .from('profiles')
                     .select('id, username, created_at')
                     .order('created_at', { ascending: true }),
-                fetchAllPositiveUserCards(admin),
+                fetchAllPositiveUserCards(db),
             ]);
 
         if (profilesErr) throw profilesErr;
 
-        const cardsByUser = new Map<string, PublicPlayerInventoryItem[]>();
+        const rawCardsByUser = new Map<string, PublicPlayerInventoryItem[]>();
         for (const row of allUserCards) {
-            const list = cardsByUser.get(row.user_id) || [];
+            const list = rawCardsByUser.get(row.user_id) || [];
             list.push({ cardId: row.card_id, quantity: row.quantity });
-            cardsByUser.set(row.user_id, list);
+            rawCardsByUser.set(row.user_id, list);
         }
 
         const summaries = (profilesData || [])
             .map((prof) =>
                 buildPublicPlayerSummary(
                     prof,
-                    cardsByUser.get(prof.id) || [],
+                    rawCardsByUser.get(prof.id) || [],
                     viewerId,
-                    viewerOwnedMap
+                    viewerOwnedMap,
+                    cardMap
                 )
             )
             .sort((a, b) => {
@@ -171,18 +230,24 @@ export async function GET(request: NextRequest) {
                 return b.totalCards - a.totalCards;
             });
 
-        return NextResponse.json({
-            configured: true,
-            players: summaries,
-            viewerId,
-            viewerProfile,
-            viewerInventory,
-        });
+        return NextResponse.json(
+            {
+                configured: true,
+                serviceRoleMissing: !serviceRoleReady,
+                players: summaries,
+                catalogCards,
+                totalCatalogCount: catalogCards.length,
+                viewerId,
+                viewerProfile,
+                viewerInventory,
+            },
+            { headers: NO_STORE_HEADERS }
+        );
     } catch (err) {
         console.error('Erreur GET /api/players:', err);
         return NextResponse.json(
             { error: 'Impossible de charger la liste des joueurs.' },
-            { status: 500 }
+            { status: 500, headers: NO_STORE_HEADERS }
         );
     }
 }

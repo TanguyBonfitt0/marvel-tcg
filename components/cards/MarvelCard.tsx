@@ -132,8 +132,10 @@ export function MarvelCard({
     onSelect,
 }: MarvelCardProps) {
     const cardRef = useRef<HTMLDivElement>(null);
-    const [useCatalogFallback, setUseCatalogFallback] = useState(false);
-    const [imgError, setImgError] = useState(false);
+    const [fallbackCardId, setFallbackCardId] = useState<number | null>(null);
+    const [errorCardId, setErrorCardId] = useState<number | null>(null);
+    const useCatalogFallback = fallbackCardId === card.id;
+    const imgError = errorCardId === card.id;
 
     const sheenX = useMotionValue(50);
     const sheenY = useMotionValue(50);
@@ -155,10 +157,10 @@ export function MarvelCard({
 
     function handleImageError() {
         if (!useCatalogFallback && catalogBackupSrc && catalogBackupSrc !== primarySrc) {
-            setUseCatalogFallback(true);
+            setFallbackCardId(card.id);
             return;
         }
-        setImgError(true);
+        setErrorCardId(card.id);
     }
 
     function handleMouseMove(e: React.MouseEvent<HTMLDivElement>) {

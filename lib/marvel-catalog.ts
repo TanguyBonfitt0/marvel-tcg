@@ -32,5 +32,19 @@ export function resolveMarvelCardImage(
         return catalogImg || '';
     }
 
-    return rawImageUrl;
+    let cleaned = rawImageUrl.trim();
+    if (!cleaned) return catalogImg || '';
+
+    if (cleaned.startsWith('public/')) {
+        cleaned = '/' + cleaned.slice('public/'.length);
+    } else if (
+        !cleaned.startsWith('/') &&
+        !cleaned.startsWith('http://') &&
+        !cleaned.startsWith('https://') &&
+        !cleaned.startsWith('data:')
+    ) {
+        cleaned = '/' + cleaned;
+    }
+
+    return cleaned;
 }

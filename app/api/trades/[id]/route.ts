@@ -3,10 +3,14 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { MARVEL_CARD_BY_ID } from '@/lib/marvel-catalog';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import {
+    createAdminSupabaseClient,
+    hasServiceRoleKey,
+} from '@/lib/supabase/admin';
+import { fetchLiveCatalogCards } from '@/lib/server-cards';
 import { countCardOccurrences } from '@/lib/trade-helpers';
 import { getPendingTradeById, resolveTradeRecord } from '@/lib/trades-store';
-import { MarvelCard, TradeOffer } from '@/types/tcg';
+import { TradeOffer } from '@/types/tcg';
 
 interface UserCardDbRow {
     id: string;
@@ -21,9 +25,12 @@ async function applyInventoryDeltas(
     deltas: Map<number, number>,
     nowIso: string
 ): Promise<void> {
-    const byCardId = new Map<number, UserCardDbRow>();
+    // Regroupe proprement si plusieurs lignes existaient pour un même `card_id`
+    const rowsByCardId = new Map<number, UserCardDbRow[]>();
     for (const row of existingRows) {
-        byCardId.set(row.card_id, row);
+        const group = rowsByCardId.get(row.card_id) || [];
+        group.push(row);
+        rowsByCardId.set(row.card_id, group);
     }
 
     const operations: PromiseLike<unknown>[] = [];
@@ -36,8 +43,12 @@ async function applyInventoryDeltas(
 
     for (const [cardId, delta] of deltas.entries()) {
         if (delta === 0) continue;
-        const current = byCardId.get(cardId);
-        const nextQty = (current?.quantity || 0) + delta;
+        const group = rowsByCardId.get(cardId) || [];
+        const currentTotal = group.reduce(
+            (sum, r) => sum + Math.max(0, r.quantity),
+            0
+        );
+        const nextQty = currentTotal + delta;
 
         if (nextQty < 0) {
             throw new Error(
@@ -45,10 +56,19 @@ async function applyInventoryDeltas(
             );
         }
 
-        if (current) {
+        if (group.length > 0) {
+            const [primaryRow, ...extraDuplicateRows] = group;
+
+            // Nettoyage des éventuelles lignes redondantes
+            for (const extra of extraDuplicateRows) {
+                operations.push(
+                    admin.from('user_cards').delete().eq('id', extra.id)
+                );
+            }
+
             if (nextQty === 0) {
                 operations.push(
-                    admin.from('user_cards').delete().eq('id', current.id)
+                    admin.from('user_cards').delete().eq('id', primaryRow.id)
                 );
             } else {
                 operations.push(
@@ -58,7 +78,7 @@ async function applyInventoryDeltas(
                             quantity: nextQty,
                             ...(delta > 0 ? { obtained_at: nowIso } : {}),
                         })
-                        .eq('id', current.id)
+                        .eq('id', primaryRow.id)
                 );
             }
         } else if (nextQty > 0) {
@@ -89,7 +109,7 @@ export async function POST(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        if (!isSupabaseConfigured() || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+        if (!isSupabaseConfigured() || !hasServiceRoleKey()) {
             return NextResponse.json(
                 { error: 'Supabase non configuré.' },
                 { status: 503 }
@@ -178,7 +198,6 @@ export async function POST(
             });
         }
 
-        // Action === 'accept'
         if (offer.senderId === user.id) {
             return NextResponse.json(
                 { error: 'Tu ne peux pas accepter ta propre offre.' },
@@ -199,21 +218,13 @@ export async function POST(
             new Set([...offeredCounts.keys(), ...requestedCounts.keys()])
         );
 
-        // S'assurer que les cartes impliquées existent bien dans la table `cards` (FK `user_cards.card_id`)
-        const catalogRows = involvedCardIds
-            .map((cid) => MARVEL_CARD_BY_ID.get(cid))
-            .filter((c): c is MarvelCard => Boolean(c));
-        if (catalogRows.length > 0) {
-            await admin
-                .from('cards')
-                .upsert(catalogRows, { onConflict: 'id' });
-        }
-
         const [
+            { cardMap },
             { data: acceptorProfile },
             { data: senderRows, error: senderErr },
             { data: acceptorRows, error: acceptorErr },
         ] = await Promise.all([
+            fetchLiveCatalogCards(admin),
             admin
                 .from('profiles')
                 .select('id, username')
@@ -244,16 +255,31 @@ export async function POST(
         const acceptorList = (acceptorRows as UserCardDbRow[]) || [];
 
         const senderQtyMap = new Map<number, number>();
-        for (const r of senderList) senderQtyMap.set(r.card_id, r.quantity);
+        for (const r of senderList) {
+            if (r.quantity > 0) {
+                senderQtyMap.set(
+                    r.card_id,
+                    (senderQtyMap.get(r.card_id) || 0) + r.quantity
+                );
+            }
+        }
 
         const acceptorQtyMap = new Map<number, number>();
-        for (const r of acceptorList) acceptorQtyMap.set(r.card_id, r.quantity);
+        for (const r of acceptorList) {
+            if (r.quantity > 0) {
+                acceptorQtyMap.set(
+                    r.card_id,
+                    (acceptorQtyMap.get(r.card_id) || 0) + r.quantity
+                );
+            }
+        }
 
-        // 1. Vérifier que le créateur possède toujours toutes les cartes offertes
         for (const [cardId, needed] of offeredCounts.entries()) {
             if ((senderQtyMap.get(cardId) || 0) < needed) {
                 const cardName =
-                    MARVEL_CARD_BY_ID.get(cardId)?.name || `#${cardId}`;
+                    cardMap.get(cardId)?.name ||
+                    MARVEL_CARD_BY_ID.get(cardId)?.name ||
+                    `#${cardId}`;
                 return NextResponse.json(
                     {
                         error: `${offer.senderUsername} ne possède plus ${cardName}. L’offre ne peut plus être honorée.`,
@@ -263,11 +289,12 @@ export async function POST(
             }
         }
 
-        // 2. Vérifier que l'accepteur possède bien toutes les cartes demandées
         for (const [cardId, needed] of requestedCounts.entries()) {
             if ((acceptorQtyMap.get(cardId) || 0) < needed) {
                 const cardName =
-                    MARVEL_CARD_BY_ID.get(cardId)?.name || `#${cardId}`;
+                    cardMap.get(cardId)?.name ||
+                    MARVEL_CARD_BY_ID.get(cardId)?.name ||
+                    `#${cardId}`;
                 return NextResponse.json(
                     {
                         error: `Il te manque ${cardName} pour accepter cet échange.`,
@@ -277,7 +304,6 @@ export async function POST(
             }
         }
 
-        // 3. Calculer les variations nettes d'inventaire des deux joueurs
         const senderDeltas = new Map<number, number>();
         const acceptorDeltas = new Map<number, number>();
 

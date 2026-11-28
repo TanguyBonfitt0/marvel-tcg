@@ -14,7 +14,9 @@ export async function POST() {
 
         const results = await Promise.all(
             chunks.map((chunk) =>
-                admin.from('cards').upsert(chunk, { onConflict: 'id' })
+                admin
+                    .from('cards')
+                    .upsert(chunk, { onConflict: 'id', ignoreDuplicates: true })
             )
         );
 

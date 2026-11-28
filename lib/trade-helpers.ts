@@ -75,17 +75,38 @@ export function countCardOccurrences(cardIds: number[]): Map<number, number> {
     return counts;
 }
 
+/**
+ * Regroupe et déduplique proprement les entrées d'inventaire par `cardId`
+ * (évite tout doublon de comptage si plusieurs lignes existent pour un même `(user_id, card_id)`).
+ */
+export function deduplicateInventoryItems(
+    items: PublicPlayerInventoryItem[],
+    validCardMap?: ReadonlyMap<number, MarvelCard>
+): PublicPlayerInventoryItem[] {
+    const byCard = new Map<number, number>();
+    for (const item of items) {
+        if (!item || item.quantity <= 0) continue;
+        if (validCardMap && !validCardMap.has(item.cardId)) continue;
+        byCard.set(item.cardId, (byCard.get(item.cardId) || 0) + item.quantity);
+    }
+    return Array.from(byCard.entries()).map(([cardId, quantity]) => ({
+        cardId,
+        quantity,
+    }));
+}
+
 export function enrichTradeOffer(
     offer: TradeOffer,
     viewerId: string | null,
-    viewerOwnedMap: ReadonlyMap<number, number>
+    viewerOwnedMap: ReadonlyMap<number, number>,
+    cardLookupMap: ReadonlyMap<number, MarvelCard> = MARVEL_CARD_BY_ID
 ): EnrichedTradeOffer {
     const offeredCards: MarvelCard[] = offer.offeredCardIds
-        .map((id) => MARVEL_CARD_BY_ID.get(id))
+        .map((id) => cardLookupMap.get(id) ?? MARVEL_CARD_BY_ID.get(id))
         .filter((c): c is MarvelCard => Boolean(c));
 
     const requestedCards: MarvelCard[] = offer.requestedCardIds
-        .map((id) => MARVEL_CARD_BY_ID.get(id))
+        .map((id) => cardLookupMap.get(id) ?? MARVEL_CARD_BY_ID.get(id))
         .filter((c): c is MarvelCard => Boolean(c));
 
     const reqCounts = countCardOccurrences(offer.requestedCardIds);
@@ -122,9 +143,10 @@ export function enrichTradeOffer(
 
 export function buildPublicPlayerSummary(
     profile: { id: string; username: string; created_at: string },
-    inventory: PublicPlayerInventoryItem[],
+    rawInventory: PublicPlayerInventoryItem[],
     viewerId: string | null,
-    viewerOwnedMap: ReadonlyMap<number, number>
+    viewerOwnedMap: ReadonlyMap<number, number>,
+    cardLookupMap: ReadonlyMap<number, MarvelCard> = MARVEL_CARD_BY_ID
 ): PublicPlayerSummary {
     const isSelf = viewerId !== null && profile.id === viewerId;
     const rarityCounts: Record<CardRarity, number> = {
@@ -135,6 +157,8 @@ export function buildPublicPlayerSummary(
         mythic: 0,
     };
 
+    const inventory = deduplicateInventoryItems(rawInventory, cardLookupMap);
+
     let uniqueCount = 0;
     let totalCards = 0;
     let duplicateCount = 0;
@@ -142,8 +166,7 @@ export function buildPublicPlayerSummary(
     const ownedCards: MarvelCard[] = [];
 
     for (const item of inventory) {
-        if (item.quantity <= 0) continue;
-        const card = MARVEL_CARD_BY_ID.get(item.cardId);
+        const card = cardLookupMap.get(item.cardId);
         if (!card) continue;
 
         uniqueCount += 1;
@@ -154,7 +177,7 @@ export function buildPublicPlayerSummary(
                 usefulDuplicatesForViewer += 1;
             }
         }
-        rarityCounts[card.rarity] += 1;
+        rarityCounts[card.rarity] = (rarityCounts[card.rarity] || 0) + 1;
         ownedCards.push(card);
     }
 

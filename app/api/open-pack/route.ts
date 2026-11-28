@@ -91,7 +91,7 @@ export async function POST(request: Request) {
             updatedCredits = profile.credits - packDef.cost;
         }
 
-        // 4. Synchroniser automatiquement si des cartes Marvel manquent (ex: Kang, Thor) ou ont une ancienne URL cassée
+        // 4. Synchroniser uniquement les cartes manquantes sans jamais écraser les cartes personnalisées en base
         let poolCards: MarvelCard[] = (dbCards as MarvelCard[]) || [];
         if (cardsError || poolCards.length < MARVEL_CATALOG_COUNT) {
             const chunks = [];
@@ -100,10 +100,21 @@ export async function POST(request: Request) {
             }
             await Promise.all(
                 chunks.map((chunk) =>
-                    admin.from('cards').upsert(chunk, { onConflict: 'id' })
+                    admin.from('cards').upsert(chunk, {
+                        onConflict: 'id',
+                        ignoreDuplicates: true,
+                    })
                 )
             );
-            poolCards = MARVEL_CATALOG;
+            const merged = new Map<number, MarvelCard>();
+            for (const c of MARVEL_CATALOG) merged.set(c.id, c);
+            for (const c of poolCards) {
+                merged.set(c.id, {
+                    ...c,
+                    image_url: resolveMarvelCardImage(c.id, c.image_url),
+                });
+            }
+            poolCards = Array.from(merged.values());
         } else {
             poolCards = poolCards.map((c) => ({
                 ...c,

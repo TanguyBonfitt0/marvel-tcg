@@ -29,6 +29,7 @@ import {
 interface TradeComposerModalProps {
     onClose: () => void;
     viewerInventory: PublicPlayerInventoryItem[];
+    catalogCards?: MarvelCard[];
     availablePlayers?: PublicPlayerSummary[];
     initialTargetPlayer?: PublicPlayerDetail | null;
     initialRequestedCardId?: number | null;
@@ -54,12 +55,24 @@ const RARITY_FILTERS: Array<'all' | CardRarity> = [
 export function TradeComposerModal({
     onClose,
     viewerInventory,
+    catalogCards = [],
     availablePlayers = [],
     initialTargetPlayer = null,
     initialRequestedCardId = null,
     onSubmitOffer,
 }: TradeComposerModalProps) {
     const supabaseReady = isSupabaseConfigured();
+
+    const effectiveCatalog = useMemo(
+        () => (catalogCards.length > 0 ? catalogCards : MARVEL_CATALOG),
+        [catalogCards]
+    );
+
+    const catalogById = useMemo(() => {
+        const m = new Map<number, MarvelCard>();
+        for (const c of effectiveCatalog) m.set(c.id, c);
+        return m;
+    }, [effectiveCatalog]);
 
     const viewerOwnedMap = useMemo(() => {
         const m = new Map<number, number>();
@@ -87,7 +100,9 @@ export function TradeComposerModal({
 
     const [offeredCardIds, setOfferedCardIds] = useState<number[]>([]);
     const [requestedCardIds, setRequestedCardIds] = useState<number[]>(() =>
-        initialRequestedCardId && MARVEL_CARD_BY_ID.has(initialRequestedCardId)
+        initialRequestedCardId &&
+        (catalogById.has(initialRequestedCardId) ||
+            MARVEL_CARD_BY_ID.has(initialRequestedCardId))
             ? [initialRequestedCardId]
             : []
     );
@@ -172,7 +187,9 @@ export function TradeComposerModal({
             if (entry.quantity <= 0) continue;
             if (offerDuplicatesOnly && entry.quantity < 2) continue;
 
-            const card = MARVEL_CARD_BY_ID.get(entry.cardId);
+            const card =
+                catalogById.get(entry.cardId) ??
+                MARVEL_CARD_BY_ID.get(entry.cardId);
             if (!card) continue;
             if (offerRarity !== 'all' && card.rarity !== offerRarity) continue;
             if (
@@ -193,7 +210,13 @@ export function TradeComposerModal({
             if (rDiff !== 0) return rDiff;
             return b.ownedQty - a.ownedQty;
         });
-    }, [viewerInventory, offerDuplicatesOnly, offerRarity, offerSearch]);
+    }, [
+        viewerInventory,
+        offerDuplicatesOnly,
+        offerRarity,
+        offerSearch,
+        catalogById,
+    ]);
 
     const targetOwnedMap = useMemo(() => {
         const m = new Map<number, number>();
@@ -211,10 +234,14 @@ export function TradeComposerModal({
                 ? targetDetail
                     ? targetDetail.inventory
                           .filter((i) => i.quantity > 0)
-                          .map((i) => MARVEL_CARD_BY_ID.get(i.cardId))
+                          .map(
+                              (i) =>
+                                  catalogById.get(i.cardId) ??
+                                  MARVEL_CARD_BY_ID.get(i.cardId)
+                          )
                           .filter((c): c is MarvelCard => Boolean(c))
                     : []
-                : MARVEL_CATALOG;
+                : effectiveCatalog;
 
         return baseCards
             .filter((card) => {
@@ -250,6 +277,8 @@ export function TradeComposerModal({
     }, [
         mode,
         targetDetail,
+        effectiveCatalog,
+        catalogById,
         requestRarity,
         requestMissingOnly,
         requestTargetDupesOnly,
@@ -471,7 +500,9 @@ export function TradeComposerModal({
                             </div>
                             <div className="flex min-h-[148px] items-center gap-2.5 overflow-x-auto">
                                 {offeredCardIds.map((cid, idx) => {
-                                    const card = MARVEL_CARD_BY_ID.get(cid);
+                                    const card =
+                                        catalogById.get(cid) ??
+                                        MARVEL_CARD_BY_ID.get(cid);
                                     if (!card) return null;
                                     return (
                                         <TradeCardTile
@@ -527,12 +558,14 @@ export function TradeComposerModal({
                                 <span className="font-mono text-[10px] text-zinc-400">
                                     {mode === 'direct' && targetDetail
                                         ? `Collection de ${targetDetail.username}`
-                                        : 'Catalogue Marvel (387 cartes)'}
+                                        : `Catalogue Marvel (${effectiveCatalog.length} cartes)`}
                                 </span>
                             </div>
                             <div className="flex min-h-[148px] items-center gap-2.5 overflow-x-auto">
                                 {requestedCardIds.map((cid, idx) => {
-                                    const card = MARVEL_CARD_BY_ID.get(cid);
+                                    const card =
+                                        catalogById.get(cid) ??
+                                        MARVEL_CARD_BY_ID.get(cid);
                                     if (!card) return null;
                                     const isMissing =
                                         (viewerOwnedMap.get(cid) || 0) === 0;

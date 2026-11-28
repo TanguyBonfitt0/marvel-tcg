@@ -106,14 +106,18 @@ export default function ShopPage() {
                 if (cancelled) return;
                 if (prof) setProfile(prof as PlayerProfile);
 
-                const { count: ownedCount } = await supabase
+                const { data: ownedRows } = await supabase
                     .from('user_cards')
-                    .select('*', { count: 'exact', head: true })
+                    .select('card_id')
                     .eq('user_id', user.id)
-                    .gt('quantity', 0);
+                    .gt('quantity', 0)
+                    .range(0, 4999);
 
                 if (!cancelled) {
-                    setOwnedUniqueCount(ownedCount ?? 0);
+                    const uniqueIds = new Set(
+                        (ownedRows || []).map((r) => r.card_id)
+                    );
+                    setOwnedUniqueCount(uniqueIds.size);
                 }
             } catch {
                 // Mode hors-ligne gracieux si variables Supabase absentes
