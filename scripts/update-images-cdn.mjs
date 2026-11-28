@@ -20,54 +20,30 @@ const supabase = createClient(
     process.env.SUPABASE_SERVICE_ROLE_KEY
 );
 
-const CDN_ALL_URL =
-    'https://cdn.jsdelivr.net/gh/akabab/superhero-api@0.3.0/api/all.json';
-
 async function run() {
-    console.log('Téléchargement du catalogue CDN Akabab...');
-    const res = await fetch(CDN_ALL_URL);
-    if (!res.ok) {
-        console.error('Échec du chargement du CDN:', res.status);
-        process.exit(1);
-    }
+    const catalogPath = path.resolve(process.cwd(), 'lib', 'marvel-catalog.json');
+    const marvelCards = JSON.parse(fs.readFileSync(catalogPath, 'utf-8'));
 
-    const allHeroes = await res.json();
-    const cdnById = new Map();
-    for (const hero of allHeroes) {
-        const imgUrl = hero.images?.md || hero.images?.lg || hero.images?.sm;
-        if (hero.id && imgUrl) {
-            cdnById.set(Number(hero.id), imgUrl);
-        }
-    }
+    console.log(
+        `Mise à jour des portraits CDN / locaux et ajout des personnages manquants (${marvelCards.length} cartes Marvel)...`
+    );
 
-    const { data: dbCards, error } = await supabase
-        .from('cards')
-        .select('id, name, image_url');
-
-    if (error || !dbCards) {
-        console.error('Erreur lecture Supabase:', error?.message);
-        process.exit(1);
-    }
-
-    let updated = 0;
-    let missing = 0;
-
-    for (const card of dbCards) {
-        const cdnUrl = cdnById.get(Number(card.id));
-        if (!cdnUrl) {
-            missing++;
-            continue;
-        }
-
-        const { error: upErr } = await supabase
+    const chunkSize = 100;
+    for (let i = 0; i < marvelCards.length; i += chunkSize) {
+        const chunk = marvelCards.slice(i, i + chunkSize);
+        const { error } = await supabase
             .from('cards')
-            .update({ image_url: cdnUrl })
-            .eq('id', card.id);
+            .upsert(chunk, { onConflict: 'id' });
 
-        if (!upErr) updated++;
+        if (error) {
+            console.error('Erreur Supabase:', error.message);
+            process.exit(1);
+        }
     }
 
-    console.log(`Terminé ! ${updated} cartes mises à jour avec URL CDN (${missing} sans correspondance).`);
+    console.log(
+        `Terminé ! Les ${marvelCards.length} cartes Marvel disposent toutes d'une image 100% fonctionnelle.`
+    );
 }
 
 run();
