@@ -102,13 +102,27 @@ export default function CollectionPage() {
             let rawAllCards = (cardsData as MarvelCardType[]) || [];
             let invRows = initialInv || [];
 
-            const hasDuplicatesAbove390 =
-                rawAllCards.length === 0 ||
-                rawAllCards.some((c) => c.id > MAX_OFFICIAL_CARD_ID) ||
-                invRows.some((r) => r.card_id > MAX_OFFICIAL_CARD_ID);
+            const canonicalKeys = new Set(
+                rawAllCards
+                    .filter((c) => c.id <= MAX_OFFICIAL_CARD_ID)
+                    .map(
+                        (c) =>
+                            `${c.name.trim().toLowerCase()}||${(c.full_name || '').trim().toLowerCase()}`
+                    )
+            );
 
-            if (hasDuplicatesAbove390) {
-                // Transfère automatiquement en base tous les doublons (> 390 -> 1..390) et supprime les cartes > 390
+            const hasConfirmedDuplicateAbove390 =
+                rawAllCards.length === 0 ||
+                rawAllCards.some(
+                    (c) =>
+                        c.id > MAX_OFFICIAL_CARD_ID &&
+                        canonicalKeys.has(
+                            `${c.name.trim().toLowerCase()}||${(c.full_name || '').trim().toLowerCase()}`
+                        )
+                );
+
+            if (hasConfirmedDuplicateAbove390) {
+                // Transfère automatiquement les vrais doublons (> 390 -> 1..390) sans jamais toucher aux nouvelles cartes perso (#391+)
                 await fetch('/api/sync-catalog', { method: 'POST' }).catch(
                     () => undefined
                 );
@@ -118,7 +132,6 @@ export default function CollectionPage() {
                         supabase
                             .from('cards')
                             .select('*')
-                            .lte('id', MAX_OFFICIAL_CARD_ID)
                             .order('id', { ascending: true })
                             .range(0, 4999),
                         supabase
@@ -137,24 +150,24 @@ export default function CollectionPage() {
                 }
             }
 
-            const officialCards = rawAllCards
-                .filter((c) => c.id >= 1 && c.id <= MAX_OFFICIAL_CARD_ID)
-                .map((c) => ({
-                    ...c,
-                    image_url: resolveMarvelCardImage(c.id, c.image_url),
-                }));
+            const liveCards = rawAllCards.map((c) => ({
+                ...c,
+                image_url: resolveMarvelCardImage(c.id, c.image_url),
+            }));
 
-            setAllCards(officialCards);
-            const validIds = new Set(officialCards.map((c) => c.id));
+            setAllCards(liveCards);
+            const validIds = new Set(liveCards.map((c) => c.id));
 
             const map = new Map<number, number>();
             for (const row of invRows) {
                 if (row.quantity <= 0) continue;
-                const canonicalId = remapDuplicateCardId(row.card_id);
-                if (validIds.has(canonicalId)) {
+                const resolvedId = validIds.has(row.card_id)
+                    ? row.card_id
+                    : remapDuplicateCardId(row.card_id);
+                if (validIds.has(resolvedId)) {
                     map.set(
-                        canonicalId,
-                        (map.get(canonicalId) || 0) + row.quantity
+                        resolvedId,
+                        (map.get(resolvedId) || 0) + row.quantity
                     );
                 }
             }

@@ -88,11 +88,14 @@ export function deduplicateInventoryItems(
     const byCard = new Map<number, number>();
     for (const item of items) {
         if (!item || item.quantity <= 0) continue;
-        const canonicalId = remapDuplicateCardId(item.cardId);
-        if (validCardMap && !validCardMap.has(canonicalId)) continue;
+        const resolvedId =
+            validCardMap && validCardMap.has(item.cardId)
+                ? item.cardId
+                : remapDuplicateCardId(item.cardId);
+        if (validCardMap && !validCardMap.has(resolvedId)) continue;
         byCard.set(
-            canonicalId,
-            (byCard.get(canonicalId) || 0) + item.quantity
+            resolvedId,
+            (byCard.get(resolvedId) || 0) + item.quantity
         );
     }
     return Array.from(byCard.entries()).map(([cardId, quantity]) => ({

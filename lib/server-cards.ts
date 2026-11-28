@@ -415,24 +415,36 @@ export async function repairDuplicateCardsInSupabase(
                 }
             }
 
-            // 4. Supprimer définitivement les cartes doublons (id > 390) de `public.cards`
-            let deletedDuplicateCards = 0;
-            if (duplicateCards.length > 0 && unmigratedDupRows === 0) {
-                const { error: delCardsErr } = await admin
-                    .from('cards')
-                    .delete()
-                    .gt('id', MAX_OFFICIAL_CARD_ID);
+            // 4. Supprimer uniquement les cartes confirmées comme doublons (jamais une nouvelle carte perso #391+)
+            const confirmedDuplicateIds = Array.from(dupToCanonical.keys()).filter(
+                (dupId) => duplicateCards.some((c) => c.id === dupId)
+            );
 
-                if (!delCardsErr) {
-                    deletedDuplicateCards = duplicateCards.length;
-                    verifiedCleanInProcess = true;
-                } else {
-                    console.error(
-                        'Erreur suppression doublons cards > 390:',
-                        delCardsErr
-                    );
+            let deletedDuplicateCards = 0;
+            if (confirmedDuplicateIds.length > 0 && unmigratedDupRows === 0) {
+                for (let i = 0; i < confirmedDuplicateIds.length; i += 200) {
+                    const idBatch = confirmedDuplicateIds.slice(i, i + 200);
+                    const { error: delCardsErr } = await admin
+                        .from('cards')
+                        .delete()
+                        .in('id', idBatch);
+
+                    if (!delCardsErr) {
+                        deletedDuplicateCards += idBatch.length;
+                    } else {
+                        console.error(
+                            'Erreur suppression doublons cards:',
+                            delCardsErr
+                        );
+                    }
                 }
-            } else if (duplicateCards.length === 0 && unmigratedDupRows === 0) {
+                if (deletedDuplicateCards === confirmedDuplicateIds.length) {
+                    verifiedCleanInProcess = true;
+                }
+            } else if (
+                confirmedDuplicateIds.length === 0 &&
+                unmigratedDupRows === 0
+            ) {
                 verifiedCleanInProcess = true;
             }
 
@@ -452,8 +464,9 @@ export async function repairDuplicateCardsInSupabase(
 }
 
 /**
- * Charge exclusivement les 390 cartes officielles (`id <= 390`) depuis Supabase `public.cards`
- * (après avoir automatiquement transféré et nettoyé d'éventuels doublons > 390 si `service_role` est présent).
+ * Charge l'intégralité des cartes réelles depuis Supabase `public.cards`
+ * (les 390 cartes de base + toute nouvelle carte ajoutée manuellement en base #391, #392, etc.),
+ * après avoir automatiquement transféré et supprimé les anciens doublons SuperheroAPI.
  */
 export async function fetchLiveCatalogCards(
     db: SupabaseClient
@@ -467,23 +480,12 @@ export async function fetchLiveCatalogCards(
 
     const rawAll = await fetchAllCardRows(db);
 
-    if (
-        hasServiceRoleKey() &&
-        rawAll.some((c) => c.id > MAX_OFFICIAL_CARD_ID)
-    ) {
-        verifiedCleanInProcess = false;
-        await repairDuplicateCardsInSupabase();
-    }
+    const liveCards = rawAll.map((raw) => ({
+        ...raw,
+        image_url: resolveMarvelCardImage(raw.id, raw.image_url),
+    }));
 
-    const officialCards = rawAll
-        .filter((c) => c.id >= 1 && c.id <= MAX_OFFICIAL_CARD_ID)
-        .map((raw) => ({
-            ...raw,
-            image_url: resolveMarvelCardImage(raw.id, raw.image_url),
-        }));
-
-    const finalCards =
-        officialCards.length > 0 ? officialCards : MARVEL_CATALOG;
+    const finalCards = liveCards.length > 0 ? liveCards : MARVEL_CATALOG;
     const cardMap = new Map<number, MarvelCard>(
         finalCards.map((c) => [c.id, c])
     );

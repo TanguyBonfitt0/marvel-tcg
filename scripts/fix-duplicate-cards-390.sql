@@ -117,9 +117,9 @@ BEGIN
     END IF;
 END $$;
 
--- 4. Supprimer toutes les cartes doublons après 390 (US Agent)
+-- 4. Supprimer uniquement les cartes confirmées comme doublons (jamais une nouvelle carte perso #391+)
 DELETE FROM public.cards AS c
-WHERE c.id > 390
+WHERE c.id IN (SELECT dup_id FROM _dup_card_mapping)
   AND NOT EXISTS (
       SELECT 1 FROM public.user_cards AS uc WHERE uc.card_id = c.id
   );
