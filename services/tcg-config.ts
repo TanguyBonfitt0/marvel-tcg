@@ -40,38 +40,38 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
         cooldownMinutes: 10, // +1 toutes les 10 minutes
         maxStack: 10, // Cumulable jusqu'à 10 boosters
         weights: {
-            common: 62,
-            rare: 26,
-            epic: 9,
-            legendary: 2.5,
-            mythic: 0.5,
+            common: 69.495,
+            rare: 25,
+            epic: 5,
+            legendary: 0.5,
+            mythic: 0.005,
         },
     },
     standard: {
         id: 'standard',
         name: 'Booster Marvel Origins',
         description: '5 cartes officielles Marvel Comics avec chances équilibrées de tirage.',
-        cost: 150,
+        cost: 200,
         cardCount: 5,
         weights: {
-            common: 55,
+            common: 56.5,
             rare: 25,
-            epic: 13,
-            legendary: 5,
-            mythic: 2,
+            epic: 15,
+            legendary: 2.5,
+            mythic: 1,
         },
     },
     elite: {
         id: 'elite',
         name: 'Booster Élite Avengers',
         description: '5 cartes collector en foil doré avec taux Épique, Légendaire et Mythique survoltés.',
-        cost: 300,
+        cost: 400,
         cardCount: 5,
         weights: {
-            common: 20,
-            rare: 38,
-            epic: 25,
-            legendary: 12,
+            common: 15,
+            rare: 35,
+            epic: 35,
+            legendary: 10,
             mythic: 5,
         },
     },
@@ -141,11 +141,11 @@ export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
 };
 
 export const RECYCLE_VALUES: Record<CardRarity, number> = {
-    common: 10,
-    rare: 25,
-    epic: 60,
-    legendary: 150,
-    mythic: 400,
+    common: 5,
+    rare: 10,
+    epic: 40,
+    legendary: 100,
+    mythic: 200,
 };
 
 export const RARITY_METADATA: Record<

@@ -332,7 +332,7 @@ export function FoilBoosterVisual({
                                                     <div className="h-1 w-full rounded-full bg-zinc-800 overflow-hidden">
                                                         <div
                                                             style={{
-                                                                width: `${Math.min(100, pct * 1.4)}%`,
+                                                                width: `${Math.max(pct > 0 ? 1.5 : 0, Math.min(100, pct * 1.4))}%`,
                                                             }}
                                                             className={`h-full rounded-full ${meta.barColor}`}
                                                         />
