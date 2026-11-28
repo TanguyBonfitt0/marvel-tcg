@@ -97,7 +97,7 @@ export interface PublicPlayerDetail extends PublicPlayerSummary {
 }
 
 // ============================================================================
-// Arène de Combat 3v3, Deckbuilder & Système d'Ententes
+// Arène Battleworld (Mode Hearthstone Simplifié : 12 Cartes, 25 PV, 5 Mots-Clés)
 // ============================================================================
 
 export type AlignmentCamp = 'good' | 'bad' | 'neutral';
@@ -110,6 +110,13 @@ export type StatKey =
     | 'power'
     | 'combat';
 
+export type BattleKeyword =
+    | 'rempart'
+    | 'celerite'
+    | 'deflagration'
+    | 'stratege'
+    | 'armure';
+
 export type SynergyId =
     | 'original_avengers'
     | 'fantastic_four'
@@ -119,18 +126,33 @@ export type SynergyId =
     | 'symbiotes'
     | 'thunderbolts';
 
-export type SynergyBonusPct = Partial<Record<StatKey, number>>;
+export interface BattleCardProfile {
+    cardId: number;
+    ovr: number;
+    /** Coût d'Énergie de 1 à 9 calculé depuis l'OVR */
+    cost: number;
+    /** Attaque de base de 1 à 10 calculée via strength / power / combat */
+    atk: number;
+    /** PV de base de 1 à 10 calculés via durability / intelligence */
+    hp: number;
+    /** Mot-clé signature déterminé par la statistique dominante */
+    keyword: BattleKeyword;
+    /** Valeur de dégâts (1 ou 2) lorsque le mot-clé est Déflagration */
+    deflagrationDamage: number;
+}
 
-export interface ActiveSynergy {
+export interface ActiveBoardSynergy {
     id: SynergyId;
     name: string;
     tagline: string;
     tierLabel: string;
     accentColor: string;
+    /** Nombre de membres de cette équipe actuellement en vie sur ce côté du plateau (ou présents dans le deck) */
     matchedCount: number;
     minRequired: number;
     matchedCardIds: number[];
-    bonusesPct: SynergyBonusPct;
+    atkBonus: number;
+    hpBonus: number;
 }
 
 export interface ArenaDeck {
@@ -139,88 +161,78 @@ export interface ArenaDeck {
     username: string;
     name: string;
     camp: AlignmentCamp;
-    /** Exactement 6 cartes distinctes dont la somme OVR de base <= 450 */
+    /** Exactement 12 IDs de cartes (max 2 copies d'une carte possédée en >= 2 exemplaires) */
     cardIds: number[];
-    /** Les 3 cartes titulaires par défaut parmi les 6 */
-    starterCardIds: number[];
-    totalOvr: number;
+    averageCost: number;
     updatedAt: string;
 }
 
 export type AIDifficulty = 'recruit' | 'veteran' | 'omega';
 
-export type BattleActionType = 'physical' | 'power' | 'defend' | 'relay';
-
-export interface BattleActionCommand {
-    type: BattleActionType;
-    /** Index (0..2) du combattant titulaire vers lequel relayer si `type === 'relay'` */
-    targetFighterIndex?: number;
+export interface HandCardInstance {
+    instanceId: string;
+    card: MarvelCard;
+    stats: BattleCardProfile;
 }
 
-export interface BattleFighterState {
+export interface BoardMinion {
+    instanceId: string;
     card: MarvelCard;
-    baseStats: Record<StatKey, number>;
-    effectiveStats: Record<StatKey, number>;
-    synergyIds: SynergyId[];
+    baseCost: number;
+    baseAtk: number;
+    baseHp: number;
+    /** Bonus d'ATK accordé en temps réel par les Synergies de plateau actives */
+    auraAtkBonus: number;
+    /** Bonus de PV accordé en temps réel par les Synergies de plateau actives */
+    auraHpBonus: number;
+    effectiveAtk: number;
     maxHp: number;
     currentHp: number;
-    isKO: boolean;
-    /** Réduction de dégâts active sur le tour en cours (ex: 0.5 pour 50 %) */
-    damageReductionRatio: number;
-    stanceLabel: string | null;
-    totalDamageDealt: number;
+    keyword: BattleKeyword;
+    deflagrationDamage: number;
+    /** Vrai si le bouclier Armure (bloque le 1er coup) est encore intact */
+    hasArmor: boolean;
+    /** Vrai si la carte peut attaquer pendant ce tour (halo vert) */
+    canAttack: boolean;
+    attacksMadeThisTurn: number;
+    synergyIds: SynergyId[];
 }
 
-export interface BattleSideState {
+export interface HearthstonePlayerSide {
     playerId: string;
     username: string;
     camp: AlignmentCamp;
-    deckCards: MarvelCard[];
-    fighters: BattleFighterState[];
-    activeIndex: number;
+    heroHp: number;
+    maxHeroHp: number;
     energy: number;
     maxEnergy: number;
-    activeSynergies: ActiveSynergy[];
+    deck: HandCardInstance[];
+    hand: HandCardInstance[];
+    board: BoardMinion[];
+    fatigueCounter: number;
+    activeSynergies: ActiveBoardSynergy[];
 }
 
-export interface BattleLogEntry {
+export interface HearthstoneLogEntry {
     id: string;
     turn: number;
-    actorSide: 'playerA' | 'playerB';
+    side: 'player' | 'opponent';
     actorUsername: string;
-    fighterName: string;
-    actionType: BattleActionType;
-    damageDealt?: number;
-    healedHp?: number;
-    isCrit?: boolean;
-    armorPierced?: boolean;
-    mitigated?: boolean;
-    koTargetName?: string;
+    type: 'play' | 'attack' | 'keyword' | 'synergy' | 'turn' | 'fatigue';
     summary: string;
 }
 
-export type BattleMatchStatus =
-    | 'waiting_opponent'
-    | 'selecting_starters'
-    | 'in_progress'
-    | 'finished';
-
-export interface BattleMatchState {
+export interface HearthstoneMatchState {
     id: string;
     mode: 'ai' | 'pvp';
-    aiDifficulty?: AIDifficulty;
-    status: BattleMatchStatus;
+    aiDifficulty: AIDifficulty;
+    status: 'in_progress' | 'finished';
     turn: number;
-    maxTurns: number;
-    playerA: BattleSideState;
-    playerB: BattleSideState;
-    /** Actions soumises pour le tour courant en mode PvP synchrone/asynchrone */
-    pendingActions?: {
-        playerA?: BattleActionCommand;
-        playerB?: BattleActionCommand;
-    };
-    winnerSide: 'playerA' | 'playerB' | 'draw' | null;
-    logs: BattleLogEntry[];
+    activeSide: 'player' | 'opponent';
+    player: HearthstonePlayerSide;
+    opponent: HearthstonePlayerSide;
+    winner: 'player' | 'opponent' | 'draw' | null;
+    logs: HearthstoneLogEntry[];
     createdAt: string;
     updatedAt: string;
 }

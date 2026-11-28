@@ -99,7 +99,7 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
         },
         {
             href: '/arena',
-            label: 'Arène 3v3',
+            label: 'Arène',
             icon: Swords,
             id: 'nav-arena',
         },

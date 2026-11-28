@@ -1,111 +1,125 @@
 import { MARVEL_CARD_BY_ID } from '@/lib/marvel-catalog';
-import { computeDeckTotalOvr } from '@/services/battle-engine';
+import { computeEnergyCurve } from '@/services/card-battle-stats';
 import { DEMO_SELF_ID, DEMO_SELF_USERNAME } from '@/lib/trade-helpers';
 import { ArenaDeck, MarvelCard } from '@/types/tcg';
 
-const DEMO_ARENA_DECKS_KEY = 'marvel_tcg_demo_arena_decks_v1';
+const DEMO_HS_DECKS_KEY = 'marvel_tcg_hs_arena_decks_v1';
+
+export interface DemoOwnedCardEntry {
+    cardId: number;
+    quantity: number;
+}
 
 /**
- * Collection de démonstration enrichie (Good, Bad et Neutral) utilisée uniquement
- * pour l'aperçu hors-ligne lorsque `.env.local` est absent, afin de pouvoir tester
- * immédiatement les 3 camps et les 7 Ententes dans `/arena/deck` et `/arena`.
+ * Inventaire de démonstration hors-ligne (avec exemplaires ×1 et ×2 pour tester
+ * la règle « max 2 copies d'une carte possédée » ainsi que les 3 camps Good / Bad / Neutral).
  */
-export const DEMO_ARENA_OWNED_CARD_IDS: number[] = [
+export const DEMO_HS_OWNED_INVENTORY: DemoOwnedCardEntry[] = [
     // Good (Avengers, 4 Fantastiques, X-Men, Gardiens)
-    346, // Iron Man (OVR 82)
-    149, // Captain America (OVR 57)
-    659, // Thor (OVR 92)
-    332, // Hulk (OVR 89)
-    107, // Black Widow (OVR 48)
-    313, // Hawkeye (OVR 35)
-    30, // Ant-Man (OVR 39)
-    708, // Wasp (OVR 44)
-    456, // Mister Fantastic (OVR 49)
-    344, // Invisible Woman (OVR 60)
-    333, // Human Torch (OVR 56)
-    658, // Thing (OVR 66)
-    717, // Wolverine (OVR 72)
-    196, // Cyclops (OVR 51)
-    638, // Storm (OVR 54)
-    274, // Gambit (OVR 44)
-    630, // Star-Lord (OVR 45)
-    275, // Gamora (OVR 73)
-    234, // Drax (OVR 60)
-    566, // Rocket Raccoon (OVR 33)
-    303, // Groot (OVR 71)
-    620, // Spider-Man (OVR 74)
-    714, // Winter Soldier (OVR 55)
-    108, // Black Widow II (OVR 29)
+    { cardId: 313, quantity: 2 }, // Hawkeye (2⚡)
+    { cardId: 30, quantity: 2 }, // Ant-Man (3⚡)
+    { cardId: 708, quantity: 2 }, // Wasp (3⚡)
+    { cardId: 107, quantity: 2 }, // Black Widow (4⚡)
+    { cardId: 149, quantity: 2 }, // Captain America (5⚡)
+    { cardId: 346, quantity: 2 }, // Iron Man (8⚡)
+    { cardId: 659, quantity: 1 }, // Thor (9⚡)
+    { cardId: 332, quantity: 1 }, // Hulk (9⚡)
+    { cardId: 456, quantity: 2 }, // Mister Fantastic (4⚡)
+    { cardId: 333, quantity: 2 }, // Human Torch (5⚡)
+    { cardId: 344, quantity: 1 }, // Invisible Woman (5⚡)
+    { cardId: 658, quantity: 2 }, // Thing (6⚡)
+    { cardId: 196, quantity: 2 }, // Cyclops (4⚡)
+    { cardId: 638, quantity: 2 }, // Storm (5⚡)
+    { cardId: 717, quantity: 2 }, // Wolverine (7⚡)
+    { cardId: 620, quantity: 2 }, // Spider-Man (7⚡)
+    { cardId: 630, quantity: 2 }, // Star-Lord (4⚡)
+    { cardId: 566, quantity: 2 }, // Rocket Raccoon (2⚡)
+    { cardId: 303, quantity: 1 }, // Groot (6⚡)
     // Bad (Sinister Six, Symbiotes, Thunderbolts)
-    225, // Doctor Octopus (OVR 56)
-    237, // Electro (OVR 53)
-    479, // Mysterio (OVR 50)
-    701, // Vulture (OVR 37)
-    299, // Green Goblin (OVR 57)
-    395, // Kraven the Hunter (OVR 47)
-    687, // Venom (OVR 75)
-    162, // Carnage (OVR 76)
-    222, // Doctor Doom (OVR 73)
-    379, // Kang (OVR 72)
-    653, // Taskmaster (OVR 53)
-    141, // Bullseye (OVR 41)
-    // Neutral (Mercenaires & Cosmiques)
-    213, // Deadpool (OVR 75)
-    547, // Red Hulk (OVR 73)
-    572, // Sandman (OVR 69)
-    583, // Sentry (OVR 83)
-    34, // Anti-Venom (OVR 78)
-    670, // Toad (OVR 49)
-    186, // Copycat (OVR 38)
+    { cardId: 701, quantity: 2 }, // Vulture (3⚡)
+    { cardId: 395, quantity: 2 }, // Kraven the Hunter (4⚡)
+    { cardId: 479, quantity: 2 }, // Mysterio (4⚡)
+    { cardId: 237, quantity: 2 }, // Electro (4⚡)
+    { cardId: 225, quantity: 2 }, // Doctor Octopus (5⚡)
+    { cardId: 299, quantity: 2 }, // Green Goblin (5⚡)
+    { cardId: 687, quantity: 2 }, // Venom (7⚡)
+    { cardId: 162, quantity: 1 }, // Carnage (7⚡)
+    { cardId: 222, quantity: 1 }, // Doctor Doom (7⚡)
+    { cardId: 141, quantity: 2 }, // Bullseye (3⚡)
+    { cardId: 653, quantity: 2 }, // Taskmaster (4⚡)
+    // Neutral (Mercenaires & Entités)
+    { cardId: 111, quantity: 2 }, // Blackwulf (2⚡)
+    { cardId: 186, quantity: 2 }, // Copycat (3⚡)
+    { cardId: 670, quantity: 2 }, // Toad (4⚡)
+    { cardId: 572, quantity: 2 }, // Sandman (6⚡)
+    { cardId: 547, quantity: 1 }, // Red Hulk (7⚡)
+    { cardId: 213, quantity: 2 }, // Deadpool (7⚡)
+    { cardId: 34, quantity: 1 }, // Anti-Venom (7⚡)
+    { cardId: 583, quantity: 1 }, // Sentry (8⚡)
 ];
 
-function createDefaultDemoDecks(): ArenaDeck[] {
-    // Deck par défaut Avengers Originaux : Iron Man (82) + Thor (92) + Captain America (57) + Black Widow (48) + Hawkeye (35) + Deadpool Neutral (75) = 389 OVR <= 450 !
-    const cardIds = [346, 659, 149, 107, 313, 213];
+function createDefaultDemo12Decks(): ArenaDeck[] {
+    // 12 cartes : 10 Good (Avengers Originaux) + 2 Neutral (Deadpool x2)
+    const cardIds = [
+        313,
+        313, // 2× Hawkeye (2⚡)
+        30, // Ant-Man (3⚡)
+        708,
+        708, // 2× Wasp (3⚡)
+        107,
+        107, // 2× Black Widow (4⚡)
+        149, // Captain America (5⚡)
+        213,
+        213, // 2× Deadpool Neutral (7⚡)
+        346, // Iron Man (8⚡)
+        659, // Thor (9⚡)
+    ];
+
     const cards = cardIds
         .map((id) => MARVEL_CARD_BY_ID.get(id))
         .filter((c): c is MarvelCard => Boolean(c));
 
+    const curve = computeEnergyCurve(cards);
+
     return [
         {
-            id: 'demo-deck-avengers',
+            id: 'demo-hs-avengers-12',
             userId: DEMO_SELF_ID,
             username: DEMO_SELF_USERNAME,
-            name: 'Initiative Avengers',
+            name: 'Rassemblement Avengers',
             camp: 'good',
             cardIds,
-            starterCardIds: [346, 659, 149],
-            totalOvr: computeDeckTotalOvr(cards),
-            updatedAt: '2026-11-28T12:00:00.000Z',
+            averageCost: curve.averageCost,
+            updatedAt: '2026-11-28T13:30:00.000Z',
         },
     ];
 }
 
 export function loadDemoArenaDecks(): ArenaDeck[] {
-    if (typeof window === 'undefined') return createDefaultDemoDecks();
+    if (typeof window === 'undefined') return createDefaultDemo12Decks();
     try {
-        const raw = window.localStorage.getItem(DEMO_ARENA_DECKS_KEY);
+        const raw = window.localStorage.getItem(DEMO_HS_DECKS_KEY);
         if (!raw) {
-            const initial = createDefaultDemoDecks();
+            const initial = createDefaultDemo12Decks();
             window.localStorage.setItem(
-                DEMO_ARENA_DECKS_KEY,
+                DEMO_HS_DECKS_KEY,
                 JSON.stringify(initial)
             );
             return initial;
         }
-        return JSON.parse(raw) as ArenaDeck[];
+        const parsed = JSON.parse(raw) as ArenaDeck[];
+        return parsed.filter(
+            (d) => Array.isArray(d.cardIds) && d.cardIds.length === 12
+        );
     } catch {
-        return createDefaultDemoDecks();
+        return createDefaultDemo12Decks();
     }
 }
 
 export function saveDemoArenaDecks(decks: ArenaDeck[]): void {
     if (typeof window === 'undefined') return;
     try {
-        window.localStorage.setItem(
-            DEMO_ARENA_DECKS_KEY,
-            JSON.stringify(decks)
-        );
+        window.localStorage.setItem(DEMO_HS_DECKS_KEY, JSON.stringify(decks));
     } catch {
         // Ignoré
     }

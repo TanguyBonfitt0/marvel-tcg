@@ -12,10 +12,7 @@ import {
     listUserArenaDecks,
     saveUserArenaDeck,
 } from '@/lib/arena-store';
-import {
-    STARTER_CARDS_COUNT,
-    validateArenaDeck,
-} from '@/services/battle-engine';
+import { validate12CardDeck } from '@/services/hearthstone-engine';
 import {
     AlignmentCamp,
     ArenaDeck,
@@ -25,7 +22,7 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-const MAX_SAVED_DECKS_PER_USER = 5;
+const MAX_SAVED_DECKS_PER_USER = 6;
 
 const NO_STORE_HEADERS = {
     'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
@@ -38,7 +35,7 @@ export async function GET() {
                 {
                     configured: false,
                     decks: [],
-                    ownedCards: [],
+                    ownedCollection: [],
                     catalogCards: [],
                     viewerProfile: null,
                 },
@@ -88,16 +85,21 @@ export async function GET() {
             cardMap
         );
 
-        const ownedCards: MarvelCard[] = cleanInv
-            .map((item) => cardMap.get(item.cardId))
-            .filter((c): c is MarvelCard => Boolean(c));
+        const ownedCollection: Array<{ card: MarvelCard; quantity: number }> =
+            [];
+        for (const item of cleanInv) {
+            const card = cardMap.get(item.cardId);
+            if (card) {
+                ownedCollection.push({ card, quantity: item.quantity });
+            }
+        }
 
         return NextResponse.json(
             {
                 configured: true,
                 serviceRoleMissing: !hasServiceRoleKey(),
                 decks,
-                ownedCards,
+                ownedCollection,
                 catalogCards,
                 viewerProfile: (prof as PlayerProfile) ?? null,
             },
@@ -131,13 +133,10 @@ export async function POST(request: Request) {
         const name =
             typeof body.name === 'string' && body.name.trim()
                 ? body.name.trim().slice(0, 40)
-                : 'Escouade Tactique';
+                : 'Deck Tactique';
         const camp = body.camp as AlignmentCamp;
         const cardIds: number[] = Array.isArray(body.cardIds)
             ? body.cardIds.map(Number)
-            : [];
-        const starterCardIds: number[] = Array.isArray(body.starterCardIds)
-            ? body.starterCardIds.map(Number)
             : [];
 
         if (!['good', 'bad', 'neutral'].includes(camp)) {
@@ -182,20 +181,20 @@ export async function POST(request: Request) {
             listUserArenaDecks(admin, user.id),
         ]);
 
-        const ownedIds = new Set(
-            (invRows || []).filter((r) => r.quantity > 0).map((r) => r.card_id)
+        const cleanInv = deduplicateInventoryItems(
+            (invRows || []).map((r) => ({
+                cardId: r.card_id,
+                quantity: r.quantity,
+            })),
+            cardMap
         );
+        const ownedQuantities = new Map<number, number>();
+        for (const item of cleanInv) {
+            ownedQuantities.set(item.cardId, item.quantity);
+        }
 
         const deckCards: MarvelCard[] = [];
         for (const id of cardIds) {
-            if (!ownedIds.has(id)) {
-                return NextResponse.json(
-                    {
-                        error: `Tu ne possèdes pas la carte #${id} dans ta collection.`,
-                    },
-                    { status: 400 }
-                );
-            }
             const card = cardMap.get(id);
             if (!card) {
                 return NextResponse.json(
@@ -206,24 +205,16 @@ export async function POST(request: Request) {
             deckCards.push(card);
         }
 
-        const validation = validateArenaDeck(deckCards, camp);
+        const validation = validate12CardDeck(
+            deckCards,
+            camp,
+            ownedQuantities
+        );
         if (!validation.valid) {
             return NextResponse.json(
-                { error: validation.errors[0] || 'Deck invalide.' },
+                { error: validation.errors[0] || 'Deck 12 cartes invalide.' },
                 { status: 400 }
             );
-        }
-
-        const validStarters = starterCardIds.filter((id) =>
-            cardIds.includes(id)
-        );
-        const normalizedStarters = Array.from(new Set(validStarters)).slice(
-            0,
-            STARTER_CARDS_COUNT
-        );
-        for (const id of cardIds) {
-            if (normalizedStarters.length >= STARTER_CARDS_COUNT) break;
-            if (!normalizedStarters.includes(id)) normalizedStarters.push(id);
         }
 
         const isUpdate =
@@ -231,7 +222,7 @@ export async function POST(request: Request) {
         if (!isUpdate && existingDecks.length >= MAX_SAVED_DECKS_PER_USER) {
             return NextResponse.json(
                 {
-                    error: `Maximum ${MAX_SAVED_DECKS_PER_USER} decks sauvegardés. Modifie ou supprime un deck existant.`,
+                    error: `Maximum ${MAX_SAVED_DECKS_PER_USER} decks sauvegardés.`,
                 },
                 { status: 400 }
             );
@@ -244,8 +235,7 @@ export async function POST(request: Request) {
             name,
             camp,
             cardIds,
-            starterCardIds: normalizedStarters,
-            totalOvr: validation.totalOvr,
+            averageCost: validation.averageCost,
             updatedAt: new Date().toISOString(),
         };
 

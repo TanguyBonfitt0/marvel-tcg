@@ -1,15 +1,15 @@
 import {
-    ActiveSynergy,
+    ActiveBoardSynergy,
+    BoardMinion,
     MarvelCard,
-    StatKey,
-    SynergyBonusPct,
     SynergyId,
 } from '@/types/tcg';
 
-export interface SynergyTier {
+export interface BoardSynergyTier {
     minCount: number;
     tierLabel: string;
-    bonusesPct: SynergyBonusPct;
+    atkBonus: number;
+    hpBonus: number;
 }
 
 export interface SynergyDefinition {
@@ -19,33 +19,15 @@ export interface SynergyDefinition {
     accentColor: string;
     memberCardIds: ReadonlySet<number>;
     exactMemberNames: ReadonlySet<string>;
-    tiers: SynergyTier[];
+    tiers: BoardSynergyTier[];
 }
-
-export const STAT_SHORT_LABELS: Record<StatKey, string> = {
-    intelligence: 'INT',
-    strength: 'FOR',
-    speed: 'VIT',
-    durability: 'END',
-    power: 'PUI',
-    combat: 'CMB',
-};
-
-const ALL_STAT_KEYS: StatKey[] = [
-    'intelligence',
-    'strength',
-    'speed',
-    'durability',
-    'power',
-    'combat',
-];
 
 export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
     {
         id: 'original_avengers',
         name: 'Avengers Originaux',
-        tagline: 'Initiative Fondatrice du S.H.I.E.L.D.',
-        accentColor: 'border-sky-400/50 bg-sky-500/15 text-sky-200',
+        tagline: 'Initiative Fondatrice S.H.I.E.L.D.',
+        accentColor: 'border-sky-400/60 bg-sky-500/15 text-sky-200',
         memberCardIds: new Set([
             346, // Iron Man
             149, // Captain America
@@ -53,7 +35,7 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
             332, // Hulk
             107, // Black Widow
             313, // Hawkeye
-            30, // Ant-Man (Hank Pym)
+            30, // Ant-Man
             282, // Giant-Man
             708, // Wasp
             489, // Nick Fury
@@ -72,21 +54,23 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
         tiers: [
             {
                 minCount: 2,
-                tierLabel: 'Duo Fondateur (2+)',
-                bonusesPct: { combat: 8, durability: 8 },
+                tierLabel: 'Duo Avengers (2+)',
+                atkBonus: 1,
+                hpBonus: 1,
             },
             {
-                minCount: 4,
-                tierLabel: 'Rassemblement Avengers (4+)',
-                bonusesPct: { combat: 16, durability: 15, power: 10 },
+                minCount: 3,
+                tierLabel: 'Rassemblement (3+)',
+                atkBonus: 2,
+                hpBonus: 2,
             },
         ],
     },
     {
         id: 'fantastic_four',
         name: '4 Fantastiques',
-        tagline: 'Explorateurs du Baxter Building',
-        accentColor: 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200',
+        tagline: 'Cohésion Cosmique du Baxter Building',
+        accentColor: 'border-cyan-400/60 bg-cyan-500/15 text-cyan-200',
         memberCardIds: new Set([
             456, // Mister Fantastic
             344, // Invisible Woman
@@ -110,25 +94,23 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
         tiers: [
             {
                 minCount: 2,
-                tierLabel: 'Tandem Cosmique (2+)',
-                bonusesPct: { intelligence: 10, durability: 8 },
+                tierLabel: 'Tandem Baxter (2+)',
+                atkBonus: 1,
+                hpBonus: 2,
             },
             {
-                minCount: 4,
-                tierLabel: 'Quatuor Baxter (4+)',
-                bonusesPct: {
-                    intelligence: 18,
-                    durability: 16,
-                    power: 12,
-                },
+                minCount: 3,
+                tierLabel: 'Famille Fantastique (3+)',
+                atkBonus: 2,
+                hpBonus: 3,
             },
         ],
     },
     {
         id: 'sinister_six',
         name: 'Sinister Six',
-        tagline: 'Coalition des Ennemis Jurés de Spider-Man',
-        accentColor: 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200',
+        tagline: 'Embuscade Coordonnée de Super-Vilains',
+        accentColor: 'border-emerald-400/60 bg-emerald-500/15 text-emerald-200',
         memberCardIds: new Set([
             225, // Doctor Octopus
             237, // Electro
@@ -163,35 +145,23 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
         tiers: [
             {
                 minCount: 2,
-                tierLabel: 'Conspiration Sinistre (2+)',
-                bonusesPct: { intelligence: 8, combat: 8 },
+                tierLabel: 'Pacte Sinistre (2+)',
+                atkBonus: 2,
+                hpBonus: 0,
             },
             {
-                minCount: 4,
-                tierLabel: 'Pacte Sinister (4+)',
-                bonusesPct: {
-                    intelligence: 14,
-                    combat: 14,
-                    speed: 10,
-                },
-            },
-            {
-                minCount: 6,
-                tierLabel: 'Sinister Six au Complet (6)',
-                bonusesPct: {
-                    intelligence: 20,
-                    combat: 18,
-                    strength: 15,
-                    speed: 15,
-                },
+                minCount: 3,
+                tierLabel: 'Assaut Sinister (3+)',
+                atkBonus: 3,
+                hpBonus: 1,
             },
         ],
     },
     {
         id: 'x_men',
         name: 'X-Men',
-        tagline: 'Institut Xavier & Génome Mutant X',
-        accentColor: 'border-amber-400/50 bg-amber-500/15 text-amber-200',
+        tagline: 'Fraternité Mutante de Krakoa',
+        accentColor: 'border-amber-400/60 bg-amber-500/15 text-amber-200',
         memberCardIds: new Set([
             527, // Professor X
             196, // Cyclops
@@ -215,7 +185,7 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
             145, // Cable
             723, // X-23
             45, // Armor
-            423, // Magneto (Krakoa / X-Men)
+            423, // Magneto
         ]),
         exactMemberNames: new Set([
             'professor x',
@@ -242,32 +212,34 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
         tiers: [
             {
                 minCount: 2,
-                tierLabel: 'Cellule Mutante (2+)',
-                bonusesPct: { power: 9, intelligence: 8 },
+                tierLabel: 'Gène X (2+)',
+                atkBonus: 1,
+                hpBonus: 1,
             },
             {
-                minCount: 4,
-                tierLabel: 'Protocole Krakoa (4+)',
-                bonusesPct: { power: 16, intelligence: 14, combat: 10 },
+                minCount: 3,
+                tierLabel: 'Unité Krakoa (3+)',
+                atkBonus: 2,
+                hpBonus: 2,
             },
         ],
     },
     {
         id: 'guardians_of_galaxy',
         name: 'Gardiens de la Galaxie',
-        tagline: 'Escadron Stellaire du Milano',
-        accentColor: 'border-purple-400/50 bg-purple-500/15 text-purple-200',
+        tagline: 'Escouade Stellaire du Milano',
+        accentColor: 'border-purple-400/60 bg-purple-500/15 text-purple-200',
         memberCardIds: new Set([
             630, // Star-Lord
             275, // Gamora
-            234, // Drax the Destroyer
+            234, // Drax
             566, // Rocket Raccoon
             303, // Groot
             431, // Mantis
             487, // Nebula
-            705, // Warlock (Adam Warlock)
-            496, // Nova (Richard Rider)
-            497, // Nova (Frankie Raye)
+            705, // Warlock
+            496, // Nova
+            497, // Nova
         ]),
         exactMemberNames: new Set([
             'star-lord',
@@ -287,13 +259,15 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
         tiers: [
             {
                 minCount: 2,
-                tierLabel: 'Patrouille Stellaire (2+)',
-                bonusesPct: { speed: 10, combat: 8 },
+                tierLabel: 'Équipage Spatial (2+)',
+                atkBonus: 2,
+                hpBonus: 0,
             },
             {
-                minCount: 4,
-                tierLabel: 'Équipage du Milano (4+)',
-                bonusesPct: { speed: 18, combat: 14, durability: 10 },
+                minCount: 3,
+                tierLabel: 'Escadron Milano (3+)',
+                atkBonus: 2,
+                hpBonus: 2,
             },
         ],
     },
@@ -301,7 +275,7 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
         id: 'symbiotes',
         name: 'Symbiotes',
         tagline: 'Esprit de Ruche de Klyntar',
-        accentColor: 'border-rose-400/50 bg-rose-500/15 text-rose-200',
+        accentColor: 'border-rose-400/60 bg-rose-500/15 text-rose-200',
         memberCardIds: new Set([
             687, // Venom
             688, // Venom II
@@ -311,7 +285,7 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
             617, // Spider-Carnage
             34, // Anti-Venom
             671, // Toxin
-            672, // Toxin (Eddie Brock)
+            672, // Toxin
             336, // Hybrid
         ]),
         exactMemberNames: new Set([
@@ -334,28 +308,26 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
         tiers: [
             {
                 minCount: 2,
-                tierLabel: 'Lien Symbiotique (2+)',
-                bonusesPct: { strength: 12, durability: 10 },
+                tierLabel: 'Lien Klyntar (2+)',
+                atkBonus: 2,
+                hpBonus: 1,
             },
             {
-                minCount: 4,
-                tierLabel: 'Ruche de Knull (4+)',
-                bonusesPct: {
-                    strength: 20,
-                    durability: 18,
-                    speed: 12,
-                },
+                minCount: 3,
+                tierLabel: 'Ruche de Knull (3+)',
+                atkBonus: 3,
+                hpBonus: 2,
             },
         ],
     },
     {
         id: 'thunderbolts',
         name: 'Thunderbolts',
-        tagline: 'Opérations Clandestines & Rédemption Musclée',
-        accentColor: 'border-orange-400/50 bg-orange-500/15 text-orange-200',
+        tagline: 'Force d’Intervention Black-Ops',
+        accentColor: 'border-orange-400/60 bg-orange-500/15 text-orange-200',
         memberCardIds: new Set([
             714, // Winter Soldier
-            108, // Black Widow II (Yelena Belova)
+            108, // Black Widow II
             653, // Taskmaster
             583, // Sentry
             547, // Red Hulk
@@ -396,13 +368,15 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
         tiers: [
             {
                 minCount: 2,
-                tierLabel: 'Cellule Black-Ops (2+)',
-                bonusesPct: { combat: 10, strength: 8 },
+                tierLabel: 'Escouade Tactique (2+)',
+                atkBonus: 1,
+                hpBonus: 2,
             },
             {
-                minCount: 4,
-                tierLabel: 'Escouade Thunderbolts (4+)',
-                bonusesPct: { combat: 18, strength: 15, speed: 12 },
+                minCount: 3,
+                tierLabel: 'Frappe Thunderbolts (3+)',
+                atkBonus: 2,
+                hpBonus: 2,
             },
         ],
     },
@@ -437,28 +411,32 @@ export function getCardSynergyIds(card: MarvelCard): SynergyId[] {
     return matched;
 }
 
-/**
- * Détecte toutes les Ententes actives dans un deck (jusqu'à 6 cartes).
- */
-export function detectDeckSynergies(deckCards: MarvelCard[]): ActiveSynergy[] {
-    const uniqueById = new Map<number, MarvelCard>();
-    for (const card of deckCards) {
-        uniqueById.set(card.id, card);
-    }
-    const cards = Array.from(uniqueById.values());
+export function formatBoardBonusLabel(
+    atkBonus: number,
+    hpBonus: number
+): string {
+    const parts: string[] = [];
+    if (atkBonus > 0) parts.push(`+${atkBonus} ATK`);
+    if (hpBonus > 0) parts.push(`+${hpBonus} PV`);
+    return parts.join(' / ');
+}
 
-    const active: ActiveSynergy[] = [];
+/**
+ * Évalue les Ententes actives parmi une liste de cartes (soit sur le plateau en vie,
+ * soit dans le Deckbuilder 12 cartes pour prévisualiser les synergies du deck).
+ */
+export function detectActiveSynergiesFromCards(
+    cards: MarvelCard[]
+): ActiveBoardSynergy[] {
+    const active: ActiveBoardSynergy[] = [];
 
     for (const def of SYNERGY_DEFINITIONS) {
-        const matchedCardIds = cards
-            .filter((c) => isCardInSynergy(c, def))
-            .map((c) => c.id);
+        const matchedCards = cards.filter((c) => isCardInSynergy(c, def));
+        if (matchedCards.length < 2) continue;
 
-        if (matchedCardIds.length === 0) continue;
-
-        let chosenTier: SynergyTier | null = null;
+        let chosenTier: BoardSynergyTier | null = null;
         for (const tier of def.tiers) {
-            if (matchedCardIds.length >= tier.minCount) {
+            if (matchedCards.length >= tier.minCount) {
                 chosenTier = tier;
             }
         }
@@ -470,10 +448,13 @@ export function detectDeckSynergies(deckCards: MarvelCard[]): ActiveSynergy[] {
                 tagline: def.tagline,
                 tierLabel: chosenTier.tierLabel,
                 accentColor: def.accentColor,
-                matchedCount: matchedCardIds.length,
+                matchedCount: matchedCards.length,
                 minRequired: chosenTier.minCount,
-                matchedCardIds,
-                bonusesPct: chosenTier.bonusesPct,
+                matchedCardIds: Array.from(
+                    new Set(matchedCards.map((c) => c.id))
+                ),
+                atkBonus: chosenTier.atkBonus,
+                hpBonus: chosenTier.hpBonus,
             });
         }
     }
@@ -482,37 +463,31 @@ export function detectDeckSynergies(deckCards: MarvelCard[]): ActiveSynergy[] {
 }
 
 /**
- * Retourne également les ententes en cours de construction (ex: 1/2 membres)
- * pour guider le joueur dans le Deckbuilder `/arena/deck`.
+ * Pour le Deckbuilder `/arena/deck` : détecte à la fois les Ententes prêtes (2+ cartes dans le deck)
+ * et les Ententes en approche (1/2) pour guider la construction du deck de 12 cartes.
  */
-export function detectDraftSynergyProgress(deckCards: MarvelCard[]): Array<{
+export function detectDeckSynergyProgress(deckCards: MarvelCard[]): Array<{
     definition: SynergyDefinition;
-    matchedCardIds: number[];
-    activeTier: SynergyTier | null;
-    nextTier: SynergyTier | null;
+    countInDeck: number;
+    activeTier: BoardSynergyTier | null;
+    nextTier: BoardSynergyTier | null;
 }> {
-    const uniqueById = new Map<number, MarvelCard>();
-    for (const card of deckCards) uniqueById.set(card.id, card);
-    const cards = Array.from(uniqueById.values());
-
     const progress: Array<{
         definition: SynergyDefinition;
-        matchedCardIds: number[];
-        activeTier: SynergyTier | null;
-        nextTier: SynergyTier | null;
+        countInDeck: number;
+        activeTier: BoardSynergyTier | null;
+        nextTier: BoardSynergyTier | null;
     }> = [];
 
     for (const def of SYNERGY_DEFINITIONS) {
-        const matchedCardIds = cards
-            .filter((c) => isCardInSynergy(c, def))
-            .map((c) => c.id);
-        if (matchedCardIds.length === 0) continue;
+        const matched = deckCards.filter((c) => isCardInSynergy(c, def));
+        if (matched.length === 0) continue;
 
-        let activeTier: SynergyTier | null = null;
-        let nextTier: SynergyTier | null = null;
+        let activeTier: BoardSynergyTier | null = null;
+        let nextTier: BoardSynergyTier | null = null;
 
         for (const tier of def.tiers) {
-            if (matchedCardIds.length >= tier.minCount) {
+            if (matched.length >= tier.minCount) {
                 activeTier = tier;
             } else if (!nextTier) {
                 nextTier = tier;
@@ -521,7 +496,7 @@ export function detectDraftSynergyProgress(deckCards: MarvelCard[]): Array<{
 
         progress.push({
             definition: def,
-            matchedCardIds,
+            countInDeck: matched.length,
             activeTier,
             nextTier,
         });
@@ -531,86 +506,64 @@ export function detectDraftSynergyProgress(deckCards: MarvelCard[]): Array<{
         if (Boolean(b.activeTier) !== Boolean(a.activeTier)) {
             return b.activeTier ? 1 : -1;
         }
-        return b.matchedCardIds.length - a.matchedCardIds.length;
+        return b.countInDeck - a.countInDeck;
     });
 }
 
 /**
- * Applique les bonus passifs en pourcentage des Ententes actives sur les 6 statistiques d'une carte.
- * - Chaque membre appartenant à une Entente active reçoit 100 % du bonus de cette équipe.
- * - Lorsqu'une Entente atteint un palier majeur (4+ membres), ses alliés hors-équipe du deck
- *   bénéficient aussi de 50 % d'aura tactique.
+ * Recalcule dynamiquement en direct les auras passives sur les serviteurs vivants d'un côté du plateau :
+ * - Dès que 2+ membres d'une équipe Marvel sont présents ensemble en vie sur le plateau,
+ *   chaque membre de cette équipe reçoit son bonus passif `+ATK / +PV`.
+ * - Si l'un d'eux meurt et fait repasser l'équipe sous 2 membres, l'aura se retire proprement.
  */
-export function computeCardEffectiveStats(
-    card: MarvelCard,
-    activeSynergies: ActiveSynergy[]
-): {
-    baseStats: Record<StatKey, number>;
-    effectiveStats: Record<StatKey, number>;
-    synergyIds: SynergyId[];
-    totalBonusPct: Partial<Record<StatKey, number>>;
+export function recomputeBoardSynergyAuras(board: BoardMinion[]): {
+    updatedBoard: BoardMinion[];
+    activeSynergies: ActiveBoardSynergy[];
 } {
-    const baseStats: Record<StatKey, number> = {
-        intelligence: card.intelligence,
-        strength: card.strength,
-        speed: card.speed,
-        durability: card.durability,
-        power: card.power,
-        combat: card.combat,
-    };
+    const livingMinions = board.filter((m) => m.currentHp > 0);
+    const activeSynergies = detectActiveSynergiesFromCards(
+        livingMinions.map((m) => m.card)
+    );
 
-    const totalBonusPct: Partial<Record<StatKey, number>> = {};
-    const cardSynergyIds: SynergyId[] = [];
+    const updatedBoard = livingMinions.map((minion) => {
+        let nextAtkBonus = 0;
+        let nextHpBonus = 0;
+        const activeIds: SynergyId[] = [];
 
-    for (const syn of activeSynergies) {
-        const isDirectMember = syn.matchedCardIds.includes(card.id);
-        const auraFactor = isDirectMember
-            ? 1
-            : syn.matchedCount >= 4
-            ? 0.5
-            : 0;
-
-        if (isDirectMember) {
-            cardSynergyIds.push(syn.id);
+        for (const syn of activeSynergies) {
+            const def = SYNERGY_DEFINITIONS.find((d) => d.id === syn.id);
+            if (def && isCardInSynergy(minion.card, def)) {
+                nextAtkBonus += syn.atkBonus;
+                nextHpBonus += syn.hpBonus;
+                activeIds.push(syn.id);
+            }
         }
-        if (auraFactor <= 0) continue;
 
-        for (const stat of ALL_STAT_KEYS) {
-            const pct = syn.bonusesPct[stat];
-            if (!pct) continue;
-            const nextPct = Math.min(
-                40,
-                (totalBonusPct[stat] || 0) + Math.round(pct * auraFactor)
-            );
-            totalBonusPct[stat] = nextPct;
-        }
-    }
+        const hpBonusDelta = nextHpBonus - minion.auraHpBonus;
+        const nextMaxHp = minion.baseHp + nextHpBonus;
 
-    const effectiveStats = { ...baseStats };
-    for (const stat of ALL_STAT_KEYS) {
-        const bonus = totalBonusPct[stat] || 0;
-        if (bonus > 0) {
-            effectiveStats[stat] = Math.round(
-                baseStats[stat] * (1 + bonus / 100)
-            );
+        // Si un nouveau bonus d'aura s'active (+PV), les PV actuels montent d'autant ;
+        // si une aura disparaît, les PV actuels sont plafonnés au nouveau maxHp sans descendre sous 1.
+        let nextCurrentHp = minion.currentHp;
+        if (hpBonusDelta > 0) {
+            nextCurrentHp += hpBonusDelta;
+        } else if (hpBonusDelta < 0) {
+            nextCurrentHp = Math.min(nextCurrentHp, nextMaxHp);
         }
-    }
+
+        return {
+            ...minion,
+            auraAtkBonus: nextAtkBonus,
+            auraHpBonus: nextHpBonus,
+            effectiveAtk: Math.max(1, minion.baseAtk + nextAtkBonus),
+            maxHp: nextMaxHp,
+            currentHp: nextCurrentHp,
+            synergyIds: activeIds,
+        };
+    });
 
     return {
-        baseStats,
-        effectiveStats,
-        synergyIds: cardSynergyIds,
-        totalBonusPct,
+        updatedBoard,
+        activeSynergies,
     };
-}
-
-export function formatSynergyBonuses(bonusesPct: SynergyBonusPct): string[] {
-    const parts: string[] = [];
-    for (const stat of ALL_STAT_KEYS) {
-        const val = bonusesPct[stat];
-        if (val && val > 0) {
-            parts.push(`+${val}% ${STAT_SHORT_LABELS[stat]}`);
-        }
-    }
-    return parts;
 }
