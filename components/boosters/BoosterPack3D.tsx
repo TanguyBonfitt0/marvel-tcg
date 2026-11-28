@@ -10,6 +10,7 @@ import {
 } from 'framer-motion';
 import { PackType } from '@/types/tcg';
 import {
+    FreePackStackState,
     PACK_DEFINITIONS,
     PACK_VISUALS,
     RARITY_METADATA,
@@ -21,6 +22,7 @@ import {
     RotateCw,
     Scissors,
     Sparkles,
+    Zap,
 } from 'lucide-react';
 
 interface FoilBoosterVisualProps {
@@ -381,6 +383,7 @@ export function FoilBoosterVisual({
 interface BoosterPackCardProps {
     packType: PackType;
     isLoggedIn: boolean;
+    freeStack?: FreePackStackState;
     isCoolingDown: boolean;
     cooldownText: string;
     notEnoughCredits: boolean;
@@ -393,6 +396,7 @@ interface BoosterPackCardProps {
 export function BoosterPackCard({
     packType,
     isLoggedIn,
+    freeStack,
     isCoolingDown,
     cooldownText,
     notEnoughCredits,
@@ -409,85 +413,180 @@ export function BoosterPackCard({
     const canTriggerPrimary = !isBusy && !isCoolingDown && !notEnoughCredits;
 
     return (
-        <article className="group relative flex flex-col items-center rounded-2xl border border-white/[0.08] surface-vault px-5 pb-6 pt-7 transition-transform duration-300 hover:-translate-y-1">
-            {/* En-tête du présentoir : Nom & Prix / Statut */}
-            <div className="mb-5 flex w-full items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                    {def.cardCount} Cartes • Foil
-                </span>
-
-                {isFree ? (
-                    <span className="rounded-md border border-sky-400/35 bg-sky-500/15 px-2.5 py-1 font-comic-display text-xs font-extrabold tracking-wider text-sky-200">
-                        DOTATION GRATUITE
+        <article className="group relative flex flex-col justify-between items-center rounded-2xl border border-white/[0.08] surface-vault px-5 pb-6 pt-7 transition-transform duration-300 hover:-translate-y-1">
+            <div className="flex w-full flex-col items-center">
+                {/* En-tête du présentoir : Nom & Prix / Stack */}
+                <div className="mb-5 flex w-full items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                        {def.cardCount} Cartes • Foil
                     </span>
-                ) : (
-                    <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/35 bg-amber-500/15 px-2.5 py-1 font-mono text-xs font-bold text-amber-200">
-                        <Coins className="w-3.5 h-3.5 text-amber-400" />
-                        {def.cost} CR
-                    </span>
-                )}
-            </div>
 
-            {/* Scène d'exposition du vrai sachet booster flottant au-dessus de son socle */}
-            <div className="relative my-1 flex w-full flex-col items-center">
-                {/* Halo lumineux de socle */}
-                <div
-                    style={{ background: vis.pedestalGlow }}
-                    className="pointer-events-none absolute -bottom-3 h-20 w-56 blur-xl transition-opacity duration-500 opacity-75 group-hover:opacity-100"
-                />
+                    {isFree ? (
+                        <div className="flex items-center gap-1.5">
+                            <span className="rounded-md border border-sky-400/35 bg-sky-500/15 px-2 py-1 font-comic-display text-xs font-extrabold tracking-wider text-sky-200">
+                                GRATUIT
+                            </span>
+                            {freeStack && (
+                                <span
+                                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-xs font-bold ${
+                                        freeStack.available > 0
+                                            ? 'border-sky-400/50 bg-sky-950/80 text-sky-300'
+                                            : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                                    }`}
+                                >
+                                    <Zap className="w-3 h-3 text-sky-400" />
+                                    {freeStack.available}/{freeStack.maxStack}
+                                </span>
+                            )}
+                        </div>
+                    ) : (
+                        <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/35 bg-amber-500/15 px-2.5 py-1 font-mono text-xs font-bold text-amber-200">
+                            <Coins className="w-3.5 h-3.5 text-amber-400" />
+                            {def.cost} CR
+                        </span>
+                    )}
+                </div>
 
-                <motion.div
-                    animate={{ y: [0, -6, 0] }}
-                    transition={{
-                        duration: packType === 'elite' ? 4.2 : packType === 'standard' ? 4.8 : 5.2,
-                        repeat: Infinity,
-                        ease: 'easeInOut',
-                    }}
-                >
-                    <FoilBoosterVisual
-                        packType={packType}
-                        flipped={flipped}
-                        onClickPack={() => {
-                            if (canTriggerPrimary) {
-                                onOpenPack(packType);
-                            } else {
-                                setFlipped((f) => !f);
-                            }
-                        }}
+                {/* Scène d'exposition du vrai sachet booster flottant au-dessus de son socle */}
+                <div className="relative my-1 flex w-full flex-col items-center">
+                    {/* Halo lumineux de socle */}
+                    <div
+                        style={{ background: vis.pedestalGlow }}
+                        className="pointer-events-none absolute -bottom-3 h-20 w-56 blur-xl transition-opacity duration-500 opacity-75 group-hover:opacity-100"
                     />
-                </motion.div>
 
-                {/* Socle métallique elliptique sous le sachet */}
-                <div className="mt-4 h-3 w-48 rounded-full bg-black/85 blur-[3px]" />
-            </div>
-
-            {/* Titre & Bouton retourner le sachet */}
-            <div className="mt-4 w-full text-center space-y-1.5">
-                <h2 className="font-comic-display text-2xl font-black tracking-wide text-white">
-                    {def.name}
-                </h2>
-                <p className="text-xs text-zinc-400 line-clamp-2 min-h-[32px]">
-                    {def.description}
-                </p>
-
-                <div className="pt-1 flex items-center justify-center">
-                    <button
-                        type="button"
-                        onClick={() => setFlipped((prev) => !prev)}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] hover:bg-white/[0.1] px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-300 hover:text-white transition cursor-pointer"
+                    <motion.div
+                        animate={{ y: [0, -6, 0] }}
+                        transition={{
+                            duration:
+                                packType === 'elite'
+                                    ? 4.2
+                                    : packType === 'standard'
+                                      ? 4.8
+                                      : 5.2,
+                            repeat: Infinity,
+                            ease: 'easeInOut',
+                        }}
                     >
-                        <RotateCw
-                            className={`w-3 h-3 transition-transform duration-300 ${
-                                flipped ? 'rotate-180 text-amber-400' : ''
-                            }`}
+                        <FoilBoosterVisual
+                            packType={packType}
+                            flipped={flipped}
+                            onClickPack={() => {
+                                if (canTriggerPrimary) {
+                                    onOpenPack(packType);
+                                } else {
+                                    setFlipped((f) => !f);
+                                }
+                            }}
                         />
-                        {flipped ? 'Voir la face avant' : 'Retourner le sachet (Taux)'}
-                    </button>
+                    </motion.div>
+
+                    {/* Socle métallique elliptique sous le sachet */}
+                    <div className="mt-4 h-3 w-48 rounded-full bg-black/85 blur-[3px]" />
+                </div>
+
+                {/* Titre & Bouton retourner le sachet */}
+                <div className="mt-4 w-full text-center space-y-1.5">
+                    <h2 className="font-comic-display text-2xl font-black tracking-wide text-white">
+                        {def.name}
+                    </h2>
+                    <p className="text-xs text-zinc-400 line-clamp-2 min-h-[32px]">
+                        {def.description}
+                    </p>
+
+                    <div className="pt-1 flex items-center justify-center">
+                        <button
+                            type="button"
+                            onClick={() => setFlipped((prev) => !prev)}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] hover:bg-white/[0.1] px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-300 hover:text-white transition cursor-pointer"
+                        >
+                            <RotateCw
+                                className={`w-3 h-3 transition-transform duration-300 ${
+                                    flipped ? 'rotate-180 text-amber-400' : ''
+                                }`}
+                            />
+                            {flipped
+                                ? 'Voir la face avant'
+                                : 'Retourner le sachet (Taux)'}
+                        </button>
+                    </div>
                 </div>
             </div>
 
-            {/* Actions d'ouverture */}
-            <div className="mt-5 w-full space-y-2">
+            {/* Jauge de stack 10 segments (pour S.H.I.E.L.D.) + Actions d'ouverture */}
+            <div className="mt-5 w-full space-y-2.5">
+                {isFree && freeStack ? (
+                    <div className="rounded-xl border border-sky-400/20 bg-black/50 px-3 py-2.5 space-y-2">
+                        <div className="flex items-center justify-between font-mono text-[10px]">
+                            <span className="font-bold uppercase tracking-wider text-sky-200">
+                                Réserve : {freeStack.available}/{freeStack.maxStack}
+                            </span>
+                            {freeStack.isFull ? (
+                                <span className="font-bold uppercase tracking-wider text-emerald-300">
+                                    Stock Max (10/10)
+                                </span>
+                            ) : (
+                                <span className="inline-flex items-center gap-1 font-bold text-amber-300">
+                                    <Clock className="w-3 h-3" />
+                                    +1 dans {cooldownText}
+                                </span>
+                            )}
+                        </div>
+
+                        {/* 10 cellules visuelles représentant les 10 boosters cumulables */}
+                        <div
+                            aria-label={`Réserve de boosters S.H.I.E.L.D. : ${freeStack.available} sur ${freeStack.maxStack}`}
+                            className="grid grid-cols-10 gap-1"
+                        >
+                            {Array.from({ length: freeStack.maxStack }).map((_, idx) => {
+                                const isCharged = idx < freeStack.available;
+                                const isChargingNow =
+                                    !freeStack.isFull && idx === freeStack.available;
+
+                                return (
+                                    <div
+                                        key={idx}
+                                        className="h-2 rounded-sm bg-zinc-800/95 overflow-hidden border border-white/[0.06]"
+                                    >
+                                        {isCharged ? (
+                                            <div className="h-full w-full bg-gradient-to-r from-sky-400 to-cyan-300 shadow-[0_0_8px_rgba(56,189,248,0.8)]" />
+                                        ) : isChargingNow ? (
+                                            <div
+                                                style={{
+                                                    width: `${Math.round(
+                                                        freeStack.currentChargeProgress * 100
+                                                    )}%`,
+                                                }}
+                                                className="h-full bg-amber-400/90 transition-all duration-700"
+                                            />
+                                        ) : null}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                ) : (
+                    <div className="rounded-xl border border-white/[0.07] bg-black/40 px-3 py-2.5 space-y-2">
+                        <div className="flex items-center justify-between font-mono text-[10px]">
+                            <span className="font-bold uppercase tracking-wider text-zinc-300">
+                                Disponibilité immédiate
+                            </span>
+                            <span className="font-bold uppercase tracking-wider text-zinc-400">
+                                Sans délai
+                            </span>
+                        </div>
+                        <div className="h-2 w-full rounded-sm bg-zinc-800/90 overflow-hidden border border-white/[0.05]">
+                            <div
+                                className={`h-full w-full ${
+                                    packType === 'elite'
+                                        ? 'bg-gradient-to-r from-amber-500/75 to-amber-300/85'
+                                        : 'bg-gradient-to-r from-[#ec1d24]/75 to-rose-500/80'
+                                }`}
+                            />
+                        </div>
+                    </div>
+                )}
+
                 <button
                     id={`open-pack-btn-${packType}`}
                     type="button"
@@ -503,7 +602,9 @@ export function BoosterPackCard({
                     ) : isCoolingDown ? (
                         <>
                             <Clock className="w-4 h-4" />
-                            <span className="font-mono text-sm">{cooldownText}</span>
+                            <span className="font-mono text-sm">
+                                Recharge : {cooldownText}
+                            </span>
                         </>
                     ) : notEnoughCredits ? (
                         <span>Crédits S.H.I.E.L.D. insuffisants</span>
@@ -512,7 +613,9 @@ export function BoosterPackCard({
                             <Scissors className="w-4 h-4" />
                             <span>
                                 {isLoggedIn
-                                    ? 'Déchirer le booster'
+                                    ? isFree && freeStack
+                                        ? `Déchirer un booster (${freeStack.available}/${freeStack.maxStack})`
+                                        : 'Déchirer le booster'
                                     : 'Se connecter pour ouvrir'}
                             </span>
                         </>
@@ -524,12 +627,16 @@ export function BoosterPackCard({
                     <button
                         id={`demo-pack-btn-${packType}`}
                         type="button"
-                        disabled={isBusy}
+                        disabled={isBusy || (isFree && isCoolingDown)}
                         onClick={() => onDemoOpen(packType)}
-                        className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] py-2 text-xs font-semibold text-zinc-300 hover:text-white transition cursor-pointer"
+                        className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] disabled:opacity-45 py-2 text-xs font-semibold text-zinc-300 hover:text-white transition cursor-pointer"
                     >
                         <Eye className="w-3.5 h-3.5 text-amber-400" />
-                        <span>Simuler l&apos;ouverture (Aperçu gratuit)</span>
+                        <span>
+                            {isFree && freeStack
+                                ? `Simuler l'ouverture (${freeStack.available}/${freeStack.maxStack})`
+                                : "Simuler l'ouverture (Aperçu gratuit)"}
+                        </span>
                     </button>
                 )}
             </div>

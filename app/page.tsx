@@ -12,8 +12,10 @@ import { CardDetailModal } from '@/components/cards/CardDetailModal';
 import { BoosterPackCard } from '@/components/boosters/BoosterPack3D';
 import { PackOpeningModal } from '@/components/boosters/PackOpeningModal';
 import {
+    consumeFreePackCharge,
     DEMO_SHOWCASE_CARDS,
     drawCardsFromPool,
+    getFreePackStackState,
     PACK_DEFINITIONS,
     RARITY_METADATA,
     RECYCLE_VALUES,
@@ -115,20 +117,20 @@ export default function ShopPage() {
         };
     }, [supabaseReady]);
 
-    function getFreeCooldownRemainingMs(): number {
-        if (!profile?.last_free_pack) return 0;
-        const cooldownMs =
-            (PACK_DEFINITIONS.free.cooldownMinutes ?? 240) * 60 * 1000;
-        const target = new Date(profile.last_free_pack).getTime() + cooldownMs;
-        return Math.max(0, target - nowMs);
-    }
+    const [demoLastFreePack, setDemoLastFreePack] = useState<string | null>(null);
+
+    const activeLastFreePack = profile ? profile.last_free_pack : demoLastFreePack;
+    const freeStackState = getFreePackStackState(activeLastFreePack, nowMs);
 
     function formatCountdown(ms: number): string {
-        const totalSec = Math.floor(ms / 1000);
+        const totalSec = Math.ceil(ms / 1000);
         const h = Math.floor(totalSec / 3600);
         const m = Math.floor((totalSec % 3600) / 60);
         const s = totalSec % 60;
-        return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+        if (h > 0) {
+            return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+        }
+        return `${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
     }
 
     async function handleOpenPack(packType: PackType) {
@@ -192,6 +194,12 @@ export default function ShopPage() {
 
     function handleDemoOpen(packType: PackType) {
         setBannerMsg(null);
+        if (packType === 'free') {
+            const consumed = consumeFreePackCharge(demoLastFreePack, Date.now());
+            if (!consumed) return;
+            setDemoLastFreePack(consumed.nextLastFreePackIso);
+            setNowMs(Date.now());
+        }
         const def = PACK_DEFINITIONS[packType];
         const simulated = drawCardsFromPool(DEMO_SHOWCASE_CARDS, def).map(
             (card) => ({
@@ -207,7 +215,6 @@ export default function ShopPage() {
         setIsCeremonyOpen(true);
     }
 
-    const freeCooldownMs = getFreeCooldownRemainingMs();
     const packList: PackType[] = ['free', 'standard', 'elite'];
     const rarityTiers: CardRarity[] = [
         'common',
@@ -364,7 +371,8 @@ export default function ShopPage() {
                         {packList.map((packId) => {
                             const def = PACK_DEFINITIONS[packId];
                             const isFree = packId === 'free';
-                            const isCoolingDown = isFree && freeCooldownMs > 0;
+                            const isCoolingDown =
+                                isFree && freeStackState.available <= 0;
                             const notEnoughCredits =
                                 !isFree && profile !== null && profile.credits < def.cost;
                             const isBusy = openingPack !== null || loadingInit;
@@ -374,8 +382,11 @@ export default function ShopPage() {
                                     key={packId}
                                     packType={packId}
                                     isLoggedIn={Boolean(profile)}
+                                    freeStack={isFree ? freeStackState : undefined}
                                     isCoolingDown={isCoolingDown}
-                                    cooldownText={formatCountdown(freeCooldownMs)}
+                                    cooldownText={formatCountdown(
+                                        freeStackState.nextChargeRemainingMs
+                                    )}
                                     notEnoughCredits={notEnoughCredits}
                                     isBusy={isBusy}
                                     isOpeningThis={openingPack === packId}
@@ -425,13 +436,7 @@ export default function ShopPage() {
                                 </div>
                             </div>
 
-                            <div
-                                className={`grid grid-cols-1 sm:grid-cols-2 ${
-                                    openedCards.length === 3
-                                        ? 'md:grid-cols-3 max-w-4xl mx-auto'
-                                        : 'md:grid-cols-3 lg:grid-cols-5'
-                                } gap-5`}
-                            >
+                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-5">
                                 {openedCards.map((item, idx) => (
                                     <MarvelCard
                                         key={`${item.card.id}-${idx}`}
@@ -502,6 +507,36 @@ export default function ShopPage() {
                 cards={openedCards}
                 isDemo={ceremonyDemo}
                 isLoadingCards={openingPack !== null}
+                canOpenAnother={
+                    ceremonyPack === 'free'
+                        ? freeStackState.available > 0
+                        : ceremonyDemo
+                          ? Boolean(ceremonyPack)
+                          : Boolean(
+                                ceremonyPack &&
+                                    profile &&
+                                    profile.credits >=
+                                        PACK_DEFINITIONS[ceremonyPack].cost
+                            )
+                }
+                openAnotherLabel={
+                    ceremonyPack === 'free'
+                        ? `Déchirer le suivant (${freeStackState.available}/${freeStackState.maxStack})`
+                        : ceremonyPack && !ceremonyDemo
+                          ? `Déchirer un autre (${PACK_DEFINITIONS[ceremonyPack].cost} CR)`
+                          : 'Simuler un autre'
+                }
+                onOpenAnother={
+                    ceremonyPack
+                        ? () => {
+                              if (ceremonyDemo) {
+                                  handleDemoOpen(ceremonyPack);
+                              } else {
+                                  void handleOpenPack(ceremonyPack);
+                              }
+                          }
+                        : undefined
+                }
                 onClose={() => setIsCeremonyOpen(false)}
                 onInspectCard={(card, quantity) => setInspectedCard({ card, quantity })}
             />

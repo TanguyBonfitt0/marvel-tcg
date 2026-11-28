@@ -1,7 +1,12 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
-import { drawCardsFromPool, PACK_DEFINITIONS } from '@/services/tcg-config';
+import {
+    consumeFreePackCharge,
+    drawCardsFromPool,
+    getFreePackStackState,
+    PACK_DEFINITIONS,
+} from '@/services/tcg-config';
 import { MarvelCard, OpenedCardResult, PackType } from '@/types/tcg';
 
 export async function POST(request: Request) {
@@ -47,27 +52,28 @@ export async function POST(request: Request) {
             );
         }
 
-        // 3. Vérifier les conditions (cooldown pour le gratuit, crédits pour les payants)
+        // 3. Vérifier les conditions (stack rechargeable 10 min / max 10 pour le gratuit, crédits pour les autres)
         let updatedCredits = profile.credits;
         let updatedLastFreePack = profile.last_free_pack;
 
         if (packType === 'free') {
-            if (profile.last_free_pack && packDef.cooldownMinutes) {
-                const lastOpened = new Date(profile.last_free_pack).getTime();
-                const cooldownMs = packDef.cooldownMinutes * 60 * 1000;
-                const remainingMs = lastOpened + cooldownMs - Date.now();
+            const nowMs = Date.now();
+            const consumed = consumeFreePackCharge(profile.last_free_pack, nowMs);
 
-                if (remainingMs > 0) {
-                    const remainingMins = Math.ceil(remainingMs / 60000);
-                    return NextResponse.json(
-                        {
-                            error: `Booster gratuit en recharge (${remainingMins} min restantes).`,
-                        },
-                        { status: 429 }
-                    );
-                }
+            if (!consumed) {
+                const stackState = getFreePackStackState(profile.last_free_pack, nowMs);
+                const totalSec = Math.ceil(stackState.nextChargeRemainingMs / 1000);
+                const mins = Math.floor(totalSec / 60);
+                const secs = totalSec % 60;
+                return NextResponse.json(
+                    {
+                        error: `Réserve S.H.I.E.L.D. vide (0/${stackState.maxStack}). Prochain booster dans ${mins}m ${String(secs).padStart(2, '0')}s.`,
+                    },
+                    { status: 429 }
+                );
             }
-            updatedLastFreePack = new Date().toISOString();
+
+            updatedLastFreePack = consumed.nextLastFreePackIso;
         } else {
             if (profile.credits < packDef.cost) {
                 return NextResponse.json(

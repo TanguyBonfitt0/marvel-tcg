@@ -7,6 +7,7 @@ export interface PackDefinition {
     cost: number;
     cardCount: number;
     cooldownMinutes?: number;
+    maxStack?: number;
     weights: Record<CardRarity, number>;
 }
 
@@ -32,10 +33,12 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
     free: {
         id: 'free',
         name: 'Booster Quotidien S.H.I.E.L.D.',
-        description: '3 cartes tactiques gratuites livrées par héliporteur toutes les 4 heures.',
+        description:
+            '5 cartes tactiques gratuites • +1 booster toutes les 10 min, cumulable jusqu’à 10.',
         cost: 0,
-        cardCount: 3,
-        cooldownMinutes: 240, // 4 heures
+        cardCount: 5,
+        cooldownMinutes: 10, // +1 toutes les 10 minutes
+        maxStack: 10, // Cumulable jusqu'à 10 boosters
         weights: {
             common: 62,
             rare: 26,
@@ -78,11 +81,11 @@ export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
     free: {
         editionTag: 'RAVITAILLEMENT TACTIQUE',
         shortTitle: 'S.H.I.E.L.D. OPS',
-        seriesLabel: 'DIVISION RECON • SÉRIE 01',
-        lotCode: 'SHD-04H-DROP',
+        seriesLabel: 'RECHARGE 10 MIN • STACK ×10',
+        lotCode: 'SHD-10M-STK10',
         barcode: '7 59606 00104 9',
         artworkUrl: '/boosters/shield-pack.jpg',
-        guaranteeBadge: 'DOTATION AGENT',
+        guaranteeBadge: 'CUMULABLE ×10',
         crimpGradient:
             'linear-gradient(90deg, #334155 0%, #94a3b8 22%, #cbd5e1 48%, #64748b 78%, #1e293b 100%)',
         foilOverlay:
@@ -410,4 +413,97 @@ export function drawCardsFromPool(
     }
 
     return drawn;
+}
+
+export interface FreePackStackState {
+    available: number;
+    maxStack: number;
+    isFull: boolean;
+    /** Millisecondes restantes avant le prochain +1 booster (0 si plein à 10/10) */
+    nextChargeRemainingMs: number;
+    /** Progression [0..1] de la recharge actuelle */
+    currentChargeProgress: number;
+    /** Ancre temporelle normalisée (ms) correspondant à un stock à 0 */
+    effectiveAnchorMs: number;
+    /** Durée d'une recharge unitaire en ms */
+    rechargeMs: number;
+}
+
+/**
+ * Calcule le nombre exact de boosters S.H.I.E.L.D. cumulés (0 à 10) et le temps restant
+ * avant le prochain +1 à partir du seul horodatage `last_free_pack`, sans migration SQL requise.
+ */
+export function getFreePackStackState(
+    lastFreePackIso: string | null | undefined,
+    nowMs: number = Date.now()
+): FreePackStackState {
+    const def = PACK_DEFINITIONS.free;
+    const maxStack = def.maxStack ?? 10;
+    const rechargeMs = (def.cooldownMinutes ?? 10) * 60 * 1000;
+    const fullWindowMs = maxStack * rechargeMs;
+    const minAnchorMs = nowMs - fullWindowMs;
+
+    let effectiveAnchorMs = minAnchorMs;
+    if (lastFreePackIso) {
+        const parsed = new Date(lastFreePackIso).getTime();
+        if (!Number.isNaN(parsed)) {
+            effectiveAnchorMs = Math.min(nowMs, Math.max(minAnchorMs, parsed));
+        }
+    }
+
+    const elapsedMs = Math.max(0, nowMs - effectiveAnchorMs);
+    const available = Math.min(maxStack, Math.floor(elapsedMs / rechargeMs));
+    const isFull = available >= maxStack;
+
+    if (isFull) {
+        return {
+            available: maxStack,
+            maxStack,
+            isFull: true,
+            nextChargeRemainingMs: 0,
+            currentChargeProgress: 1,
+            effectiveAnchorMs: minAnchorMs,
+            rechargeMs,
+        };
+    }
+
+    const msIntoCurrent = elapsedMs % rechargeMs;
+    const nextChargeRemainingMs = Math.max(0, rechargeMs - msIntoCurrent);
+    const currentChargeProgress = Math.min(
+        1,
+        Math.max(0, msIntoCurrent / rechargeMs)
+    );
+
+    return {
+        available,
+        maxStack,
+        isFull: false,
+        nextChargeRemainingMs,
+        currentChargeProgress,
+        effectiveAnchorMs,
+        rechargeMs,
+    };
+}
+
+/**
+ * Consomme 1 booster dans la réserve gratuite (en conservant la progression vers le suivant)
+ * et retourne le nouvel ISO à enregistrer dans `profiles.last_free_pack`.
+ */
+export function consumeFreePackCharge(
+    lastFreePackIso: string | null | undefined,
+    nowMs: number = Date.now()
+): { nextLastFreePackIso: string; stateAfter: FreePackStackState } | null {
+    const current = getFreePackStackState(lastFreePackIso, nowMs);
+    if (current.available <= 0) {
+        return null;
+    }
+
+    const nextAnchorMs = current.effectiveAnchorMs + current.rechargeMs;
+    const nextLastFreePackIso = new Date(nextAnchorMs).toISOString();
+    const stateAfter = getFreePackStackState(nextLastFreePackIso, nowMs);
+
+    return {
+        nextLastFreePackIso,
+        stateAfter,
+    };
 }

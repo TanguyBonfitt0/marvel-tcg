@@ -24,6 +24,9 @@ interface PackOpeningModalProps {
     cards: OpenedCardResult[];
     isDemo?: boolean;
     isLoadingCards: boolean;
+    canOpenAnother?: boolean;
+    openAnotherLabel?: string;
+    onOpenAnother?: () => void;
     onClose: () => void;
     onInspectCard?: (card: MarvelCardType, quantity: number) => void;
 }
@@ -111,6 +114,9 @@ function PackOpeningCeremonyInner({
     cards,
     isDemo = false,
     isLoadingCards,
+    canOpenAnother = false,
+    openAnotherLabel,
+    onOpenAnother,
     onClose,
     onInspectCard,
 }: {
@@ -118,6 +124,9 @@ function PackOpeningCeremonyInner({
     cards: OpenedCardResult[];
     isDemo?: boolean;
     isLoadingCards: boolean;
+    canOpenAnother?: boolean;
+    openAnotherLabel?: string;
+    onOpenAnother?: () => void;
     onClose: () => void;
     onInspectCard?: (card: MarvelCardType, quantity: number) => void;
 }) {
@@ -380,12 +389,25 @@ function PackOpeningCeremonyInner({
                                         <span>Tout révéler</span>
                                     </button>
                                 )}
+                                {allRevealed && canOpenAnother && onOpenAnother && (
+                                    <button
+                                        id="open-another-pack-btn"
+                                        type="button"
+                                        onClick={onOpenAnother}
+                                        className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 font-comic-display text-sm font-black tracking-wider shadow transition cursor-pointer ${vis.ctaGradient} ${vis.ctaText}`}
+                                    >
+                                        <Scissors className="w-4 h-4" />
+                                        <span>
+                                            {openAnotherLabel || 'Déchirer un autre'}
+                                        </span>
+                                    </button>
+                                )}
                                 {allRevealed && (
                                     <button
                                         id="finish-opening-btn"
                                         type="button"
                                         onClick={onClose}
-                                        className="inline-flex items-center gap-2 rounded-lg bg-[#ec1d24] hover:bg-red-500 px-5 py-2 font-comic-display text-sm font-black tracking-wider text-white transition cursor-pointer"
+                                        className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.08] hover:bg-white/[0.16] px-5 py-2 font-comic-display text-sm font-black tracking-wider text-white transition cursor-pointer"
                                     >
                                         <span>Continuer vers la boutique</span>
                                     </button>
@@ -492,6 +514,9 @@ export function PackOpeningModal({
     cards,
     isDemo = false,
     isLoadingCards,
+    canOpenAnother = false,
+    openAnotherLabel,
+    onOpenAnother,
     onClose,
     onInspectCard,
 }: PackOpeningModalProps) {
@@ -504,6 +529,9 @@ export function PackOpeningModal({
                     cards={cards}
                     isDemo={isDemo}
                     isLoadingCards={isLoadingCards}
+                    canOpenAnother={canOpenAnother}
+                    openAnotherLabel={openAnotherLabel}
+                    onOpenAnother={onOpenAnother}
                     onClose={onClose}
                     onInspectCard={onInspectCard}
                 />
