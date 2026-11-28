@@ -10,7 +10,7 @@ import {
 } from 'framer-motion';
 import { CardRarity, MarvelCard as MarvelCardType } from '@/types/tcg';
 import { RECYCLE_VALUES } from '@/services/tcg-config';
-import { Coins, Lock, Recycle, Sparkles, Swords } from 'lucide-react';
+import { Coins, Crown, Diamond, Lock, Recycle, Sparkles, Swords } from 'lucide-react';
 
 interface MarvelCardProps {
     card: MarvelCardType;
@@ -60,37 +60,39 @@ export const CARD_RARITY_THEME: Record<
     },
     epic: {
         label: 'ÉPIQUE',
-        frameGradient: 'from-emerald-300 via-emerald-600 to-teal-950',
-        innerTrim: 'border-emerald-400/45',
-        badgeClass: 'bg-emerald-950/95 text-emerald-200 border-emerald-400/60',
-        ovrBg: 'from-emerald-500 to-teal-900 text-white border-emerald-300/70',
-        nameAccent: 'text-emerald-200',
-        statBar: 'from-emerald-500 to-teal-300',
-        holoOpacity: 0.3,
-        shadowClass: 'shadow-[0_18px_36px_-10px_rgba(16,185,129,0.38)]',
+        frameGradient: 'from-fuchsia-400 via-purple-600 to-indigo-950',
+        innerTrim: 'border-purple-400/55',
+        badgeClass:
+            'bg-gradient-to-r from-purple-900/95 to-fuchsia-900/90 text-purple-100 border-purple-300/70',
+        ovrBg: 'from-purple-500 via-violet-600 to-indigo-950 text-white border-purple-200/80',
+        nameAccent: 'text-purple-200',
+        statBar: 'from-purple-500 via-violet-400 to-fuchsia-300',
+        holoOpacity: 0.42,
+        shadowClass: 'shadow-[0_18px_40px_-8px_rgba(168,85,247,0.5)]',
     },
     legendary: {
         label: 'LÉGENDAIRE',
-        frameGradient: 'from-amber-200 via-amber-500 to-amber-900',
-        innerTrim: 'border-amber-300/55',
-        badgeClass: 'bg-amber-950/95 text-amber-200 border-amber-400/70',
-        ovrBg: 'from-amber-400 to-amber-700 text-zinc-950 border-amber-200',
+        frameGradient: 'from-yellow-200 via-amber-400 to-amber-800',
+        innerTrim: 'border-amber-300/70',
+        badgeClass:
+            'bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-zinc-950 border-yellow-100',
+        ovrBg: 'from-yellow-300 via-amber-400 to-amber-600 text-zinc-950 border-white',
         nameAccent: 'text-amber-200',
-        statBar: 'from-amber-500 to-yellow-300',
-        holoOpacity: 0.42,
-        shadowClass: 'shadow-[0_20px_42px_-10px_rgba(245,158,11,0.46)]',
+        statBar: 'from-amber-500 via-yellow-300 to-amber-100',
+        holoOpacity: 0.65,
+        shadowClass: 'shadow-[0_22px_48px_-8px_rgba(245,158,11,0.58)]',
     },
     mythic: {
         label: 'MYTHIQUE',
-        frameGradient: 'from-[#ec1d24] via-amber-400 to-[#9e0e13]',
-        innerTrim: 'border-amber-300/65',
+        frameGradient: 'from-[#ec1d24] via-amber-300 to-[#ec1d24]',
+        innerTrim: 'border-amber-200/85',
         badgeClass:
-            'bg-gradient-to-r from-[#ec1d24] to-amber-600 text-white border-amber-200/80',
+            'bg-gradient-to-r from-[#ec1d24] via-orange-500 to-amber-400 text-white border-yellow-200',
         ovrBg: 'from-[#ec1d24] via-red-600 to-amber-500 text-white border-amber-200',
-        nameAccent: 'text-amber-100',
-        statBar: 'from-[#ec1d24] via-orange-400 to-amber-300',
-        holoOpacity: 0.55,
-        shadowClass: 'shadow-[0_22px_48px_-8px_rgba(236,29,36,0.55)]',
+        nameAccent: 'text-amber-200',
+        statBar: 'from-[#ec1d24] via-orange-400 to-yellow-300',
+        holoOpacity: 0.78,
+        shadowClass: 'shadow-[0_24px_54px_-6px_rgba(236,29,36,0.68)]',
     },
 };
 
@@ -132,8 +134,8 @@ export function MarvelCard({
     const rotateX = useSpring(useMotionValue(0), { stiffness: 260, damping: 22 });
     const rotateY = useSpring(useMotionValue(0), { stiffness: 260, damping: 22 });
 
-    const sheenBackground = useMotionTemplate`radial-gradient(circle at ${sheenX}% ${sheenY}%, rgba(255,255,255,0.52), rgba(255,255,255,0.12) 28%, transparent 62%)`;
-    const foilBandBackground = useMotionTemplate`linear-gradient(${foilAngle}deg, transparent 22%, rgba(255,255,255,0.22) 44%, rgba(251,191,36,0.24) 50%, rgba(56,189,248,0.2) 56%, transparent 78%)`;
+    const sheenBackground = useMotionTemplate`radial-gradient(circle at ${sheenX}% ${sheenY}%, rgba(255,255,255,0.65), rgba(255,255,255,0.16) 28%, transparent 62%)`;
+    const prismaticCursorGlare = useMotionTemplate`linear-gradient(${foilAngle}deg, transparent 12%, rgba(255,70,150,0.34) 32%, rgba(254,240,138,0.44) 46%, rgba(56,189,248,0.38) 60%, rgba(192,132,252,0.36) 74%, transparent 90%)`;
 
     const theme = CARD_RARITY_THEME[card.rarity];
     const avgPower = computeCardOvr(card);
@@ -149,10 +151,10 @@ export function MarvelCard({
 
         sheenX.set(xPct * 100);
         sheenY.set(yPct * 100);
-        foilAngle.set(105 + xPct * 50);
+        foilAngle.set(95 + xPct * 70);
 
-        rotateX.set((0.5 - yPct) * 16);
-        rotateY.set((xPct - 0.5) * 16);
+        rotateX.set((0.5 - yPct) * 18);
+        rotateY.set((xPct - 0.5) * 18);
     }
 
     function handleMouseLeave() {
@@ -171,11 +173,20 @@ export function MarvelCard({
         { label: 'CMB', value: card.combat },
     ];
 
-    /* État verrouillé : véritable emplacement d'album classifié S.H.I.E.L.D. */
+    const alignmentLabel =
+        card.alignment === 'good'
+            ? 'Héros'
+            : card.alignment === 'bad'
+              ? 'Vilain'
+              : 'Anti-Héros';
+
+    /* =========================================================================
+       ÉTAT VERROUILLÉ (DOSSIER CLASSIFIÉ S.H.I.E.L.D.)
+       ========================================================================= */
     if (locked) {
         return (
             <div className="relative select-none rounded-2xl p-[2px] bg-gradient-to-b from-zinc-800/80 to-zinc-950 shadow-lg">
-                <div className="relative flex flex-col justify-between overflow-hidden rounded-[14px] bg-[#0a0d14] border border-white/[0.04] min-h-[372px] p-4 bg-comic-halftone">
+                <div className="relative flex flex-col justify-between overflow-hidden rounded-[14px] bg-[#0a0d14] border border-white/[0.04] min-h-[382px] p-4 bg-comic-halftone">
                     <div className="flex items-center justify-between">
                         <span className="font-mono text-[10px] font-bold tracking-widest text-zinc-500">
                             {serialNumber}
@@ -206,6 +217,367 @@ export function MarvelCard({
         );
     }
 
+    /* =========================================================================
+       DESIGN 1 : MYTHIQUE — VÉRITABLE COUVERTURE MARVEL COMICS #1 HOLOGRAPHIQUE
+       ========================================================================= */
+    if (card.rarity === 'mythic') {
+        return (
+            <div style={{ perspective: 1100 }} className="relative select-none">
+                <motion.div
+                    ref={cardRef}
+                    onMouseMove={handleMouseMove}
+                    onMouseLeave={handleMouseLeave}
+                    onClick={() => onSelect?.(card)}
+                    style={{
+                        rotateX,
+                        rotateY,
+                        transformStyle: 'preserve-3d',
+                    }}
+                    className={`group relative rounded-2xl p-[3px] bg-gradient-to-br from-[#ec1d24] via-yellow-300 to-[#ec1d24] mythic-foil-sheen ${theme.shadowClass} transition-shadow duration-300 ${
+                        onSelect ? 'cursor-pointer' : ''
+                    }`}
+                >
+                    {/* Marge papier comics authentique crème/blanche + cadre encré noir */}
+                    <div className="relative rounded-[13px] bg-[#f7f1df] p-[3.5px] shadow-inner">
+                        <div className="relative flex min-h-[374px] flex-col justify-between overflow-hidden rounded-[9px] border-[2.5px] border-[#09090b] bg-[#12090c]">
+                            {/* Illustration Splash Comics Plein Cadre */}
+                            <div className="absolute inset-0">
+                                {!imgError && imgSrc ? (
+                                    <Image
+                                        src={imgSrc}
+                                        alt={card.name}
+                                        fill
+                                        sizes="280px"
+                                        unoptimized
+                                        referrerPolicy="no-referrer"
+                                        onError={() => setImgError(true)}
+                                        className="object-cover object-top saturate-125 contrast-110 transition-transform duration-500 ease-out group-hover:scale-108"
+                                    />
+                                ) : (
+                                    <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#3b0a10] to-[#09090b] text-amber-200">
+                                        <Swords className="w-12 h-12 mb-2 text-[#ec1d24]" />
+                                        <span className="font-comic-display text-lg font-black">
+                                            {card.name}
+                                        </span>
+                                    </div>
+                                )}
+
+                                {/* Rayons d'action Comics + Trame Ben-Day Halftone */}
+                                <div className="pointer-events-none absolute inset-0 comic-speedlines mix-blend-overlay opacity-80" />
+                                <div className="pointer-events-none absolute inset-0 comic-ben-day-light opacity-35" />
+                                <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.42)_0%,transparent_28%,transparent_52%,rgba(9,9,11,0.92)_86%,#09090b_100%)]" />
+                            </div>
+
+                            {/* HOLOGRAPHIE PRISMATIQUE VIVANTE + PAILLETTES + CURSEUR 3D */}
+                            <div className="pointer-events-none absolute inset-0 z-20 holo-mythic-prismatic mix-blend-color-dodge opacity-70" />
+                            <div className="pointer-events-none absolute inset-0 z-20 holo-sparkle-dots opacity-85" />
+                            <motion.div
+                                style={{ background: prismaticCursorGlare }}
+                                className="pointer-events-none absolute inset-0 z-20 mix-blend-screen opacity-80"
+                            />
+                            <motion.div
+                                style={{ background: sheenBackground }}
+                                className="pointer-events-none absolute inset-0 z-20 mix-blend-overlay opacity-75"
+                            />
+
+                            {/* EN-TÊTE COUVERTURE MARVEL COMICS : CORNER BOX + MASTHEAD + STARBURST OVR */}
+                            <div className="relative z-30 flex items-start justify-between p-2">
+                                <div className="flex items-start gap-1.5">
+                                    {/* Authentique "Marvel Corner Box" d'édition #1 */}
+                                    <div className="flex flex-col items-center rounded-[3px] border-2 border-black bg-[#f7f1df] px-1.5 py-1 text-black shadow-[2.5px_2.5px_0_#000]">
+                                        <span className="marvel-brick px-1 py-[1px] text-[9px] leading-none">
+                                            MARVEL
+                                        </span>
+                                        <span className="mt-0.5 font-comic-display text-[11px] font-black leading-none text-black">
+                                            {serialNumber}
+                                        </span>
+                                        <span className="mt-0.5 border-t border-black/40 pt-[1px] font-mono text-[7px] font-extrabold uppercase leading-none text-[#b91c1c]">
+                                            ÉD. #1
+                                        </span>
+                                    </div>
+
+                                    {/* Bandeau titre de couverture Comics */}
+                                    <div className="flex flex-col gap-1">
+                                        <div className="-skew-x-6 border-2 border-black bg-[#ec1d24] px-2 py-0.5 shadow-[2.5px_2.5px_0_#000]">
+                                            <span className="inline-flex items-center gap-1 font-comic-display text-[11px] font-black tracking-wider text-yellow-200">
+                                                <Sparkles className="w-3 h-3 text-yellow-300" />
+                                                MYTHIQUE • COMICS
+                                            </span>
+                                        </div>
+                                        {isNew && (
+                                            <span className="self-start -skew-x-6 border-[1.5px] border-black bg-yellow-300 px-1.5 py-[1px] font-comic-display text-[10px] font-black text-black shadow-[2px_2px_0_#000]">
+                                                1ST PRINT • NEW!
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Étoile d'impact Comics 12 branches pour l'OVR */}
+                                <div className="flex flex-col items-end gap-1">
+                                    <div className="relative flex h-13 w-13 items-center justify-center bg-black p-[2px] clip-comic-starburst drop-shadow-[2px_3px_0_rgba(0,0,0,0.95)]">
+                                        <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-yellow-300 via-amber-400 to-orange-500 clip-comic-starburst text-black">
+                                            <span className="font-mono text-[7px] font-black leading-none">
+                                                OVR
+                                            </span>
+                                            <span className="font-comic-display text-base font-black leading-none">
+                                                {avgPower}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    {typeof quantity === 'number' && quantity > 0 && (
+                                        <span className="border-[1.5px] border-black bg-[#f7f1df] px-1.5 py-[1px] font-mono text-[10px] font-black text-black shadow-[2px_2px_0_#000]">
+                                            ×{quantity}
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* BAS DE COUVERTURE : CAPTION BOX JAUNE + TITRE ENCRÉ + CASES DE STATS COMICS */}
+                            <div className="relative z-30 mt-auto p-2.5 pt-8 space-y-2">
+                                <div className="space-y-0.5">
+                                    <div className="inline-flex items-center gap-1.5 -skew-x-6 border-[1.5px] border-black bg-yellow-300 px-2 py-[1px] text-[9px] font-black uppercase tracking-wider text-black shadow-[2px_2px_0_#000]">
+                                        <span>{alignmentLabel}</span>
+                                        <span>•</span>
+                                        <span>VARIANT FOIL</span>
+                                    </div>
+
+                                    <h3 className="font-comic-display italic text-[24px] font-black leading-[0.95] tracking-wide text-yellow-200 comic-text-outline truncate pt-0.5">
+                                        {card.name}
+                                    </h3>
+                                    <p className="font-mono text-[10px] font-bold text-amber-100/90 truncate drop-shadow">
+                                        {card.full_name && card.full_name !== '-'
+                                            ? card.full_name
+                                            : 'Édition Collector Marvel Comics'}
+                                    </p>
+                                </div>
+
+                                {/* Bandeau de stats façon cases de bande dessinée encrées */}
+                                <div className="rounded border-2 border-black bg-[#f7f1df] p-1.5 text-black shadow-[2.5px_2.5px_0_#000]">
+                                    <div className="grid grid-cols-6 gap-1 text-center">
+                                        {statList.map((st) => (
+                                            <div
+                                                key={st.label}
+                                                className="rounded-[2px] border border-black/80 bg-white px-0.5 py-0.5"
+                                            >
+                                                <div className="font-mono text-[7.5px] font-extrabold text-zinc-600 leading-none">
+                                                    {st.label}
+                                                </div>
+                                                <div className="mt-0.5 font-comic-display text-xs font-black text-[#b91c1c] leading-none">
+                                                    {st.value}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {typeof quantity === 'number' &&
+                                    quantity > 1 &&
+                                    onRecycleOne && (
+                                        <button
+                                            type="button"
+                                            disabled={recycling}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                onRecycleOne(card.id);
+                                            }}
+                                            className="w-full flex items-center justify-between rounded border-2 border-black bg-amber-300 hover:bg-yellow-200 disabled:opacity-50 px-2.5 py-1 text-[11px] font-extrabold text-black shadow-[2px_2px_0_#000] transition cursor-pointer"
+                                        >
+                                            <span className="inline-flex items-center gap-1">
+                                                <Recycle className="w-3.5 h-3.5" />
+                                                Forger 1 doublon
+                                            </span>
+                                            <span className="inline-flex items-center gap-0.5 font-mono text-[10px] font-black">
+                                                <Coins className="w-3 h-3" />+{recycleGain}
+                                            </span>
+                                        </button>
+                                    )}
+                            </div>
+                        </div>
+                    </div>
+                </motion.div>
+            </div>
+        );
+    }
+
+    /* =========================================================================
+       DESIGN 2 : LÉGENDAIRE — SHOWCASE FULL-ART OR ASGARDIEN HOLOGRAPHIQUE
+       ========================================================================= */
+    if (card.rarity === 'legendary') {
+        return (
+            <div style={{ perspective: 1100 }} className="relative select-none">
+                <motion.div
+                    ref={cardRef}
+                    onMouseMove={handleMouseMove}
+                    onMouseLeave={handleMouseLeave}
+                    onClick={() => onSelect?.(card)}
+                    style={{
+                        rotateX,
+                        rotateY,
+                        transformStyle: 'preserve-3d',
+                    }}
+                    className={`group relative rounded-2xl p-[3px] bg-gradient-to-br ${theme.frameGradient} ${theme.shadowClass} transition-shadow duration-300 ${
+                        onSelect ? 'cursor-pointer' : ''
+                    }`}
+                >
+                    <div className="relative flex min-h-[378px] flex-col justify-between overflow-hidden rounded-[13px] bg-[#120e05] border border-yellow-200/60">
+                        {/* Illustration Full-Bleed du haut jusqu'en bas de la carte */}
+                        <div className="absolute inset-0">
+                            {!imgError && imgSrc ? (
+                                <Image
+                                    src={imgSrc}
+                                    alt={card.name}
+                                    fill
+                                    sizes="280px"
+                                    unoptimized
+                                    referrerPolicy="no-referrer"
+                                    onError={() => setImgError(true)}
+                                    className="object-cover object-top saturate-115 transition-transform duration-500 ease-out group-hover:scale-108"
+                                />
+                            ) : (
+                                <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-amber-950 to-black text-amber-300">
+                                    <Swords className="w-10 h-10 mb-2" />
+                                    <span className="font-comic-display text-base font-bold">
+                                        {card.name}
+                                    </span>
+                                </div>
+                            )}
+
+                            {/* Vignettage doré royal */}
+                            <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(20,14,4,0.52)_0%,transparent_28%,rgba(16,11,3,0.45)_58%,rgba(12,9,3,0.95)_84%,#0b0803_100%)]" />
+                        </div>
+
+                        {/* Cadre filigrane intérieur Or Asgardien ciselé */}
+                        <div className="pointer-events-none absolute inset-2 z-20 rounded-[10px] border border-amber-300/55 shadow-[inset_0_0_18px_rgba(251,191,36,0.25)]" />
+
+                        {/* HOLOGRAPHIE OR & ARC-EN-CIEL PERMANENTE + DYNAMIQUE */}
+                        <div className="pointer-events-none absolute inset-0 z-20 holo-legendary-foil mix-blend-color-dodge opacity-65" />
+                        <div className="pointer-events-none absolute inset-0 z-20 holo-sparkle-dots opacity-75" />
+                        <motion.div
+                            style={{ background: prismaticCursorGlare }}
+                            className="pointer-events-none absolute inset-0 z-20 mix-blend-screen opacity-75"
+                        />
+                        <motion.div
+                            style={{ background: sheenBackground }}
+                            className="pointer-events-none absolute inset-0 z-20 mix-blend-overlay opacity-70"
+                        />
+
+                        {/* En-tête Couronne Légendaire */}
+                        <div className="relative z-30 flex items-start justify-between p-3.5">
+                            <div className="flex flex-col items-start gap-1">
+                                <span
+                                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-comic-display text-[11px] font-black tracking-wider shadow-[0_4px_14px_rgba(245,158,11,0.5)] ${theme.badgeClass}`}
+                                >
+                                    <Crown className="w-3 h-3" />
+                                    {theme.label}
+                                </span>
+                                <div className="flex items-center gap-1">
+                                    <span className="rounded border border-amber-300/35 bg-black/75 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-200 backdrop-blur-sm">
+                                        {serialNumber}
+                                    </span>
+                                    {isNew && (
+                                        <span className="rounded bg-[#ec1d24] px-1.5 py-0.5 font-comic-display text-[10px] font-black tracking-wider text-white shadow-[0_0_10px_rgba(236,29,36,0.9)]">
+                                            NOUVEAU
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="flex flex-col items-end gap-1">
+                                <div
+                                    className={`flex flex-col items-center justify-center rounded-lg border-2 bg-gradient-to-b px-2.5 py-1 leading-none shadow-[0_6px_16px_rgba(245,158,11,0.5)] ${theme.ovrBg}`}
+                                >
+                                    <span className="font-mono text-[8px] font-black uppercase">
+                                        OVR
+                                    </span>
+                                    <span className="font-mono text-sm font-black">
+                                        {avgPower}
+                                    </span>
+                                </div>
+                                {typeof quantity === 'number' && quantity > 0 && (
+                                    <span className="rounded border border-amber-300/40 bg-black/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-200 backdrop-blur-md">
+                                        ×{quantity}
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Plaque Showcase Or & Obsidienne en bas */}
+                        <div className="relative z-30 mt-auto p-3.5 pt-6 space-y-2.5">
+                            <div>
+                                <div className="mb-1 flex items-center gap-1.5">
+                                    <span className="marvel-brick px-1.5 py-[1px] text-[9px]">
+                                        MARVEL
+                                    </span>
+                                    <span className="rounded border border-amber-300/45 bg-amber-950/80 px-1.5 py-[1px] font-mono text-[9px] font-bold uppercase tracking-wider text-amber-200 backdrop-blur-sm">
+                                        {alignmentLabel} • GOLD FOIL
+                                    </span>
+                                </div>
+                                <h3 className="font-comic-display italic text-2xl font-black leading-none tracking-wide text-amber-200 drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] truncate">
+                                    {card.name}
+                                </h3>
+                                <p className="text-[11px] font-medium text-amber-100/75 truncate">
+                                    {card.full_name && card.full_name !== '-'
+                                        ? card.full_name
+                                        : 'Édition Légendaire Marvel'}
+                                </p>
+                            </div>
+
+                            <div className="rounded-xl border border-amber-300/30 bg-black/70 backdrop-blur-md p-2.5">
+                                <div className="grid grid-cols-3 gap-x-2.5 gap-y-1.5">
+                                    {statList.map((st) => (
+                                        <div key={st.label} className="space-y-0.5">
+                                            <div className="flex items-center justify-between font-mono text-[9px]">
+                                                <span className="text-amber-200/70 font-bold">
+                                                    {st.label}
+                                                </span>
+                                                <span className="text-amber-100 font-bold">
+                                                    {st.value}
+                                                </span>
+                                            </div>
+                                            <div className="h-1 w-full rounded-full bg-zinc-800 overflow-hidden">
+                                                <div
+                                                    style={{ width: `${st.value}%` }}
+                                                    className={`h-full rounded-full bg-gradient-to-r ${theme.statBar}`}
+                                                />
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {typeof quantity === 'number' &&
+                                quantity > 1 &&
+                                onRecycleOne && (
+                                    <button
+                                        type="button"
+                                        disabled={recycling}
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            onRecycleOne(card.id);
+                                        }}
+                                        className="w-full flex items-center justify-between rounded-lg border border-amber-300/50 bg-amber-400/20 hover:bg-amber-400/30 disabled:opacity-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-100 transition cursor-pointer"
+                                    >
+                                        <span className="inline-flex items-center gap-1.5">
+                                            <Recycle className="w-3.5 h-3.5 text-amber-300" />
+                                            Recycler 1 doublon
+                                        </span>
+                                        <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold text-amber-200">
+                                            <Coins className="w-3 h-3" />+{recycleGain}
+                                        </span>
+                                    </button>
+                                )}
+                        </div>
+                    </div>
+                </motion.div>
+            </div>
+        );
+    }
+
+    /* =========================================================================
+       DESIGN 3 : COMMUNE, RARE & ÉPIQUE (ÉPIQUE EN VIOLET AMÉLIORÉ + RUNES FOIL)
+       ========================================================================= */
+    const isEpic = card.rarity === 'epic';
+
     return (
         <div style={{ perspective: 1000 }} className="relative select-none">
             <motion.div
@@ -218,14 +590,29 @@ export function MarvelCard({
                     rotateY,
                     transformStyle: 'preserve-3d',
                 }}
-                className={`group relative rounded-2xl p-[2.5px] bg-gradient-to-br ${theme.frameGradient} ${theme.shadowClass} transition-shadow duration-300 ${
+                className={`group relative rounded-2xl ${
+                    isEpic ? 'p-[3px]' : 'p-[2.5px]'
+                } bg-gradient-to-br ${theme.frameGradient} ${theme.shadowClass} transition-shadow duration-300 ${
                     onSelect ? 'cursor-pointer' : ''
-                } ${card.rarity === 'mythic' ? 'mythic-foil-sheen' : ''}`}
+                }`}
             >
                 <div
-                    className={`relative overflow-hidden rounded-[14px] bg-[#090b10] border ${theme.innerTrim}`}
+                    className={`relative flex min-h-[378px] flex-col justify-between overflow-hidden rounded-[13.5px] ${
+                        isEpic ? 'bg-[#0e0818]' : 'bg-[#090b10]'
+                    } border ${theme.innerTrim}`}
                 >
-                    {/* Double reflet holographique réactif (Foil Collector) */}
+                    {/* Coins d'armure lumineux exclusifs à l'édition Épique Violette */}
+                    {isEpic && (
+                        <>
+                            <div className="pointer-events-none absolute left-1.5 top-1.5 z-30 h-3.5 w-3.5 rounded-tl-md border-l-2 border-t-2 border-purple-300/85" />
+                            <div className="pointer-events-none absolute right-1.5 top-1.5 z-30 h-3.5 w-3.5 rounded-tr-md border-r-2 border-t-2 border-purple-300/85" />
+                            <div className="pointer-events-none absolute bottom-1.5 left-1.5 z-30 h-3.5 w-3.5 rounded-bl-md border-b-2 border-l-2 border-purple-300/85" />
+                            <div className="pointer-events-none absolute bottom-1.5 right-1.5 z-30 h-3.5 w-3.5 rounded-br-md border-b-2 border-r-2 border-purple-300/85" />
+                            <div className="pointer-events-none absolute inset-0 z-20 holo-epic-foil mix-blend-color-dodge opacity-55" />
+                        </>
+                    )}
+
+                    {/* Reflet dynamique au curseur */}
                     <motion.div
                         style={{
                             background: sheenBackground,
@@ -236,15 +623,15 @@ export function MarvelCard({
                     {card.rarity !== 'common' && (
                         <motion.div
                             style={{
-                                background: foilBandBackground,
-                                opacity: theme.holoOpacity * 0.85,
+                                background: prismaticCursorGlare,
+                                opacity: isEpic ? 0.52 : 0.2,
                             }}
                             className="pointer-events-none absolute inset-0 z-30 mix-blend-color-dodge"
                         />
                     )}
 
-                    {/* Zone Portrait Full-Art façon Marvel Snap / Upper Deck */}
-                    <div className="relative h-60 w-full overflow-hidden bg-[#111520]">
+                    {/* Zone Portrait agrandie pour un format TCG uniforme */}
+                    <div className="relative flex-1 min-h-[268px] w-full overflow-hidden bg-[#111520]">
                         {!imgError && imgSrc ? (
                             <Image
                                 src={imgSrc}
@@ -265,18 +652,21 @@ export function MarvelCard({
                             </div>
                         )}
 
-                        {/* Trame comics subtile et vignettage cinématique */}
-                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#090b10] via-[#090b10]/20 to-black/35" />
+                        <div
+                            className={`pointer-events-none absolute inset-0 bg-gradient-to-t ${
+                                isEpic
+                                    ? 'from-[#0e0818] via-purple-950/20 to-black/35'
+                                    : 'from-[#090b10] via-[#090b10]/20 to-black/35'
+                            }`}
+                        />
 
-                        {/* Barre supérieure flottante : Rareté + Numéro + Médaillon OVR */}
+                        {/* En-tête : Rareté + Numéro + Médaillon OVR */}
                         <div className="absolute inset-x-2.5 top-2.5 z-20 flex items-start justify-between gap-1.5">
                             <div className="flex flex-col items-start gap-1">
                                 <span
                                     className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-comic-display text-[11px] font-extrabold tracking-wider backdrop-blur-md shadow-md ${theme.badgeClass}`}
                                 >
-                                    {(card.rarity === 'mythic' || card.rarity === 'legendary') && (
-                                        <Sparkles className="w-3 h-3" />
-                                    )}
+                                    {isEpic && <Diamond className="w-2.5 h-2.5 text-fuchsia-300" />}
                                     {theme.label}
                                 </span>
 
@@ -292,7 +682,6 @@ export function MarvelCard({
                                 </div>
                             </div>
 
-                            {/* Médaillon Puissance OVR & Quantité */}
                             <div className="flex flex-col items-end gap-1">
                                 <div
                                     className={`flex flex-col items-center justify-center rounded-lg border bg-gradient-to-b px-2 py-1 leading-none shadow-lg ${theme.ovrBg}`}
@@ -313,7 +702,7 @@ export function MarvelCard({
                             </div>
                         </div>
 
-                        {/* Cartouche Nom du Personnage façon couverture Marvel */}
+                        {/* Cartouche Nom du Personnage */}
                         <div className="absolute inset-x-3 bottom-2 z-20 flex items-end justify-between gap-2">
                             <div className="min-w-0">
                                 <div className="mb-1 flex items-center gap-1.5">
@@ -322,18 +711,17 @@ export function MarvelCard({
                                     </span>
                                     <span
                                         className={`rounded px-1.5 py-[1px] font-mono text-[9px] font-bold uppercase tracking-wider backdrop-blur-md ${
-                                            card.alignment === 'good'
-                                                ? 'bg-sky-950/85 text-sky-300 border border-sky-400/30'
-                                                : card.alignment === 'bad'
-                                                  ? 'bg-red-950/85 text-red-300 border border-red-400/30'
-                                                  : 'bg-zinc-900/85 text-amber-200 border border-amber-400/30'
+                                            isEpic
+                                                ? 'bg-purple-950/90 text-purple-200 border border-purple-400/45'
+                                                : card.alignment === 'good'
+                                                  ? 'bg-sky-950/85 text-sky-300 border border-sky-400/30'
+                                                  : card.alignment === 'bad'
+                                                    ? 'bg-red-950/85 text-red-300 border border-red-400/30'
+                                                    : 'bg-zinc-900/85 text-amber-200 border border-amber-400/30'
                                         }`}
                                     >
-                                        {card.alignment === 'good'
-                                            ? 'Héros'
-                                            : card.alignment === 'bad'
-                                              ? 'Vilain'
-                                              : 'Anti-Héros'}
+                                        {alignmentLabel}
+                                        {isEpic ? ' • FOIL' : ''}
                                     </span>
                                 </div>
                                 <h3
@@ -350,14 +738,30 @@ export function MarvelCard({
                         </div>
                     </div>
 
-                    {/* Panneau Tactique des 6 Powerstats */}
-                    <div className="relative z-20 space-y-2.5 bg-[#090b10] px-3 pb-3 pt-2 border-t border-white/[0.06]">
+                    {/* Panneau des 6 Powerstats */}
+                    <div
+                        className={`relative z-20 space-y-2.5 ${
+                            isEpic
+                                ? 'bg-gradient-to-b from-[#130a22] to-[#090512] border-t border-purple-400/25'
+                                : 'bg-[#090b10] border-t border-white/[0.06]'
+                        } px-3 pb-3 pt-2.5`}
+                    >
                         <div className="grid grid-cols-3 gap-x-2.5 gap-y-1.5">
                             {statList.map((st) => (
                                 <div key={st.label} className="space-y-0.5">
                                     <div className="flex items-center justify-between font-mono text-[9px]">
-                                        <span className="text-zinc-500 font-bold">{st.label}</span>
-                                        <span className="text-zinc-200 font-bold">{st.value}</span>
+                                        <span
+                                            className={
+                                                isEpic
+                                                    ? 'text-purple-300/75 font-bold'
+                                                    : 'text-zinc-500 font-bold'
+                                            }
+                                        >
+                                            {st.label}
+                                        </span>
+                                        <span className="text-zinc-100 font-bold">
+                                            {st.value}
+                                        </span>
                                     </div>
                                     <div className="h-1 w-full rounded-full bg-zinc-800/90 overflow-hidden">
                                         <div
@@ -369,26 +773,27 @@ export function MarvelCard({
                             ))}
                         </div>
 
-                        {/* Bouton rapide Forge / Recyclage si doublon */}
-                        {typeof quantity === 'number' && quantity > 1 && onRecycleOne && (
-                            <button
-                                type="button"
-                                disabled={recycling}
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    onRecycleOne(card.id);
-                                }}
-                                className="w-full flex items-center justify-between rounded-lg border border-amber-400/30 bg-amber-500/10 hover:bg-amber-500/20 disabled:opacity-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 transition cursor-pointer"
-                            >
-                                <span className="inline-flex items-center gap-1.5">
-                                    <Recycle className="w-3.5 h-3.5 text-amber-400" />
-                                    Recycler 1 doublon
-                                </span>
-                                <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold text-amber-300">
-                                    <Coins className="w-3 h-3" />+{recycleGain}
-                                </span>
-                            </button>
-                        )}
+                        {typeof quantity === 'number' &&
+                            quantity > 1 &&
+                            onRecycleOne && (
+                                <button
+                                    type="button"
+                                    disabled={recycling}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        onRecycleOne(card.id);
+                                    }}
+                                    className="w-full flex items-center justify-between rounded-lg border border-amber-400/30 bg-amber-500/10 hover:bg-amber-500/20 disabled:opacity-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 transition cursor-pointer"
+                                >
+                                    <span className="inline-flex items-center gap-1.5">
+                                        <Recycle className="w-3.5 h-3.5 text-amber-400" />
+                                        Recycler 1 doublon
+                                    </span>
+                                    <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold text-amber-300">
+                                        <Coins className="w-3 h-3" />+{recycleGain}
+                                    </span>
+                                </button>
+                            )}
                     </div>
                 </div>
             </motion.div>

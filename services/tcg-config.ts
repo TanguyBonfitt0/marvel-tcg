@@ -51,7 +51,7 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
         id: 'standard',
         name: 'Booster Marvel Origins',
         description: '5 cartes officielles Marvel Comics avec chances équilibrées de tirage.',
-        cost: 100,
+        cost: 150,
         cardCount: 5,
         weights: {
             common: 55,
@@ -65,7 +65,7 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
         id: 'elite',
         name: 'Booster Élite Avengers',
         description: '5 cartes collector en foil doré avec taux Épique, Légendaire et Mythique survoltés.',
-        cost: 280,
+        cost: 300,
         cardCount: 5,
         weights: {
             common: 20,
@@ -175,9 +175,9 @@ export const RARITY_METADATA: Record<
     epic: {
         label: 'Épique',
         rank: 3,
-        colorText: 'text-emerald-400',
-        dotColor: 'bg-emerald-400',
-        barColor: 'bg-emerald-400',
+        colorText: 'text-purple-300',
+        dotColor: 'bg-purple-500',
+        barColor: 'bg-gradient-to-r from-purple-600 to-violet-400',
     },
     legendary: {
         label: 'Légendaire',

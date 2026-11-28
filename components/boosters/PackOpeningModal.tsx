@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
     CardRarity,
@@ -15,7 +15,7 @@ import {
 } from '@/services/tcg-config';
 import { FoilBoosterVisual } from '@/components/boosters/BoosterPack3D';
 import { MarvelCard } from '@/components/cards/MarvelCard';
-import { CheckCircle2, Eye, Scissors, Sparkles, X } from 'lucide-react';
+import { CheckCircle2, Crown, Eye, Scissors, Sparkles, X, Zap } from 'lucide-react';
 
 interface PackOpeningModalProps {
     isOpen: boolean;
@@ -36,17 +36,17 @@ type CeremonyStage = 'sealed' | 'ripping' | 'cards';
 const RARITY_GLOW_AURA: Record<CardRarity, string> = {
     common: 'rgba(148, 163, 184, 0.35)',
     rare: 'rgba(56, 189, 248, 0.5)',
-    epic: 'rgba(16, 185, 129, 0.55)',
-    legendary: 'rgba(251, 191, 36, 0.68)',
-    mythic: 'rgba(236, 29, 36, 0.8)',
+    epic: 'rgba(168, 85, 247, 0.62)',
+    legendary: 'rgba(251, 191, 36, 0.72)',
+    mythic: 'rgba(236, 29, 36, 0.85)',
 };
 
 const CARD_BACK_EDGE: Record<CardRarity, string> = {
     common: 'border-slate-500/60 shadow-[0_0_20px_rgba(148,163,184,0.2)]',
     rare: 'border-sky-400/80 shadow-[0_0_26px_rgba(56,189,248,0.45)]',
-    epic: 'border-emerald-400/85 shadow-[0_0_30px_rgba(16,185,129,0.5)]',
-    legendary: 'border-amber-400 shadow-[0_0_36px_rgba(251,191,36,0.65)]',
-    mythic: 'border-[#ec1d24] shadow-[0_0_44px_rgba(236,29,36,0.85)]',
+    epic: 'border-purple-400/90 shadow-[0_0_34px_rgba(168,85,247,0.62)]',
+    legendary: 'border-amber-300 shadow-[0_0_42px_rgba(251,191,36,0.78)]',
+    mythic: 'border-[#ec1d24] shadow-[0_0_52px_rgba(236,29,36,0.92)]',
 };
 
 function MarvelCardBack({
@@ -59,38 +59,76 @@ function MarvelCardBack({
     index: number;
 }) {
     const edgeClass = CARD_BACK_EDGE[rarity];
-    const isHighTier =
-        rarity === 'legendary' || rarity === 'mythic' || rarity === 'epic';
+    const isMythic = rarity === 'mythic';
+    const isLegendary = rarity === 'legendary';
+    const isEpic = rarity === 'epic';
 
     return (
-        <button
+        <motion.button
             type="button"
             onClick={onFlip}
             aria-label={`Révéler la carte ${index + 1}`}
-            className={`group relative w-full min-h-[372px] rounded-2xl border-2 ${edgeClass} bg-gradient-to-br from-[#171c28] via-[#0b0e15] to-[#06070b] p-3 transition-transform duration-300 hover:-translate-y-2 hover:scale-[1.02] cursor-pointer overflow-hidden flex flex-col justify-between`}
+            animate={
+                isMythic
+                    ? { scale: [1, 1.025, 1], rotate: [0, -0.8, 0.8, 0] }
+                    : isLegendary
+                      ? { scale: [1, 1.018, 1] }
+                      : undefined
+            }
+            transition={
+                isMythic || isLegendary
+                    ? { duration: 1.8, repeat: Infinity, ease: 'easeInOut' }
+                    : undefined
+            }
+            className={`group relative w-full min-h-[380px] rounded-2xl border-2 ${edgeClass} bg-gradient-to-br from-[#171c28] via-[#0b0e15] to-[#06070b] p-3 transition-transform duration-300 hover:-translate-y-2 hover:scale-[1.03] cursor-pointer overflow-hidden flex flex-col justify-between`}
         >
             <div className="pointer-events-none absolute inset-0 bg-comic-halftone-red opacity-45" />
+            {isMythic && (
+                <div className="pointer-events-none absolute inset-0 comic-speedlines opacity-55" />
+            )}
             <div className="pointer-events-none absolute inset-3 rounded-xl border border-white/10" />
 
             <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                <div className="h-full w-1/2 bg-gradient-to-r from-transparent via-white/15 to-transparent animate-foil-sweep" />
+                <div className="h-full w-1/2 bg-gradient-to-r from-transparent via-white/20 to-transparent animate-foil-sweep" />
             </div>
 
-            <div className="relative z-10 flex w-full items-center justify-between font-mono text-[9px] font-bold tracking-widest text-zinc-500">
+            <div className="relative z-10 flex w-full items-center justify-between font-mono text-[9px] font-bold tracking-widest text-zinc-400">
                 <span>SÉRIE 01</span>
-                {isHighTier && (
-                    <span className="inline-flex items-center gap-1 text-amber-300">
-                        <Sparkles className="w-3 h-3" />
-                        AURA DÉTECTÉE
+                {isMythic ? (
+                    <span className="inline-flex items-center gap-1 rounded bg-[#ec1d24] px-1.5 py-0.5 text-[8px] font-black text-yellow-200 shadow-[0_0_12px_#ec1d24]">
+                        <Zap className="w-2.5 h-2.5" />
+                        OMEGA DÉTECTÉ !
                     </span>
-                )}
+                ) : isLegendary ? (
+                    <span className="inline-flex items-center gap-1 text-amber-300">
+                        <Crown className="w-3 h-3" />
+                        AURA OR !
+                    </span>
+                ) : isEpic ? (
+                    <span className="inline-flex items-center gap-1 text-purple-300">
+                        <Sparkles className="w-3 h-3" />
+                        AURA ÉPIQUE
+                    </span>
+                ) : null}
             </div>
 
             <div className="relative z-10 my-auto flex flex-col items-center justify-center">
-                <div className="relative flex h-28 w-28 items-center justify-center rounded-full border-2 border-[#ec1d24]/50 bg-gradient-to-b from-[#ec1d24]/20 to-black/90 shadow-[0_0_30px_rgba(236,29,36,0.3)] transition-transform duration-300 group-hover:scale-110">
-                    <div className="absolute inset-2 rounded-full border border-amber-400/25" />
+                <div
+                    className={`relative flex h-28 w-28 items-center justify-center rounded-full border-2 ${
+                        isMythic
+                            ? 'border-yellow-300 bg-gradient-to-b from-[#ec1d24]/45 to-black/90 shadow-[0_0_38px_rgba(236,29,36,0.75)]'
+                            : isLegendary
+                              ? 'border-amber-300/80 bg-gradient-to-b from-amber-500/30 to-black/90 shadow-[0_0_34px_rgba(251,191,36,0.55)]'
+                              : isEpic
+                                ? 'border-purple-400/75 bg-gradient-to-b from-purple-600/30 to-black/90 shadow-[0_0_30px_rgba(168,85,247,0.45)]'
+                                : 'border-[#ec1d24]/50 bg-gradient-to-b from-[#ec1d24]/20 to-black/90 shadow-[0_0_30px_rgba(236,29,36,0.3)]'
+                    } transition-transform duration-300 group-hover:scale-110`}
+                >
+                    <div className="absolute inset-2 rounded-full border border-white/20" />
                     <div className="flex flex-col items-center">
-                        <span className="marvel-brick px-3 py-1 text-2xl">MARVEL</span>
+                        <span className="marvel-brick px-3 py-1 text-2xl">
+                            MARVEL
+                        </span>
                         <span className="mt-1 font-comic-display text-xs font-black tracking-[0.25em] text-zinc-200">
                             TRADING CARDS
                         </span>
@@ -105,7 +143,157 @@ function MarvelCardBack({
             <div className="relative z-10 flex w-full items-center justify-center font-mono text-[8px] tracking-[0.22em] text-zinc-500">
                 OFFICIAL COLLECTOR EDITION
             </div>
-        </button>
+        </motion.button>
+    );
+}
+
+/**
+ * Animation spectaculaire plein écran lors de l'obtention d'une carte LÉGENDAIRE ou MYTHIQUE !
+ */
+function HighRaritySpotlightOverlay({
+    item,
+    onDismiss,
+}: {
+    item: OpenedCardResult;
+    onDismiss: () => void;
+}) {
+    const isMythic = item.card.rarity === 'mythic';
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            onDismiss();
+        }, 3200);
+        return () => clearTimeout(timer);
+    }, [item, onDismiss]);
+
+    return (
+        <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.22 }}
+            onClick={onDismiss}
+            className="fixed inset-0 z-[70] flex flex-col items-center justify-center bg-black/90 px-4 backdrop-blur-xl cursor-pointer overflow-hidden"
+        >
+            {/* Flash d'impact initial */}
+            <motion.div
+                initial={{ opacity: 0.95, scale: 0.4 }}
+                animate={{ opacity: 0, scale: 2.8 }}
+                transition={{ duration: 0.75, ease: 'easeOut' }}
+                style={{
+                    background: isMythic
+                        ? 'radial-gradient(circle, #fef08a 0%, #ec1d24 45%, transparent 72%)'
+                        : 'radial-gradient(circle, #ffffff 0%, #fbbf24 45%, transparent 72%)',
+                }}
+                className="pointer-events-none absolute inset-0"
+            />
+
+            {/* Halo volumétrique central */}
+            <div
+                style={{
+                    background: isMythic
+                        ? 'radial-gradient(circle, rgba(236,29,36,0.52) 0%, rgba(251,191,36,0.22) 34%, transparent 66%)'
+                        : 'radial-gradient(circle, rgba(251,191,36,0.48) 0%, rgba(245,158,11,0.18) 36%, transparent 66%)',
+                }}
+                className="pointer-events-none absolute h-[680px] w-[680px] rounded-full blur-2xl"
+            />
+
+            {/* Rayons volumétriques rotatifs avec fondu radial doux */}
+            <div
+                className={`pointer-events-none absolute h-[980px] w-[980px] animate-spin-rays ${
+                    isMythic ? 'opacity-65' : 'opacity-55'
+                }`}
+                style={{
+                    background: isMythic
+                        ? 'repeating-conic-gradient(from 0deg, rgba(236,29,36,0.6) 0deg 7deg, transparent 7deg 17deg, rgba(250,204,21,0.55) 17deg 23deg, transparent 23deg 36deg)'
+                        : 'repeating-conic-gradient(from 0deg, rgba(251,191,36,0.55) 0deg 9deg, transparent 9deg 24deg)',
+                    maskImage:
+                        'radial-gradient(circle, rgba(0,0,0,1) 0%, rgba(0,0,0,0.65) 32%, transparent 68%)',
+                    WebkitMaskImage:
+                        'radial-gradient(circle, rgba(0,0,0,1) 0%, rgba(0,0,0,0.65) 32%, transparent 68%)',
+                }}
+            />
+
+            {/* Onde de choc circulaire */}
+            <motion.div
+                initial={{ scale: 0.2, opacity: 1 }}
+                animate={{ scale: 2.4, opacity: 0 }}
+                transition={{ duration: 1.1, ease: 'easeOut' }}
+                className={`pointer-events-none absolute h-72 w-72 rounded-full border-4 ${
+                    isMythic ? 'border-yellow-300' : 'border-amber-300'
+                }`}
+            />
+
+            {/* Contenu central avec secousse d'impact pour Mythique */}
+            <motion.div
+                initial={{ scale: 0.7, y: 24 }}
+                animate={
+                    isMythic
+                        ? {
+                              scale: [0.65, 1.08, 1],
+                              x: [0, -10, 10, -6, 6, 0],
+                              y: 0,
+                          }
+                        : {
+                              scale: [0.7, 1.06, 1],
+                              y: 0,
+                          }
+                }
+                transition={{ duration: 0.55, ease: 'easeOut' }}
+                className="relative z-10 flex flex-col items-center text-center"
+            >
+                {/* Titre Splash spectaculaire */}
+                {isMythic ? (
+                    <div className="mb-5 flex flex-col items-center gap-1.5">
+                        <div className="-skew-x-6 border-[3px] border-black bg-yellow-300 px-4 py-1 shadow-[4px_4px_0_#000]">
+                            <span className="font-comic-display text-sm sm:text-base font-black tracking-widest text-black">
+                                ★ MARVEL COMICS #1 • ÉDITION OMEGA ★
+                            </span>
+                        </div>
+                        <h3 className="font-comic-display italic text-4xl sm:text-6xl font-black tracking-wider text-[#ec1d24] comic-text-outline drop-shadow-[0_8px_24px_rgba(236,29,36,0.9)]">
+                            TIRAGE MYTHIQUE !!
+                        </h3>
+                    </div>
+                ) : (
+                    <div className="mb-5 flex flex-col items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-yellow-200/70 bg-amber-500/25 px-4 py-1 font-mono text-xs font-bold uppercase tracking-[0.25em] text-yellow-200">
+                            <Crown className="w-4 h-4 text-yellow-300" />
+                            Relique Asgardienne Détectée
+                        </span>
+                        <h3 className="font-comic-display italic text-4xl sm:text-6xl font-black tracking-wider text-amber-300 drop-shadow-[0_6px_28px_rgba(251,191,36,0.85)]">
+                            CARTE LÉGENDAIRE !
+                        </h3>
+                    </div>
+                )}
+
+                {/* Carte 3D qui tourne sur elle-même à l'apparition */}
+                <motion.div
+                    initial={{ rotateY: isMythic ? -360 : -180, scale: 0.55 }}
+                    animate={{ rotateY: 0, scale: 1.06 }}
+                    transition={{
+                        type: 'spring',
+                        stiffness: 150,
+                        damping: 16,
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-[265px] sm:w-[285px]"
+                >
+                    <MarvelCard
+                        card={item.card}
+                        quantity={item.quantity}
+                        isNew={item.isNew}
+                    />
+                </motion.div>
+
+                <button
+                    type="button"
+                    onClick={onDismiss}
+                    className="mt-7 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 px-6 py-2 font-mono text-xs font-bold uppercase tracking-widest text-white backdrop-blur-md transition cursor-pointer"
+                >
+                    Cliquer pour continuer
+                </button>
+            </motion.div>
+        </motion.div>
     );
 }
 
@@ -113,7 +301,6 @@ function PackOpeningCeremonyInner({
     packType,
     cards,
     isDemo = false,
-    isLoadingCards,
     canOpenAnother = false,
     openAnotherLabel,
     onOpenAnother,
@@ -123,7 +310,6 @@ function PackOpeningCeremonyInner({
     packType: PackType;
     cards: OpenedCardResult[];
     isDemo?: boolean;
-    isLoadingCards: boolean;
     canOpenAnother?: boolean;
     openAnotherLabel?: string;
     onOpenAnother?: () => void;
@@ -134,41 +320,118 @@ function PackOpeningCeremonyInner({
     const [revealedIndices, setRevealedIndices] = useState<Set<number>>(
         () => new Set()
     );
+    const [queuedIndices, setQueuedIndices] = useState<Set<number>>(
+        () => new Set()
+    );
+    const [spotlightItem, setSpotlightItem] = useState<OpenedCardResult | null>(
+        null
+    );
+
+    const def = PACK_DEFINITIONS[packType];
+    const vis = PACK_VISUALS[packType];
 
     const highestRarity: CardRarity = useMemo(() => {
-        if (!cards.length) return 'rare';
+        if (!cards.length) {
+            return packType === 'elite' ? 'legendary' : 'rare';
+        }
         return cards.reduce<CardRarity>((best, item) => {
             return RARITY_METADATA[item.card.rarity].rank >
                 RARITY_METADATA[best].rank
                 ? item.card.rarity
                 : best;
         }, 'common');
-    }, [cards]);
+    }, [cards, packType]);
 
-    const def = PACK_DEFINITIONS[packType];
-    const vis = PACK_VISUALS[packType];
-    const readyToRip = !isLoadingCards && cards.length > 0;
+    /* Si le joueur a cliqué sur un dos de carte quelques millisecondes avant la réponse API, on retourne dès réception */
+    useEffect(() => {
+        if (cards.length > 0 && queuedIndices.size > 0) {
+            const toReveal = Array.from(queuedIndices);
+            const timer = setTimeout(() => {
+                setQueuedIndices(new Set());
+                setRevealedIndices((prev) => {
+                    const next = new Set(prev);
+                    for (const idx of toReveal) next.add(idx);
+                    return next;
+                });
+
+                const special = toReveal
+                    .map((idx) => cards[idx])
+                    .filter(
+                        (it): it is OpenedCardResult =>
+                            Boolean(it) &&
+                            (it.card.rarity === 'mythic' ||
+                                it.card.rarity === 'legendary')
+                    )
+                    .sort(
+                        (a, b) =>
+                            RARITY_METADATA[b.card.rarity].rank -
+                            RARITY_METADATA[a.card.rarity].rank
+                    )[0];
+
+                if (special) {
+                    setSpotlightItem(special);
+                }
+            }, 0);
+            return () => clearTimeout(timer);
+        }
+    }, [cards, queuedIndices]);
+
+    const totalSlots = cards.length > 0 ? cards.length : def.cardCount;
     const allRevealed =
         cards.length > 0 && revealedIndices.size === cards.length;
     const newCardsCount = cards.filter((c) => c.isNew).length;
 
+    /* Ouverture 100% INSTANTANÉE au clic — aucune attente serveur bloquante */
     function handleTearPack() {
-        if (!readyToRip || stage !== 'sealed') return;
+        if (stage !== 'sealed') return;
         setStage('ripping');
         setTimeout(() => {
             setStage('cards');
-        }, 780);
+        }, 680);
     }
 
     function revealOne(idx: number) {
+        if (cards.length === 0) {
+            setQueuedIndices((prev) => new Set(prev).add(idx));
+            return;
+        }
+        const target = cards[idx];
         setRevealedIndices((prev) => {
             const next = new Set(prev);
             next.add(idx);
             return next;
         });
+
+        if (
+            target &&
+            (target.card.rarity === 'legendary' ||
+                target.card.rarity === 'mythic')
+        ) {
+            setSpotlightItem(target);
+        }
     }
 
     function revealAll() {
+        if (cards.length === 0) {
+            const all = new Set<number>();
+            for (let i = 0; i < totalSlots; i++) all.add(i);
+            setQueuedIndices(all);
+            return;
+        }
+
+        const unrevealedHigh = cards
+            .filter(
+                (it, idx) =>
+                    !revealedIndices.has(idx) &&
+                    (it.card.rarity === 'mythic' ||
+                        it.card.rarity === 'legendary')
+            )
+            .sort(
+                (a, b) =>
+                    RARITY_METADATA[b.card.rarity].rank -
+                    RARITY_METADATA[a.card.rarity].rank
+            )[0];
+
         cards.forEach((_, idx) => {
             setTimeout(() => {
                 setRevealedIndices((prev) => {
@@ -176,8 +439,14 @@ function PackOpeningCeremonyInner({
                     next.add(idx);
                     return next;
                 });
-            }, idx * 130);
+            }, idx * 110);
         });
+
+        if (unrevealedHigh) {
+            setTimeout(() => {
+                setSpotlightItem(unrevealedHigh);
+            }, 350);
+        }
     }
 
     return (
@@ -187,6 +456,16 @@ function PackOpeningCeremonyInner({
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 overflow-y-auto bg-[#05060a]/95 backdrop-blur-xl"
         >
+            {/* Animation plein écran Légendaire / Mythique */}
+            <AnimatePresence>
+                {spotlightItem && (
+                    <HighRaritySpotlightOverlay
+                        item={spotlightItem}
+                        onDismiss={() => setSpotlightItem(null)}
+                    />
+                )}
+            </AnimatePresence>
+
             <div
                 style={{
                     background: `radial-gradient(circle at 50% 38%, ${RARITY_GLOW_AURA[highestRarity]}, transparent 62%)`,
@@ -214,13 +493,13 @@ function PackOpeningCeremonyInner({
                             </div>
                             <p className="font-mono text-[11px] text-zinc-400">
                                 {stage === 'cards'
-                                    ? `${revealedIndices.size} / ${cards.length} cartes révélées`
-                                    : 'Sachet scellé • Prêt pour ouverture physique'}
+                                    ? `${revealedIndices.size} / ${totalSlots} cartes révélées`
+                                    : 'Clique sur le sachet pour déchirer immédiatement'}
                             </p>
                         </div>
                     </div>
 
-                    {stage !== 'ripping' && !isLoadingCards && (
+                    {stage !== 'ripping' && (
                         <button
                             type="button"
                             onClick={onClose}
@@ -244,7 +523,7 @@ function PackOpeningCeremonyInner({
                                             opacity: [0, 1, 0],
                                         }}
                                         transition={{
-                                            duration: 0.75,
+                                            duration: 0.65,
                                             ease: 'easeOut',
                                         }}
                                         style={{
@@ -271,7 +550,7 @@ function PackOpeningCeremonyInner({
                                             opacity: 0,
                                         }}
                                         transition={{
-                                            duration: 0.65,
+                                            duration: 0.6,
                                             ease: 'easeOut',
                                         }}
                                         style={{ background: vis.crimpGradient }}
@@ -290,16 +569,14 @@ function PackOpeningCeremonyInner({
                                               y: [0, -10, 160],
                                               opacity: [1, 1, 0],
                                           }
-                                        : readyToRip
-                                          ? {
-                                                y: [0, -8, 0],
-                                                rotate: [0, -0.8, 0.8, 0],
-                                            }
-                                          : { scale: [0.97, 1, 0.97] }
+                                        : {
+                                              y: [0, -8, 0],
+                                              rotate: [0, -0.8, 0.8, 0],
+                                          }
                                 }
                                 transition={
                                     stage === 'ripping'
-                                        ? { duration: 0.72, ease: 'easeInOut' }
+                                        ? { duration: 0.65, ease: 'easeInOut' }
                                         : {
                                               duration: 2.6,
                                               repeat: Infinity,
@@ -308,7 +585,7 @@ function PackOpeningCeremonyInner({
                                 }
                                 className="relative"
                             >
-                                {readyToRip && stage === 'sealed' && (
+                                {stage === 'sealed' && (
                                     <div
                                         onClick={handleTearPack}
                                         className="absolute -inset-x-5 top-5 z-40 flex items-center justify-between cursor-pointer group"
@@ -331,32 +608,22 @@ function PackOpeningCeremonyInner({
                                 />
                             </motion.div>
 
+                            {/* Bouton d'ouverture disponible INSTANTANÉMENT (0 attente) */}
                             <div className="mt-8 text-center space-y-3">
-                                {isLoadingCards ? (
-                                    <div className="inline-flex items-center gap-2.5 rounded-full border border-white/15 bg-white/[0.05] px-5 py-2.5 font-mono text-xs text-zinc-200">
-                                        <Sparkles className="w-4 h-4 text-amber-400 animate-spin" />
-                                        <span>
-                                            Extraction sécurisée depuis les Archives S.H.I.E.L.D...
-                                        </span>
-                                    </div>
-                                ) : (
-                                    <>
-                                        <button
-                                            id="rip-booster-confirm-btn"
-                                            type="button"
-                                            disabled={stage !== 'sealed'}
-                                            onClick={handleTearPack}
-                                            className={`inline-flex items-center gap-2.5 rounded-xl px-7 py-3.5 font-comic-display text-lg font-black tracking-wider shadow-2xl transition cursor-pointer ${vis.ctaGradient} ${vis.ctaText}`}
-                                        >
-                                            <Scissors className="w-5 h-5" />
-                                            <span>Déchirer la soudure du booster</span>
-                                        </button>
-                                        <p className="font-mono text-[11px] text-zinc-400">
-                                            Astuce : clique directement sur le sachet pour
-                                            l&apos;ouvrir
-                                        </p>
-                                    </>
-                                )}
+                                <button
+                                    id="rip-booster-confirm-btn"
+                                    type="button"
+                                    disabled={stage !== 'sealed'}
+                                    onClick={handleTearPack}
+                                    className={`inline-flex items-center gap-2.5 rounded-xl px-7 py-3.5 font-comic-display text-lg font-black tracking-wider shadow-2xl transition cursor-pointer ${vis.ctaGradient} ${vis.ctaText}`}
+                                >
+                                    <Scissors className="w-5 h-5" />
+                                    <span>Déchirer la soudure du booster</span>
+                                </button>
+                                <p className="font-mono text-[11px] text-zinc-400">
+                                    Astuce : clique directement sur le sachet pour
+                                    l&apos;ouvrir instantanément
+                                </p>
                             </div>
                         </div>
                     </div>
@@ -415,18 +682,18 @@ function PackOpeningCeremonyInner({
                             </div>
                         </div>
 
-                        <div
-                            className={`grid grid-cols-1 sm:grid-cols-2 ${
-                                cards.length === 3
-                                    ? 'lg:grid-cols-3 max-w-4xl mx-auto'
-                                    : 'md:grid-cols-3 lg:grid-cols-5'
-                            } gap-5`}
-                        >
-                            {cards.map((item, idx) => {
-                                const isRevealed = revealedIndices.has(idx);
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-5">
+                            {Array.from({ length: totalSlots }).map((_, idx) => {
+                                const item = cards[idx];
+                                const isRevealed =
+                                    Boolean(item) && revealedIndices.has(idx);
+                                const rarity: CardRarity = item
+                                    ? item.card.rarity
+                                    : 'common';
+
                                 return (
                                     <motion.div
-                                        key={`${item.card.id}-${idx}`}
+                                        key={item ? `${item.card.id}-${idx}` : `slot-${idx}`}
                                         initial={{
                                             opacity: 0,
                                             y: 40,
@@ -434,14 +701,14 @@ function PackOpeningCeremonyInner({
                                         }}
                                         animate={{ opacity: 1, y: 0, scale: 1 }}
                                         transition={{
-                                            delay: idx * 0.08,
+                                            delay: idx * 0.06,
                                             type: 'spring',
-                                            stiffness: 220,
+                                            stiffness: 240,
                                             damping: 20,
                                         }}
                                     >
                                         <AnimatePresence mode="wait">
-                                            {!isRevealed ? (
+                                            {!isRevealed || !item ? (
                                                 <motion.div
                                                     key="card-back"
                                                     exit={{
@@ -449,10 +716,10 @@ function PackOpeningCeremonyInner({
                                                         scale: 1.05,
                                                         opacity: 0,
                                                     }}
-                                                    transition={{ duration: 0.22 }}
+                                                    transition={{ duration: 0.2 }}
                                                 >
                                                     <MarvelCardBack
-                                                        rarity={item.card.rarity}
+                                                        rarity={rarity}
                                                         index={idx}
                                                         onFlip={() => revealOne(idx)}
                                                     />
@@ -462,7 +729,7 @@ function PackOpeningCeremonyInner({
                                                     key="card-front"
                                                     initial={{
                                                         rotateY: -90,
-                                                        scale: 1.06,
+                                                        scale: 1.08,
                                                         opacity: 0,
                                                     }}
                                                     animate={{
@@ -513,7 +780,6 @@ export function PackOpeningModal({
     packType,
     cards,
     isDemo = false,
-    isLoadingCards,
     canOpenAnother = false,
     openAnotherLabel,
     onOpenAnother,
@@ -528,7 +794,6 @@ export function PackOpeningModal({
                     packType={packType}
                     cards={cards}
                     isDemo={isDemo}
-                    isLoadingCards={isLoadingCards}
                     canOpenAnother={canOpenAnother}
                     openAnotherLabel={openAnotherLabel}
                     onOpenAnother={onOpenAnother}

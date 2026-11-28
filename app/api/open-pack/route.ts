@@ -38,12 +38,14 @@ export async function POST(request: Request) {
         const admin = createAdminSupabaseClient();
         const packDef = PACK_DEFINITIONS[packType];
 
-        // 2. Récupérer le profil du joueur
-        const { data: profile, error: profileError } = await admin
-            .from('profiles')
-            .select('*')
-            .eq('id', user.id)
-            .single();
+        // 2. Récupérer le profil du joueur et le catalogue de cartes en parallèle
+        const [
+            { data: profile, error: profileError },
+            { data: allCards, error: cardsError },
+        ] = await Promise.all([
+            admin.from('profiles').select('*').eq('id', user.id).single(),
+            admin.from('cards').select('*'),
+        ]);
 
         if (profileError || !profile) {
             return NextResponse.json(
@@ -84,11 +86,7 @@ export async function POST(request: Request) {
             updatedCredits = profile.credits - packDef.cost;
         }
 
-        // 4. Charger le catalogue des cartes Marvel et effectuer le tirage
-        const { data: allCards, error: cardsError } = await admin
-            .from('cards')
-            .select('*');
-
+        // 4. Vérifier le catalogue et effectuer le tirage
         if (cardsError || !allCards || allCards.length === 0) {
             return NextResponse.json(
                 { error: 'Catalogue de cartes vide.' },
@@ -126,15 +124,21 @@ export async function POST(request: Request) {
             }
         }
 
-        // 7. Sauvegarder l'inventaire dans Supabase
+        // 7. Sauvegarder l'inventaire et mettre à jour le profil en parallèle
+        const nowIso = new Date().toISOString();
+        const toInsert: Array<{ user_id: string; card_id: number; quantity: number }> = [];
+        const updatePromises: PromiseLike<unknown>[] = [];
+
         for (const [cardId, info] of existingMap.entries()) {
             if (info.id) {
-                await admin
-                    .from('user_cards')
-                    .update({ quantity: info.quantity, obtained_at: new Date().toISOString() })
-                    .eq('id', info.id);
+                updatePromises.push(
+                    admin
+                        .from('user_cards')
+                        .update({ quantity: info.quantity, obtained_at: nowIso })
+                        .eq('id', info.id)
+                );
             } else {
-                await admin.from('user_cards').insert({
+                toInsert.push({
                     user_id: user.id,
                     card_id: cardId,
                     quantity: info.quantity,
@@ -142,8 +146,11 @@ export async function POST(request: Request) {
             }
         }
 
-        // 8. Mettre à jour les crédits / timer du joueur
-        const { error: updateProfileError } = await admin
+        if (toInsert.length > 0) {
+            updatePromises.push(admin.from('user_cards').insert(toInsert));
+        }
+
+        const profileUpdatePromise = admin
             .from('profiles')
             .update({
                 credits: updatedCredits,
@@ -151,8 +158,10 @@ export async function POST(request: Request) {
             })
             .eq('id', user.id);
 
-        if (updateProfileError) {
-            throw updateProfileError;
+        const settled = await Promise.all([...updatePromises, profileUpdatePromise]);
+        const profileResult = settled[settled.length - 1] as { error?: unknown };
+        if (profileResult?.error) {
+            throw profileResult.error;
         }
 
         return NextResponse.json({

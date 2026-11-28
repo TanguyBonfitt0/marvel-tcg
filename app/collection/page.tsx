@@ -33,12 +33,14 @@ export default function CollectionPage() {
         supabaseReady
             ? new Map()
             : new Map<number, number>([
-                  [346, 2],
-                  [620, 1],
-                  [659, 1],
-                  [717, 3],
-                  [106, 1],
-                  [149, 2],
+                  [659, 2], // Thor (Mythique Comics #1)
+                  [346, 2], // Iron Man (Légendaire Gold Foil)
+                  [655, 1], // Thanos (Légendaire Gold Foil)
+                  [620, 1], // Spider-Man (Épique Violet)
+                  [222, 3], // Doctor Doom (Épique Violet)
+                  [106, 1], // Black Panther (Rare)
+                  [149, 2], // Captain America (Rare)
+                  [107, 1], // Black Widow (Commune)
               ])
     );
     const [loading, setLoading] = useState<boolean>(supabaseReady);
