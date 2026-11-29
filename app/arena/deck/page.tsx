@@ -11,51 +11,47 @@ import {
     resolveMarvelCardImage,
 } from '@/lib/marvel-catalog';
 import {
-    DEMO_HS_OWNED_INVENTORY,
+    DEMO_CONQUEST_OWNED_INVENTORY,
     loadDemoArenaDecks,
     saveDemoArenaDecks,
 } from '@/lib/arena-demo';
 import { DEMO_SELF_ID, DEMO_SELF_USERNAME } from '@/lib/trade-helpers';
+import { computeCardOvrScore, normalizeAlignment } from '@/services/locations';
 import {
-    computeEnergyCurve,
-    getCardBattleStats,
-    KEYWORD_METADATA,
-    normalizeAlignment,
-} from '@/services/card-battle-stats';
+    buildAuto6CardSquad,
+    canAddCardToSquad,
+    countSquadStats,
+    MAX_ELITE_85_CARDS,
+    MAX_NEUTRAL_MERCENARIES,
+    PLAYABLE_CAMP_RULES,
+    REVEAL_POWER_METADATA,
+    resolveRevealPower,
+    SQUAD_SIZE,
+    validate6CardSquad,
+} from '@/services/conquest-engine';
 import {
-    buildAuto12CardDeck,
-    CAMP_DECK_RULES,
-    canAddCardTo12Deck,
-    countAlignments,
-    DECK_SIZE,
-    MAX_COPIES_PER_CARD,
-    validate12CardDeck,
-} from '@/services/hearthstone-engine';
-import {
-    detectDeckSynergyProgress,
-    formatBoardBonusLabel,
+    detectSquadSynergyProgress,
     getCardSynergyIds,
     SYNERGY_DEFINITIONS,
 } from '@/services/synergies';
+import { RevealPowerMiniIcon } from '@/components/arena/ConquestLocationColumn';
 import { Navbar } from '@/components/ui/Navbar';
 import { CardDetailModal } from '@/components/cards/CardDetailModal';
+import { CARD_RARITY_THEME } from '@/components/cards/MarvelCard';
 import {
-    AlignmentCamp,
     ArenaDeck,
-    BattleKeyword,
     MarvelCard,
+    PlayableCamp,
     PlayerProfile,
+    RevealPowerId,
     SynergyId,
 } from '@/types/tcg';
 import {
     AlertCircle,
     ArrowLeft,
-    BarChart3,
     BookOpen,
     CheckCircle2,
     Eye,
-    Heart,
-    Minus,
     Plus,
     Save,
     Search,
@@ -63,78 +59,74 @@ import {
     Sparkles,
     Swords,
     Trash2,
+    Users,
     Wand2,
+    X,
 } from 'lucide-react';
 
-type EnergyBracketFilter = 'all' | '1-3' | '4-6' | '7-9';
+type OvrTierFilter = 'all' | 't1_65' | 'mid_66_84' | 'elite_85';
+type AlignViewFilter = 'compatible' | 'camp_only' | 'mercenaries';
 
-export default function HearthstoneDeckbuilderPage() {
+export default function SquadBuilderPage() {
     const router = useRouter();
     const supabaseReady = isSupabaseConfigured();
 
-    const initialDemoDecks = useMemo(
-        () => (supabaseReady ? [] : loadDemoArenaDecks()),
-        [supabaseReady]
-    );
-    const initialDemoOwned = useMemo(
-        () =>
-            supabaseReady
-                ? []
-                : DEMO_HS_OWNED_INVENTORY.map((entry) => {
-                      const card = MARVEL_CARD_BY_ID.get(entry.cardId);
-                      return card ? { card, quantity: entry.quantity } : null;
-                  }).filter(
-                      (x): x is { card: MarvelCard; quantity: number } =>
-                          Boolean(x)
-                  ),
-        [supabaseReady]
-    );
-
+    const [loading, setLoading] = useState<boolean>(supabaseReady);
+    const [saving, setSaving] = useState<boolean>(false);
     const [viewerProfile, setViewerProfile] = useState<PlayerProfile | null>(
         null
     );
+    const [catalogCards, setCatalogCards] =
+        useState<MarvelCard[]>(MARVEL_CATALOG);
+
     const [ownedCollection, setOwnedCollection] = useState<
         Array<{ card: MarvelCard; quantity: number }>
-    >(() => initialDemoOwned);
-    const [savedDecks, setSavedDecks] = useState<ArenaDeck[]>(
-        () => initialDemoDecks
-    );
-    const [loading, setLoading] = useState<boolean>(supabaseReady);
-
-    // État du deck 12 cartes en édition
-    const [editingDeckId, setEditingDeckId] = useState<string | null>(
-        () => initialDemoDecks[0]?.id ?? null
-    );
-    const [deckName, setDeckName] = useState<string>(
-        () => initialDemoDecks[0]?.name ?? 'Rassemblement Avengers'
-    );
-    const [camp, setCamp] = useState<AlignmentCamp>(
-        () => initialDemoDecks[0]?.camp ?? 'good'
-    );
-    const [deckCardIds, setDeckCardIds] = useState<number[]>(
-        () => initialDemoDecks[0]?.cardIds ?? []
+    >(() =>
+        supabaseReady
+            ? []
+            : DEMO_CONQUEST_OWNED_INVENTORY.map((item) => {
+                  const card = MARVEL_CARD_BY_ID.get(item.cardId);
+                  return card ? { card, quantity: item.quantity } : null;
+              }).filter(
+                  (x): x is { card: MarvelCard; quantity: number } =>
+                      Boolean(x)
+              )
     );
 
-    // Filtres collection
-    const [searchQuery, setSearchQuery] = useState('');
-    const [bracketFilter, setBracketFilter] =
-        useState<EnergyBracketFilter>('all');
-    const [keywordFilter, setKeywordFilter] = useState<'all' | BattleKeyword>(
-        'all'
+    const [savedDecks, setSavedDecks] = useState<ArenaDeck[]>(() =>
+        supabaseReady ? [] : loadDemoArenaDecks()
     );
-    const [synergyFilter, setSynergyFilter] = useState<'all' | SynergyId>(
-        'all'
-    );
-    const [alignFilter, setAlignFilter] = useState<
-        'compatible' | AlignmentCamp
-    >('compatible');
-    const [showGuide, setShowGuide] = useState(false);
 
-    const [saving, setSaving] = useState(false);
+    const [editingDeckId, setEditingDeckId] = useState<string | null>(() => {
+        if (supabaseReady) return null;
+        return loadDemoArenaDecks()[0]?.id ?? null;
+    });
+    const [squadName, setSquadName] = useState<string>(() => {
+        if (supabaseReady) return 'Escouade Avengers';
+        return loadDemoArenaDecks()[0]?.name ?? 'Escouade Avengers';
+    });
+    const [camp, setCamp] = useState<PlayableCamp>(() => {
+        if (supabaseReady) return 'good';
+        return loadDemoArenaDecks()[0]?.camp ?? 'good';
+    });
+    const [squadCardIds, setSquadCardIds] = useState<number[]>(() => {
+        if (supabaseReady) return [];
+        return loadDemoArenaDecks()[0]?.cardIds ?? [];
+    });
+
+    // Filtres de recherche dans la collection
+    const [searchQuery, setSearchQuery] = useState<string>('');
+    const [ovrFilter, setOvrFilter] = useState<OvrTierFilter>('all');
+    const [powerFilter, setPowerFilter] = useState<'all' | RevealPowerId>('all');
+    const [synergyFilter, setSynergyFilter] = useState<'all' | SynergyId>('all');
+    const [alignFilter, setAlignFilter] =
+        useState<AlignViewFilter>('compatible');
+
     const [feedback, setFeedback] = useState<{
         type: 'success' | 'error';
         text: string;
     } | null>(null);
+    const [showRulesModal, setShowRulesModal] = useState<boolean>(false);
     const [zoomedCard, setZoomedCard] = useState<MarvelCard | null>(null);
 
     useEffect(() => {
@@ -142,45 +134,43 @@ export default function HearthstoneDeckbuilderPage() {
         let cancelled = false;
 
         fetch('/api/arena/decks', { cache: 'no-store' })
-            .then(async (res) => {
+            .then((res) => {
                 if (res.status === 401) {
                     router.push('/login');
-                    return;
+                    return null;
                 }
-                const data = (await res.json()) as {
-                    decks?: ArenaDeck[];
-                    ownedCollection?: Array<{
-                        card: MarvelCard;
-                        quantity: number;
-                    }>;
-                    viewerProfile?: PlayerProfile | null;
-                };
-                if (cancelled) return;
+                return res.json();
+            })
+            .then((data) => {
+                if (!data || cancelled) return;
 
-                const loadedOwned = data.ownedCollection || [];
-                const loadedDecks = data.decks || [];
-
-                setOwnedCollection(loadedOwned);
-                setSavedDecks(loadedDecks);
-                setViewerProfile(data.viewerProfile ?? null);
-
-                if (loadedDecks[0]) {
-                    const first = loadedDecks[0];
-                    setEditingDeckId(first.id);
-                    setDeckName(first.name);
-                    setCamp(first.camp);
-                    setDeckCardIds(first.cardIds);
+                if (data.viewerProfile) {
+                    setViewerProfile(data.viewerProfile as PlayerProfile);
                 }
+                if (
+                    Array.isArray(data.catalogCards) &&
+                    data.catalogCards.length > 0
+                ) {
+                    setCatalogCards(data.catalogCards);
+                }
+                if (Array.isArray(data.ownedCollection)) {
+                    setOwnedCollection(data.ownedCollection);
+                }
+
+                const decks: ArenaDeck[] = Array.isArray(data.decks)
+                    ? data.decks
+                    : [];
+                setSavedDecks(decks);
+
+                if (decks[0]) {
+                    setEditingDeckId(decks[0].id);
+                    setSquadName(decks[0].name);
+                    setCamp(decks[0].camp);
+                    setSquadCardIds(decks[0].cardIds);
+                }
+                setLoading(false);
             })
             .catch(() => {
-                if (!cancelled) {
-                    setFeedback({
-                        type: 'error',
-                        text: 'Impossible de charger ta collection.',
-                    });
-                }
-            })
-            .finally(() => {
                 if (!cancelled) setLoading(false);
             });
 
@@ -189,103 +179,85 @@ export default function HearthstoneDeckbuilderPage() {
         };
     }, [supabaseReady, router]);
 
-    const cardById = useMemo(() => {
+    const cardMap = useMemo(() => {
         const m = new Map<number, MarvelCard>();
-        for (const c of MARVEL_CATALOG) m.set(c.id, c);
-        for (const entry of ownedCollection) m.set(entry.card.id, entry.card);
+        for (const c of catalogCards) m.set(c.id, c);
+        for (const { card } of ownedCollection) m.set(card.id, card);
         return m;
-    }, [ownedCollection]);
+    }, [catalogCards, ownedCollection]);
 
-    const ownedQuantityMap = useMemo(() => {
-        const m = new Map<number, number>();
-        for (const entry of ownedCollection) {
-            m.set(entry.card.id, entry.quantity);
-        }
-        return m;
-    }, [ownedCollection]);
+    const ownedCardIds = useMemo(
+        () => new Set(ownedCollection.map((x) => x.card.id)),
+        [ownedCollection]
+    );
 
-    const deckCards = useMemo(
+    const squadCards = useMemo(
         () =>
-            deckCardIds
-                .map((id) => cardById.get(id))
+            squadCardIds
+                .map((id) => cardMap.get(id) || MARVEL_CARD_BY_ID.get(id))
                 .filter((c): c is MarvelCard => Boolean(c)),
-        [deckCardIds, cardById]
+        [squadCardIds, cardMap]
     );
 
-    const copiesInDeckMap = useMemo(() => {
-        const m = new Map<number, number>();
-        for (const id of deckCardIds) {
-            m.set(id, (m.get(id) || 0) + 1);
-        }
-        return m;
-    }, [deckCardIds]);
-
-    const groupedDeckRows = useMemo(() => {
-        const rows: Array<{
-            card: MarvelCard;
-            count: number;
-            stats: ReturnType<typeof getCardBattleStats>;
-        }> = [];
-        for (const [cardId, count] of copiesInDeckMap.entries()) {
-            const card = cardById.get(cardId);
-            if (!card) continue;
-            rows.push({
-                card,
-                count,
-                stats: getCardBattleStats(card),
-            });
-        }
-        return rows.sort(
-            (a, b) =>
-                a.stats.cost - b.stats.cost ||
-                a.card.name.localeCompare(b.card.name, 'fr')
-        );
-    }, [copiesInDeckMap, cardById]);
-
-    const curve = useMemo(() => computeEnergyCurve(deckCards), [deckCards]);
-    const alignCounts = useMemo(() => countAlignments(deckCards), [deckCards]);
-    const synergyProgress = useMemo(
-        () => detectDeckSynergyProgress(deckCards),
-        [deckCards]
+    const squadStats = useMemo(
+        () => countSquadStats(squadCards),
+        [squadCards]
     );
+
     const validation = useMemo(
-        () => validate12CardDeck(deckCards, camp, ownedQuantityMap),
-        [deckCards, camp, ownedQuantityMap]
+        () => validate6CardSquad(squadCards, camp, ownedCardIds),
+        [squadCards, camp, ownedCardIds]
     );
 
-    function handleSelectSavedDeck(d: ArenaDeck) {
-        setFeedback(null);
-        setEditingDeckId(d.id);
-        setDeckName(d.name);
-        setCamp(d.camp);
-        setDeckCardIds(d.cardIds);
-    }
+    const synergyProgress = useMemo(
+        () => detectSquadSynergyProgress(squadCards),
+        [squadCards]
+    );
 
-    function handleNewDeck() {
-        setFeedback(null);
-        setEditingDeckId(null);
-        setDeckName(`Deck #${savedDecks.length + 1}`);
-        setDeckCardIds([]);
-    }
-
-    function handleChangeCamp(nextCamp: AlignmentCamp) {
+    function handleSwitchCamp(nextCamp: PlayableCamp) {
         setFeedback(null);
         setCamp(nextCamp);
-
-        const kept: MarvelCard[] = [];
-        for (const c of deckCards) {
-            const qty = ownedQuantityMap.get(c.id) || 1;
-            if (canAddCardTo12Deck(kept, c, nextCamp, qty).allowed) {
-                kept.push(c);
-            }
-        }
-        setDeckCardIds(kept.map((c) => c.id));
+        // Conserver uniquement les cartes compatibles avec le nouveau camp (cartes du camp + mercenaires Neutral <= 2)
+        let keptNeutrals = 0;
+        const nextIds = squadCards
+            .filter((c) => {
+                const a = normalizeAlignment(c.alignment);
+                if (a === nextCamp) return true;
+                if (a === 'neutral' && keptNeutrals < MAX_NEUTRAL_MERCENARIES) {
+                    keptNeutrals += 1;
+                    return true;
+                }
+                return false;
+            })
+            .map((c) => c.id);
+        setSquadCardIds(nextIds);
     }
 
-    function handleAddCopy(card: MarvelCard) {
+    function handleLoadSavedSquad(deck: ArenaDeck) {
         setFeedback(null);
-        const ownedQty = ownedQuantityMap.get(card.id) || 0;
-        const check = canAddCardTo12Deck(deckCards, card, camp, ownedQty);
+        setEditingDeckId(deck.id);
+        setSquadName(deck.name);
+        setCamp(deck.camp);
+        setSquadCardIds(deck.cardIds);
+    }
+
+    function handleNewSquad() {
+        setFeedback(null);
+        setEditingDeckId(null);
+        setSquadName(
+            camp === 'good' ? 'Nouvelle Escouade Héros' : 'Nouvelle Cabal Vilains'
+        );
+        setSquadCardIds([]);
+    }
+
+    function handleToggleCard(card: MarvelCard) {
+        setFeedback(null);
+        if (squadCardIds.includes(card.id)) {
+            setSquadCardIds((prev) => prev.filter((id) => id !== card.id));
+            return;
+        }
+
+        const check = canAddCardToSquad(squadCards, card, camp);
         if (!check.allowed) {
             setFeedback({
                 type: 'error',
@@ -293,139 +265,125 @@ export default function HearthstoneDeckbuilderPage() {
             });
             return;
         }
-        setDeckCardIds((prev) => [...prev, card.id]);
-    }
-
-    function handleRemoveOneCopy(cardId: number) {
-        setFeedback(null);
-        setDeckCardIds((prev) => {
-            const idx = prev.lastIndexOf(cardId);
-            if (idx === -1) return prev;
-            const copy = [...prev];
-            copy.splice(idx, 1);
-            return copy;
-        });
+        setSquadCardIds((prev) => [...prev, card.id]);
     }
 
     function handleAutoComplete() {
         setFeedback(null);
-        const built = buildAuto12CardDeck(ownedCollection, camp, true);
+        const built = buildAuto6CardSquad(
+            ownedCollection.map((x) => x.card),
+            camp,
+            true
+        );
         if (!built) {
             setFeedback({
                 type: 'error',
-                text: `Pas assez de cartes possédées pour compléter un deck de 12 cartes en ${CAMP_DECK_RULES[camp].label}.`,
+                text: `Tu n’as pas encore assez de cartes débloquées pour former une escouade de ${SQUAD_SIZE} cartes en ${PLAYABLE_CAMP_RULES[camp].label}.`,
             });
             return;
         }
-        setDeckCardIds(built.map((c) => c.id));
+        setSquadCardIds(built.map((c) => c.id));
         setFeedback({
             type: 'success',
-            text: `Deck 12 cartes équilibré généré (coût moyen ${
-                computeEnergyCurve(built).averageCost
-            } ⚡) !`,
+            text: `Escouade tactique de 6 cartes générée (moy. ${
+                countSquadStats(built).averageOvr
+            } OVR) !`,
         });
     }
 
-    async function handleSaveDeck(andBattle: boolean = false) {
+    async function handleSaveSquad(andPlay: boolean = false) {
         setFeedback(null);
         if (!validation.valid) {
             setFeedback({
                 type: 'error',
-                text:
-                    validation.errors[0] ||
-                    'Ton deck de 12 cartes n’est pas encore valide.',
-            });
-            return;
-        }
-
-        if (!supabaseReady) {
-            const nextDeck: ArenaDeck = {
-                id: editingDeckId || `demo-hs-${Date.now()}`,
-                userId: DEMO_SELF_ID,
-                username: DEMO_SELF_USERNAME,
-                name: deckName.trim() || 'Deck Tactique',
-                camp,
-                cardIds: deckCardIds,
-                averageCost: curve.averageCost,
-                updatedAt: new Date().toISOString(),
-            };
-            const updatedList = [
-                nextDeck,
-                ...savedDecks.filter((d) => d.id !== nextDeck.id),
-            ].slice(0, 6);
-            setSavedDecks(updatedList);
-            setEditingDeckId(nextDeck.id);
-            saveDemoArenaDecks(updatedList);
-
-            if (andBattle) {
-                router.push(
-                    `/arena/battle?deckId=${encodeURIComponent(nextDeck.id)}`
-                );
-                return;
-            }
-            setFeedback({
-                type: 'success',
-                text: `Deck « ${nextDeck.name} » sauvegardé (12/12 cartes) !`,
+                text: validation.errors[0] || 'Escouade incomplète.',
             });
             return;
         }
 
         setSaving(true);
         try {
+            if (!supabaseReady) {
+                const saved: ArenaDeck = {
+                    id: editingDeckId || `demo-squad-${Date.now()}`,
+                    userId: DEMO_SELF_ID,
+                    username: DEMO_SELF_USERNAME,
+                    name: squadName.trim() || 'Escouade Tactique',
+                    camp,
+                    cardIds: squadCardIds,
+                    averageOvr: squadStats.averageOvr,
+                    updatedAt: new Date().toISOString(),
+                };
+                const updatedList = editingDeckId
+                    ? savedDecks.map((d) => (d.id === editingDeckId ? saved : d))
+                    : [saved, ...savedDecks];
+                setSavedDecks(updatedList);
+                setEditingDeckId(saved.id);
+                saveDemoArenaDecks(updatedList);
+                setFeedback({
+                    type: 'success',
+                    text: 'Escouade sauvegardée !',
+                });
+                if (andPlay) {
+                    router.push(
+                        `/arena/battle?deckId=${encodeURIComponent(saved.id)}&difficulty=veteran`
+                    );
+                }
+                return;
+            }
+
             const res = await fetch('/api/arena/decks', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     id: editingDeckId,
-                    name: deckName.trim() || 'Deck Tactique',
+                    name: squadName.trim() || 'Escouade Tactique',
                     camp,
-                    cardIds: deckCardIds,
+                    cardIds: squadCardIds,
                 }),
             });
-            const data = (await res.json()) as {
-                deck?: ArenaDeck;
-                error?: string;
-            };
-            if (!res.ok || !data.deck) {
-                throw new Error(data.error || 'Échec de sauvegarde.');
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data.error || 'Erreur lors de la sauvegarde.');
             }
 
-            const saved = data.deck;
-            setSavedDecks((prev) => [
-                saved,
-                ...prev.filter((d) => d.id !== saved.id),
-            ]);
+            const saved = data.deck as ArenaDeck;
+            setSavedDecks((prev) => {
+                const exists = prev.some((d) => d.id === saved.id);
+                return exists
+                    ? prev.map((d) => (d.id === saved.id ? saved : d))
+                    : [saved, ...prev];
+            });
             setEditingDeckId(saved.id);
-
-            if (andBattle) {
-                router.push(
-                    `/arena/battle?deckId=${encodeURIComponent(saved.id)}`
-                );
-                return;
-            }
             setFeedback({
                 type: 'success',
-                text: `Deck « ${saved.name} » sauvegardé avec succès !`,
+                text: 'Escouade de 6 cartes enregistrée avec succès !',
             });
+
+            if (andPlay) {
+                router.push(
+                    `/arena/battle?deckId=${encodeURIComponent(saved.id)}&difficulty=veteran`
+                );
+            }
         } catch (err) {
             setFeedback({
                 type: 'error',
                 text:
                     err instanceof Error
                         ? err.message
-                        : 'Erreur lors de la sauvegarde.',
+                        : 'Impossible de sauvegarder l’escouade.',
             });
         } finally {
             setSaving(false);
         }
     }
 
-    async function handleDeleteDeck(deckId: string) {
+    async function handleDeleteSquad(deckId: string) {
         if (!supabaseReady) {
-            const rest = savedDecks.filter((d) => d.id !== deckId);
-            setSavedDecks(rest);
-            saveDemoArenaDecks(rest);
-            if (editingDeckId === deckId) handleNewDeck();
+            const nextList = savedDecks.filter((d) => d.id !== deckId);
+            setSavedDecks(nextList);
+            saveDemoArenaDecks(nextList);
+            if (editingDeckId === deckId) handleNewSquad();
             return;
         }
 
@@ -434,9 +392,9 @@ export default function HearthstoneDeckbuilderPage() {
             { method: 'DELETE' }
         );
         if (res.ok) {
-            const rest = savedDecks.filter((d) => d.id !== deckId);
-            setSavedDecks(rest);
-            if (editingDeckId === deckId) handleNewDeck();
+            const nextList = savedDecks.filter((d) => d.id !== deckId);
+            setSavedDecks(nextList);
+            if (editingDeckId === deckId) handleNewSquad();
         }
     }
 
@@ -447,80 +405,74 @@ export default function HearthstoneDeckbuilderPage() {
             .map(({ card, quantity }) => ({
                 card,
                 quantity,
-                stats: getCardBattleStats(card),
+                ovr: computeCardOvrScore(card),
+                revealPower: resolveRevealPower(card),
+                alignment: normalizeAlignment(card.alignment),
             }))
-            .filter(({ card, stats }) => {
-                const a = normalizeAlignment(card.alignment);
+            .filter(({ card, ovr, revealPower, alignment }) => {
                 if (alignFilter === 'compatible') {
-                    if (camp === 'good' && a === 'bad') return false;
-                    if (camp === 'bad' && a === 'good') return false;
-                } else if (a !== alignFilter) {
+                    if (alignment !== camp && alignment !== 'neutral') {
+                        return false;
+                    }
+                } else if (alignFilter === 'camp_only') {
+                    if (alignment !== camp) return false;
+                } else if (alignFilter === 'mercenaries') {
+                    if (alignment !== 'neutral') return false;
+                }
+
+                if (ovrFilter === 't1_65' && ovr > 65) return false;
+                if (ovrFilter === 'mid_66_84' && (ovr <= 65 || ovr >= 85)) {
+                    return false;
+                }
+                if (ovrFilter === 'elite_85' && ovr < 85) return false;
+
+                if (powerFilter !== 'all' && revealPower !== powerFilter) {
                     return false;
                 }
 
-                if (bracketFilter === '1-3' && stats.cost > 3) return false;
-                if (
-                    bracketFilter === '4-6' &&
-                    (stats.cost < 4 || stats.cost > 6)
-                ) {
-                    return false;
+                if (synergyFilter !== 'all') {
+                    const syns = getCardSynergyIds(card);
+                    if (!syns.includes(synergyFilter)) return false;
                 }
-                if (bracketFilter === '7-9' && stats.cost < 7) return false;
 
-                if (
-                    keywordFilter !== 'all' &&
-                    stats.keyword !== keywordFilter
-                ) {
-                    return false;
+                if (q) {
+                    const hay = `${card.name} ${card.full_name || ''}`.toLowerCase();
+                    if (!hay.includes(q)) return false;
                 }
-                if (
-                    synergyFilter !== 'all' &&
-                    !getCardSynergyIds(card).includes(synergyFilter)
-                ) {
-                    return false;
-                }
-                if (
-                    q &&
-                    !card.name.toLowerCase().includes(q) &&
-                    !(card.full_name || '').toLowerCase().includes(q)
-                ) {
-                    return false;
-                }
+
                 return true;
             })
-            .sort(
-                (a, b) =>
-                    a.stats.cost - b.stats.cost ||
-                    b.stats.ovr - a.stats.ovr
-            );
+            .sort((a, b) => b.ovr - a.ovr || a.card.name.localeCompare(b.card.name));
     }, [
         ownedCollection,
         camp,
         alignFilter,
-        bracketFilter,
-        keywordFilter,
+        ovrFilter,
+        powerFilter,
         synergyFilter,
         searchQuery,
     ]);
 
+    const mainCampCount = camp === 'good' ? squadStats.good : squadStats.bad;
+
     return (
-        <div className="min-h-screen flex flex-col">
+        <div className="min-h-screen bg-[#07090f] text-white">
             <Navbar
                 username={
                     viewerProfile?.username ??
-                    (!supabaseReady ? DEMO_SELF_USERNAME : null)
+                    (supabaseReady ? null : DEMO_SELF_USERNAME)
                 }
-                credits={viewerProfile?.credits ?? (!supabaseReady ? 1250 : 0)}
+                credits={
+                    viewerProfile?.credits ?? (supabaseReady ? null : 1250)
+                }
                 isLoggedIn={Boolean(viewerProfile) || !supabaseReady}
             />
 
-            <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 space-y-6">
-                {/* En-tête Deckbuilder 12 cartes */}
-                <section className="surface-vault relative overflow-hidden rounded-2xl border border-white/15 p-5 sm:p-6">
-                    <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#ec1d24] via-amber-400 to-sky-400" />
-
-                    <div className="flex flex-wrap items-center justify-between gap-4">
-                        <div className="space-y-1">
+            <main className="mx-auto max-w-7xl px-4 sm:px-6 py-6 space-y-6">
+                {/* En-tête du Deckbuilder d'Escouade 6 Cartes */}
+                <section className="rounded-3xl border border-white/15 bg-zinc-950/90 p-5 sm:p-6 shadow-2xl space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
                             <Link
                                 href="/arena"
                                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-white transition"
@@ -528,35 +480,43 @@ export default function HearthstoneDeckbuilderPage() {
                                 <ArrowLeft className="h-3.5 w-3.5" />
                                 <span>Retour au Hub de l’Arène</span>
                             </Link>
-                            <h1 className="font-comic-display text-2xl sm:text-3xl font-black uppercase tracking-wide text-white">
-                                Deckbuilder Battleworld (12 Cartes • Max 2 Copies)
+                            <h1 className="mt-1 font-comic-display text-2xl sm:text-3xl font-black uppercase tracking-wide text-white">
+                                Composition d’Escouade (6 Cartes • 3 Lieux)
                             </h1>
+                            <p className="mt-0.5 text-xs sm:text-sm text-zinc-400">
+                                Choisis ton camp (Héros ou Vilains), recrute jusqu’à 2
+                                mercenaires Anti-Héros (Neutral) et respecte l’équilibrage :{' '}
+                                <strong className="text-amber-300">
+                                    max {MAX_ELITE_85_CARDS} cartes de 85+ OVR
+                                </strong>
+                                .
+                            </p>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2.5">
+                        <div className="flex flex-wrap items-center gap-2">
                             <button
                                 type="button"
-                                onClick={() => setShowGuide((v) => !v)}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-purple-400/40 bg-purple-500/15 px-3.5 py-2.5 text-xs font-bold text-purple-200 hover:bg-purple-500/25 cursor-pointer"
+                                onClick={() => setShowRulesModal((v) => !v)}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-purple-400/45 bg-purple-500/15 hover:bg-purple-500/25 px-3.5 py-2 text-xs font-bold text-purple-200 transition cursor-pointer"
                             >
                                 <BookOpen className="h-4 w-4" />
-                                <span>Mots-Clés & Ententes</span>
+                                <span>Pouvoirs & Ententes</span>
                             </button>
 
                             <button
                                 type="button"
                                 onClick={handleAutoComplete}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/45 bg-amber-500/15 px-3.5 py-2.5 text-xs font-bold text-amber-200 hover:bg-amber-500/25 cursor-pointer"
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/50 bg-amber-500/15 hover:bg-amber-500/25 px-3.5 py-2 text-xs font-bold text-amber-200 transition cursor-pointer"
                             >
                                 <Wand2 className="h-4 w-4" />
-                                <span>Auto-Compléter (12)</span>
+                                <span>Auto-Compléter (6)</span>
                             </button>
 
                             <button
                                 type="button"
                                 disabled={!validation.valid || saving}
-                                onClick={() => void handleSaveDeck(true)}
-                                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#ec1d24] via-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 disabled:opacity-40 px-4 py-2.5 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-white shadow-lg cursor-pointer"
+                                onClick={() => void handleSaveSquad(true)}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#ec1d24] to-amber-500 disabled:opacity-40 px-4 py-2 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-lg cursor-pointer hover:brightness-110"
                             >
                                 <Swords className="h-4 w-4" />
                                 <span>Sauvegarder & Jouer</span>
@@ -564,189 +524,168 @@ export default function HearthstoneDeckbuilderPage() {
                         </div>
                     </div>
 
-                    {/* Liste des decks enregistrés */}
-                    <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 pt-4">
-                        <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
-                            Decks :
+                    {/* Onglets des escouades sauvegardées */}
+                    <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
+                        <span className="font-mono text-[11px] uppercase text-zinc-400">
+                            Escouades :
                         </span>
-                        {savedDecks.map((d) => (
-                            <div
-                                key={d.id}
-                                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold ${
-                                    editingDeckId === d.id
-                                        ? 'border-[#ec1d24] bg-[#ec1d24]/20 text-white'
-                                        : 'border-white/10 bg-white/[0.04] text-zinc-300'
-                                }`}
-                            >
-                                <button
-                                    type="button"
-                                    onClick={() => handleSelectSavedDeck(d)}
-                                    className="cursor-pointer"
+                        {savedDecks.map((d) => {
+                            const active = editingDeckId === d.id;
+                            return (
+                                <div
+                                    key={d.id}
+                                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition ${
+                                        active
+                                            ? 'border-[#ec1d24] bg-[#ec1d24]/20 text-white'
+                                            : 'border-white/15 bg-zinc-900 text-zinc-300 hover:border-white/30'
+                                    }`}
                                 >
-                                    {d.name}{' '}
-                                    <span className="font-mono text-[10px] text-sky-300">
-                                        ({d.averageCost}⚡ moy.)
-                                    </span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => void handleDeleteDeck(d.id)}
-                                    className="ml-1 text-zinc-500 hover:text-red-400 cursor-pointer"
-                                >
-                                    <Trash2 className="h-3 w-3" />
-                                </button>
-                            </div>
-                        ))}
+                                    <button
+                                        type="button"
+                                        onClick={() => handleLoadSavedSquad(d)}
+                                        className="cursor-pointer"
+                                    >
+                                        {d.name}{' '}
+                                        <span className="font-mono text-[10px] text-sky-300">
+                                            ({d.averageOvr} OVR moy.)
+                                        </span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            void handleDeleteSquad(d.id)
+                                        }
+                                        title="Supprimer cette escouade"
+                                        className="text-zinc-400 hover:text-red-400 cursor-pointer"
+                                    >
+                                        <Trash2 className="h-3 w-3" />
+                                    </button>
+                                </div>
+                            );
+                        })}
+
                         <button
                             type="button"
-                            onClick={handleNewDeck}
-                            className="inline-flex items-center gap-1 rounded-xl border border-dashed border-white/20 px-3 py-1.5 text-xs font-bold text-zinc-300 hover:text-white cursor-pointer"
+                            onClick={handleNewSquad}
+                            className="inline-flex items-center gap-1 rounded-full border border-dashed border-white/25 hover:border-white/45 px-3 py-1 text-xs font-semibold text-zinc-300 cursor-pointer"
                         >
                             <Plus className="h-3.5 w-3.5" />
-                            <span>Nouveau Deck</span>
+                            <span>Nouvelle Escouade</span>
                         </button>
                     </div>
 
-                    {/* Guide des 5 Mots-Clés & 7 Ententes de Plateau */}
-                    {showGuide && (
-                        <div className="mt-4 space-y-4 rounded-xl border border-purple-400/25 bg-black/65 p-4">
-                            <div>
-                                <p className="mb-2 font-mono text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                                    Les 5 Mots-Clés Signature (selon la stat
-                                    dominante)
-                                </p>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-                                    {Object.values(KEYWORD_METADATA).map(
-                                        (kw) => (
-                                            <div
-                                                key={kw.id}
-                                                className="rounded-lg border border-white/10 bg-white/[0.03] p-2.5"
-                                            >
-                                                <span
-                                                    className={`inline-block rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${kw.badgeClass}`}
-                                                >
-                                                    {kw.label} (
-                                                    {kw.dominantSource})
-                                                </span>
-                                                <p className="mt-1.5 text-[11px] text-zinc-300 leading-snug">
-                                                    {kw.fullDesc}
-                                                </p>
-                                            </div>
-                                        )
-                                    )}
-                                </div>
-                            </div>
-
-                            <div>
-                                <p className="mb-2 font-mono text-[10px] font-bold uppercase tracking-wider text-purple-300">
-                                    Les 7 Ententes de Plateau (actives dès que
-                                    2+ membres sont en vie ensemble sur le
-                                    terrain)
-                                </p>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                                    {SYNERGY_DEFINITIONS.map((syn) => (
-                                        <div
-                                            key={syn.id}
-                                            className="rounded-lg border border-white/10 bg-white/[0.03] p-2.5 space-y-1"
-                                        >
-                                            <p className="font-comic-display text-xs font-bold uppercase text-white">
-                                                {syn.name}
-                                            </p>
-                                            {syn.tiers.map((t) => (
-                                                <p
-                                                    key={t.tierLabel}
-                                                    className="font-mono text-[10px] text-emerald-300"
-                                                >
-                                                    {t.minCount}+ sur le terrain
-                                                    :{' '}
-                                                    {formatBoardBonusLabel(
-                                                        t.atkBonus,
-                                                        t.hpBonus
-                                                    )}
-                                                </p>
-                                            ))}
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
+                    {feedback && (
+                        <div
+                            className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold ${
+                                feedback.type === 'success'
+                                    ? 'border-emerald-400/50 bg-emerald-950/60 text-emerald-200'
+                                    : 'border-red-400/50 bg-red-950/60 text-red-200'
+                            }`}
+                        >
+                            {feedback.type === 'success' ? (
+                                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                            ) : (
+                                <AlertCircle className="h-4 w-4 shrink-0" />
+                            )}
+                            <span>{feedback.text}</span>
                         </div>
                     )}
                 </section>
 
-                {feedback && (
-                    <div
-                        className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-xs sm:text-sm font-semibold ${
-                            feedback.type === 'success'
-                                ? 'border-emerald-400/45 bg-emerald-950/45 text-emerald-200'
-                                : 'border-red-400/45 bg-red-950/45 text-red-200'
-                        }`}
-                    >
-                        {feedback.type === 'success' ? (
-                            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-                        ) : (
-                            <AlertCircle className="h-4 w-4 text-red-400 shrink-0" />
-                        )}
-                        <span>{feedback.text}</span>
-                    </div>
+                {/* Aide-mémoire repliable des Pouvoirs de Révélation & Ententes */}
+                {showRulesModal && (
+                    <section className="rounded-3xl border border-purple-400/40 bg-zinc-950/95 p-5 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <h2 className="font-comic-display text-lg font-black uppercase text-white">
+                                Référentiel : 5 Pouvoirs de Révélation & 7 Ententes (+20 %)
+                            </h2>
+                            <button
+                                type="button"
+                                onClick={() => setShowRulesModal(false)}
+                                className="rounded-lg border border-white/15 p-1 text-zinc-400 hover:text-white cursor-pointer"
+                            >
+                                <X className="h-4 w-4" />
+                            </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-5 gap-2.5">
+                            {(
+                                Object.keys(
+                                    REVEAL_POWER_METADATA
+                                ) as RevealPowerId[]
+                            ).map((pid) => {
+                                const meta = REVEAL_POWER_METADATA[pid];
+                                return (
+                                    <div
+                                        key={pid}
+                                        className="rounded-xl border border-white/10 bg-zinc-900/80 p-3"
+                                    >
+                                        <span
+                                            className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${meta.badgeClass}`}
+                                        >
+                                            <RevealPowerMiniIcon power={pid} />
+                                            {meta.label}
+                                        </span>
+                                        <p className="mt-1 font-mono text-[10px] text-zinc-400">
+                                            {meta.dominantStatLabel}
+                                        </p>
+                                        <p className="mt-1 text-xs text-zinc-200 leading-snug">
+                                            {meta.fullDesc}
+                                        </p>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </section>
                 )}
 
-                {/* Mise en page 2 Colonnes : Collection à Gauche + Deck 12 Cartes & Courbe d'Énergie à Droite */}
-                <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 items-start">
-                    {/* =========================================================
-                        COLONNE PRINCIPALE : CAMP + COLLECTION DU JOUEUR
-                       ========================================================= */}
-                    <div className="space-y-5">
-                        {/* Sélecteur des 3 Camps */}
-                        <section className="surface-vault rounded-2xl border border-white/12 p-4 sm:p-5 space-y-3">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    {/* ===================================================== */}
+                    {/* COLONNE GAUCHE : CHOIX DU CAMP (2 CAMPS) & COLLECTION */}
+                    {/* ===================================================== */}
+                    <div className="lg:col-span-8 space-y-5">
+                        {/* 1. Sélection parmi les 2 seuls camps jouables : Héros (good) ou Vilains (bad) */}
+                        <section className="rounded-2xl border border-white/12 bg-zinc-950/90 p-4 sm:p-5 space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                <h2 className="font-comic-display text-sm font-extrabold uppercase tracking-wider text-zinc-200">
-                                    1. Camp d’Allégeance
+                                <h2 className="font-comic-display text-base sm:text-lg font-black uppercase text-white">
+                                    1. Choisis ton Camp (Héros ou Vilains)
                                 </h2>
-                                <div className="flex items-center gap-3 font-mono text-xs">
-                                    <span className="text-sky-300 font-bold">
-                                        Good: {alignCounts.good}
-                                    </span>
-                                    <span className="text-amber-300 font-bold">
-                                        Neutral: {alignCounts.neutral}
-                                    </span>
-                                    <span className="text-red-300 font-bold">
-                                        Bad: {alignCounts.bad}
-                                    </span>
-                                </div>
+                                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-500/10 px-3 py-0.5 font-mono text-[11px] text-amber-200">
+                                    <Users className="h-3.5 w-3.5" />
+                                    Anti-Héros (Neutral) = Mercenaires recrutables (0 à 2 max)
+                                </span>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                {(
-                                    [
-                                        'good',
-                                        'bad',
-                                        'neutral',
-                                    ] as AlignmentCamp[]
-                                ).map((cId) => {
-                                    const meta = CAMP_DECK_RULES[cId];
-                                    const active = camp === cId;
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                {(['good', 'bad'] as PlayableCamp[]).map((cKey) => {
+                                    const meta = PLAYABLE_CAMP_RULES[cKey];
+                                    const active = camp === cKey;
                                     return (
                                         <button
-                                            key={cId}
+                                            key={cKey}
                                             type="button"
                                             onClick={() =>
-                                                handleChangeCamp(cId)
+                                                handleSwitchCamp(cKey)
                                             }
-                                            className={`rounded-xl border p-3 text-left transition cursor-pointer ${
+                                            className={`rounded-2xl border-2 p-4 text-left transition cursor-pointer ${
                                                 active
-                                                    ? `${meta.borderGlow} bg-white/[0.08]`
+                                                    ? `${meta.borderGlow} bg-zinc-900`
                                                     : 'border-white/10 bg-black/40 hover:border-white/25'
                                             }`}
                                         >
                                             <div className="flex items-center justify-between">
-                                                <span className="font-comic-display text-sm sm:text-base font-black uppercase text-white">
+                                                <span className="font-comic-display text-lg font-black uppercase text-white">
                                                     {meta.label}
                                                 </span>
-                                                {active && (
-                                                    <Shield className="h-4 w-4 text-amber-300" />
-                                                )}
+                                                <span
+                                                    className={`rounded border px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${meta.accentBadge}`}
+                                                >
+                                                    {cKey === 'good'
+                                                        ? 'HÉROS'
+                                                        : 'VILAINS'}
+                                                </span>
                                             </div>
-                                            <p className="mt-1 text-[11px] text-zinc-300 leading-snug">
+                                            <p className="mt-1 text-xs text-zinc-300 leading-snug">
                                                 {meta.ruleSummary}
                                             </p>
                                         </button>
@@ -755,11 +694,11 @@ export default function HearthstoneDeckbuilderPage() {
                             </div>
                         </section>
 
-                        {/* Collection de Cartes */}
-                        <section className="surface-vault rounded-2xl border border-white/12 p-4 sm:p-5 space-y-4">
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <h2 className="font-comic-display text-base sm:text-lg font-extrabold uppercase text-white">
-                                    2. Tes Cartes ({filteredCollection.length})
+                        {/* 2. Grille de ta Collection */}
+                        <section className="rounded-2xl border border-white/12 bg-zinc-950/90 p-4 sm:p-5 space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h2 className="font-comic-display text-base sm:text-lg font-black uppercase text-white">
+                                    2. Cartes Disponibles ({filteredCollection.length})
                                 </h2>
 
                                 <div className="flex flex-wrap items-center gap-2">
@@ -772,95 +711,91 @@ export default function HearthstoneDeckbuilderPage() {
                                                 setSearchQuery(e.target.value)
                                             }
                                             placeholder="Rechercher…"
-                                            className="w-36 sm:w-44 rounded-xl border border-white/10 bg-black/55 py-1.5 pl-8 pr-3 text-xs text-white placeholder-zinc-500 focus:border-[#ec1d24] focus:outline-none"
+                                            className="w-36 sm:w-44 rounded-xl border border-white/10 bg-black/60 py-1.5 pl-8 pr-3 text-xs text-white placeholder-zinc-500 focus:border-[#ec1d24] focus:outline-none"
                                         />
                                     </div>
 
                                     <select
-                                        aria-label="Coût d'Énergie"
-                                        value={bracketFilter}
-                                        onChange={(e) =>
-                                            setBracketFilter(
-                                                e.target
-                                                    .value as EnergyBracketFilter
-                                            )
-                                        }
-                                        className="rounded-xl border border-white/10 bg-black/60 px-2.5 py-1.5 text-xs font-bold text-sky-200 focus:outline-none"
-                                    >
-                                        <option value="all">Tous coûts ⚡</option>
-                                        <option value="1-3">1–3 ⚡ (Début)</option>
-                                        <option value="4-6">4–6 ⚡ (Milieu)</option>
-                                        <option value="7-9">7–9 ⚡ (Fin)</option>
-                                    </select>
-
-                                    <select
-                                        aria-label="Mot-clé"
-                                        value={keywordFilter}
-                                        onChange={(e) =>
-                                            setKeywordFilter(
-                                                e.target.value as
-                                                    | 'all'
-                                                    | BattleKeyword
-                                            )
-                                        }
-                                        className="rounded-xl border border-white/10 bg-black/60 px-2.5 py-1.5 text-xs font-bold text-amber-200 focus:outline-none"
-                                    >
-                                        <option value="all">
-                                            Tous mots-clés
-                                        </option>
-                                        <option value="rempart">Rempart</option>
-                                        <option value="celerite">
-                                            Célérité
-                                        </option>
-                                        <option value="deflagration">
-                                            Déflagration
-                                        </option>
-                                        <option value="stratege">
-                                            Stratège
-                                        </option>
-                                        <option value="armure">Armure</option>
-                                    </select>
-
-                                    <select
-                                        aria-label="Entente"
-                                        value={synergyFilter}
-                                        onChange={(e) =>
-                                            setSynergyFilter(
-                                                e.target.value as
-                                                    | 'all'
-                                                    | SynergyId
-                                            )
-                                        }
-                                        className="rounded-xl border border-white/10 bg-black/60 px-2.5 py-1.5 text-xs font-bold text-purple-200 focus:outline-none"
-                                    >
-                                        <option value="all">
-                                            Toutes équipes
-                                        </option>
-                                        {SYNERGY_DEFINITIONS.map((s) => (
-                                            <option key={s.id} value={s.id}>
-                                                {s.name}
-                                            </option>
-                                        ))}
-                                    </select>
-
-                                    <select
-                                        aria-label="Alignement"
+                                        aria-label="Filtre d'alignement"
                                         value={alignFilter}
                                         onChange={(e) =>
                                             setAlignFilter(
-                                                e.target.value as
-                                                    | 'compatible'
-                                                    | AlignmentCamp
+                                                e.target.value as AlignViewFilter
                                             )
                                         }
                                         className="rounded-xl border border-white/10 bg-black/60 px-2.5 py-1.5 text-xs font-bold text-zinc-200 focus:outline-none"
                                     >
                                         <option value="compatible">
-                                            Compatibles
+                                            Compatibles ({camp === 'good' ? 'Good + Neutral' : 'Bad + Neutral'})
                                         </option>
-                                        <option value="good">Good</option>
-                                        <option value="neutral">Neutral</option>
-                                        <option value="bad">Bad</option>
+                                        <option value="camp_only">
+                                            {camp === 'good'
+                                                ? 'Héros (Good) seuls'
+                                                : 'Vilains (Bad) seuls'}
+                                        </option>
+                                        <option value="mercenaries">
+                                            Mercenaires Neutral seuls
+                                        </option>
+                                    </select>
+
+                                    <select
+                                        aria-label="Tranche d'OVR"
+                                        value={ovrFilter}
+                                        onChange={(e) =>
+                                            setOvrFilter(
+                                                e.target.value as OvrTierFilter
+                                            )
+                                        }
+                                        className="rounded-xl border border-white/10 bg-black/60 px-2.5 py-1.5 text-xs font-bold text-amber-200 focus:outline-none"
+                                    >
+                                        <option value="all">Tous OVR</option>
+                                        <option value="t1_65">
+                                            ≤ 65 OVR (Jouable Tour 1)
+                                        </option>
+                                        <option value="mid_66_84">
+                                            66–84 OVR (Milieu)
+                                        </option>
+                                        <option value="elite_85">
+                                            85+ OVR (Élite max 2)
+                                        </option>
+                                    </select>
+
+                                    <select
+                                        aria-label="Pouvoir de Révélation"
+                                        value={powerFilter}
+                                        onChange={(e) =>
+                                            setPowerFilter(
+                                                e.target.value as
+                                                    | 'all'
+                                                    | RevealPowerId
+                                            )
+                                        }
+                                        className="rounded-xl border border-white/10 bg-black/60 px-2.5 py-1.5 text-xs font-bold text-cyan-200 focus:outline-none"
+                                    >
+                                        <option value="all">Tous pouvoirs</option>
+                                        <option value="cogneur">Cogneur</option>
+                                        <option value="tacticien">Tacticien</option>
+                                        <option value="vitesse">Vitesse</option>
+                                        <option value="cosmique">Cosmique</option>
+                                        <option value="colosse">Colosse</option>
+                                    </select>
+
+                                    <select
+                                        aria-label="Entente Marvel"
+                                        value={synergyFilter}
+                                        onChange={(e) =>
+                                            setSynergyFilter(
+                                                e.target.value as 'all' | SynergyId
+                                            )
+                                        }
+                                        className="rounded-xl border border-white/10 bg-black/60 px-2.5 py-1.5 text-xs font-bold text-purple-200 focus:outline-none"
+                                    >
+                                        <option value="all">Toutes équipes</option>
+                                        {SYNERGY_DEFINITIONS.map((syn) => (
+                                            <option key={syn.id} value={syn.id}>
+                                                {syn.name}
+                                            </option>
+                                        ))}
                                     </select>
                                 </div>
                             </div>
@@ -870,67 +805,52 @@ export default function HearthstoneDeckbuilderPage() {
                                     {Array.from({ length: 8 }).map((_, i) => (
                                         <div
                                             key={i}
-                                            className="aspect-[3/4] animate-pulse rounded-xl bg-white/[0.04]"
+                                            className="aspect-[3/4] animate-pulse rounded-2xl bg-white/[0.04]"
                                         />
                                     ))}
                                 </div>
                             ) : filteredCollection.length === 0 ? (
-                                <div className="rounded-xl border border-white/10 bg-black/35 py-12 text-center text-xs text-zinc-400">
-                                    Aucune carte débloquée ne correspond à ces
-                                    filtres.
+                                <div className="rounded-xl border border-white/10 bg-black/40 py-12 text-center text-xs text-zinc-400">
+                                    Aucune carte débloquée ne correspond à ces filtres.
                                 </div>
                             ) : (
                                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                                     {filteredCollection.map(
-                                        ({ card, quantity, stats }) => {
-                                            const usedCopies =
-                                                copiesInDeckMap.get(card.id) ||
-                                                0;
-                                            const maxAllowedForUser = Math.min(
-                                                MAX_COPIES_PER_CARD,
-                                                quantity
-                                            );
-                                            const check = canAddCardTo12Deck(
-                                                deckCards,
+                                        ({ card, ovr, revealPower, alignment }) => {
+                                            const inSquad =
+                                                squadCardIds.includes(card.id);
+                                            const check = canAddCardToSquad(
+                                                squadCards,
                                                 card,
-                                                camp,
-                                                quantity
+                                                camp
                                             );
-                                            const kw =
-                                                KEYWORD_METADATA[stats.keyword];
+                                            const pwMeta =
+                                                REVEAL_POWER_METADATA[
+                                                    revealPower
+                                                ];
                                             const img = resolveMarvelCardImage(
                                                 card.id,
                                                 card.image_url
                                             );
-                                            const align = normalizeAlignment(
-                                                card.alignment
-                                            );
+                                            const rarityTheme =
+                                                CARD_RARITY_THEME[card.rarity];
+                                            const isElite85 = ovr >= 85;
 
                                             return (
                                                 <div
                                                     key={card.id}
-                                                    className={`group relative flex flex-col overflow-hidden rounded-xl border bg-zinc-950 transition ${
-                                                        usedCopies > 0
-                                                            ? 'border-amber-400/75 shadow-[0_8px_20px_-8px_rgba(251,191,36,0.4)]'
+                                                    onClick={() =>
+                                                        handleToggleCard(card)
+                                                    }
+                                                    className={`group relative flex flex-col overflow-hidden rounded-2xl border-2 bg-zinc-950 transition cursor-pointer ${
+                                                        inSquad
+                                                            ? 'border-emerald-400 ring-2 ring-emerald-400/50 shadow-[0_0_24px_rgba(16,185,129,0.3)]'
                                                             : check.allowed
-                                                            ? 'border-white/15 hover:border-sky-400/60'
-                                                            : 'border-white/10 opacity-80'
+                                                            ? 'border-white/15 hover:border-amber-400/60'
+                                                            : 'border-white/10 opacity-75'
                                                     }`}
                                                 >
-                                                    <div
-                                                        onClick={() => {
-                                                            if (check.allowed) {
-                                                                handleAddCopy(
-                                                                    card
-                                                                );
-                                                            }
-                                                        }}
-                                                        className={`relative aspect-[3/3.6] w-full overflow-hidden ${
-                                                            check.allowed
-                                                                ? 'cursor-pointer'
-                                                                : 'cursor-not-allowed'
-                                                        }`}
-                                                    >
+                                                    <div className="relative aspect-[3/3.5] w-full overflow-hidden">
                                                         <Image
                                                             src={img}
                                                             alt={card.name}
@@ -939,21 +859,26 @@ export default function HearthstoneDeckbuilderPage() {
                                                             unoptimized
                                                             className="object-cover object-top"
                                                         />
-                                                        <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black via-black/75 to-transparent" />
+                                                        <div className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-black via-black/80 to-transparent" />
 
-                                                        {/* Cristal de Coût (1–9) */}
-                                                        <div className="absolute left-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-gradient-to-b from-sky-400 to-blue-700 font-comic-display text-sm font-black text-white shadow">
-                                                            {stats.cost}
+                                                        {/* Badge OVR */}
+                                                        <div
+                                                            className={`absolute left-1.5 top-1.5 flex h-7 min-w-[30px] items-center justify-center rounded-full border-2 px-1.5 font-comic-display text-xs font-black shadow ${
+                                                                isElite85
+                                                                    ? 'border-amber-200 bg-gradient-to-b from-[#ec1d24] to-amber-600 text-white'
+                                                                    : 'border-white bg-zinc-900/95 text-white'
+                                                            }`}
+                                                        >
+                                                            {ovr}
                                                         </div>
 
-                                                        {/* Quantité en deck / max possédé */}
                                                         <div className="absolute right-1.5 top-1.5 flex items-center gap-1">
-                                                            <span className="rounded bg-black/80 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-300">
-                                                                {usedCopies}/
-                                                                {
-                                                                    maxAllowedForUser
-                                                                }
-                                                            </span>
+                                                            {alignment ===
+                                                                'neutral' && (
+                                                                <span className="rounded border border-amber-300/60 bg-amber-950/90 px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase text-amber-200">
+                                                                    MERC
+                                                                </span>
+                                                            )}
                                                             <button
                                                                 type="button"
                                                                 onClick={(
@@ -964,82 +889,46 @@ export default function HearthstoneDeckbuilderPage() {
                                                                         card
                                                                     );
                                                                 }}
-                                                                className="flex h-5 w-5 items-center justify-center rounded-full bg-black/75 text-zinc-300 hover:text-white cursor-pointer"
+                                                                className="flex h-6 w-6 items-center justify-center rounded-full bg-black/80 text-zinc-300 hover:text-white cursor-pointer"
                                                             >
                                                                 <Eye className="h-3 w-3" />
                                                             </button>
                                                         </div>
 
-                                                        {/* Infos Carte */}
-                                                        <div className="absolute inset-x-1.5 bottom-7 text-center">
+                                                        <div className="absolute inset-x-1.5 bottom-1.5 text-center space-y-1">
                                                             <p className="truncate font-comic-display text-xs font-black uppercase text-white">
                                                                 {card.name}
                                                             </p>
                                                             <span
                                                                 title={
-                                                                    kw.fullDesc
+                                                                    pwMeta.fullDesc
                                                                 }
-                                                                className={`mt-0.5 inline-block rounded border px-1.5 py-[1px] font-mono text-[8px] font-bold uppercase ${kw.badgeClass}`}
+                                                                className={`inline-flex items-center gap-1 rounded border px-1.5 py-[1px] font-mono text-[8px] font-bold uppercase ${pwMeta.badgeClass}`}
                                                             >
-                                                                {kw.label}
-                                                                {stats.keyword ===
-                                                                'deflagration'
-                                                                    ? ` (${stats.deflagrationDamage})`
-                                                                    : ''}
+                                                                <RevealPowerMiniIcon
+                                                                    power={
+                                                                        revealPower
+                                                                    }
+                                                                    className="h-2.5 w-2.5"
+                                                                />
+                                                                {pwMeta.label}
                                                             </span>
+                                                            <div className="flex items-center justify-between pt-0.5 px-1">
+                                                                <span
+                                                                    className={`rounded border px-1 font-mono text-[7px] font-bold uppercase ${rarityTheme.badgeClass}`}
+                                                                >
+                                                                    {rarityTheme.label.slice(
+                                                                        0,
+                                                                        4
+                                                                    )}
+                                                                </span>
+                                                                <span className="font-mono text-[8px] font-bold uppercase text-zinc-300">
+                                                                    {inSquad
+                                                                        ? '✓ RETENU'
+                                                                        : '+ AJOUTER'}
+                                                                </span>
+                                                            </div>
                                                         </div>
-
-                                                        {/* Gemmes ATK / Align / HP */}
-                                                        <div className="absolute inset-x-1.5 bottom-1 flex items-center justify-between">
-                                                            <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400 px-1.5 py-0.5 font-comic-display text-xs font-black text-slate-950">
-                                                                <Swords className="h-2.5 w-2.5" />
-                                                                {stats.atk}
-                                                            </span>
-                                                            <span className="font-mono text-[8px] font-bold uppercase text-zinc-400">
-                                                                {align}
-                                                            </span>
-                                                            <span className="inline-flex items-center gap-0.5 rounded-full bg-[#ec1d24] px-1.5 py-0.5 font-comic-display text-xs font-black text-white">
-                                                                <Heart className="h-2.5 w-2.5" />
-                                                                {stats.hp}
-                                                            </span>
-                                                        </div>
-                                                    </div>
-
-                                                    <div className="flex border-t border-white/10 bg-black/70">
-                                                        {usedCopies > 0 && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() =>
-                                                                    handleRemoveOneCopy(
-                                                                        card.id
-                                                                    )
-                                                                }
-                                                                className="px-2.5 py-1.5 text-red-300 hover:bg-red-500/20 cursor-pointer"
-                                                                title="Retirer 1 copie"
-                                                            >
-                                                                <Minus className="h-3.5 w-3.5" />
-                                                            </button>
-                                                        )}
-                                                        <button
-                                                            type="button"
-                                                            disabled={
-                                                                !check.allowed
-                                                            }
-                                                            onClick={() =>
-                                                                handleAddCopy(
-                                                                    card
-                                                                )
-                                                            }
-                                                            className={`flex-1 px-2 py-1.5 font-mono text-[10px] font-bold uppercase truncate transition ${
-                                                                check.allowed
-                                                                    ? 'text-zinc-200 hover:bg-[#ec1d24] hover:text-white cursor-pointer'
-                                                                    : 'text-zinc-500 cursor-not-allowed'
-                                                            }`}
-                                                        >
-                                                            {check.allowed
-                                                                ? `+ Ajouter (${usedCopies}/${maxAllowedForUser})`
-                                                                : check.reason}
-                                                        </button>
                                                     </div>
                                                 </div>
                                             );
@@ -1050,203 +939,223 @@ export default function HearthstoneDeckbuilderPage() {
                         </section>
                     </div>
 
-                    {/* =========================================================
-                        COLONNE DROITE : DECK 12 CARTES, COURBE D'ÉNERGIE & SYNERGIES
-                       ========================================================= */}
-                    <aside className="surface-vault sticky top-20 rounded-2xl border border-white/15 p-5 space-y-4">
+                    {/* ===================================================== */}
+                    {/* COLONNE DROITE : ESCOUADE 6 CARTES, COURBE & ENTENTES */}
+                    {/* ===================================================== */}
+                    <aside className="lg:col-span-4 lg:sticky lg:top-20 rounded-3xl border border-white/15 bg-zinc-950/95 p-5 shadow-2xl space-y-4">
                         <div className="flex items-center justify-between">
-                            <span className="font-comic-display text-lg font-black uppercase text-white">
-                                Ton Deck ({deckCards.length}/{DECK_SIZE})
-                            </span>
-                            <span className="rounded-lg border border-sky-400/40 bg-sky-500/15 px-2.5 py-0.5 font-mono text-xs font-bold text-sky-200">
-                                Moy. {curve.averageCost} ⚡
+                            <h2 className="font-comic-display text-xl font-black uppercase text-white">
+                                Ton Escouade ({squadCards.length}/{SQUAD_SIZE})
+                            </h2>
+                            <span className="rounded-full border border-sky-400/45 bg-sky-950/80 px-2.5 py-0.5 font-mono text-xs font-bold text-sky-200">
+                                Moy. {squadStats.averageOvr} OVR
                             </span>
                         </div>
 
                         <input
                             type="text"
-                            maxLength={36}
-                            value={deckName}
-                            onChange={(e) => setDeckName(e.target.value)}
-                            placeholder="Nom du deck…"
-                            className="w-full rounded-xl border border-white/15 bg-black/55 px-3 py-2 text-xs font-bold text-white focus:border-[#ec1d24] focus:outline-none"
+                            value={squadName}
+                            onChange={(e) => setSquadName(e.target.value)}
+                            maxLength={40}
+                            placeholder="Nom de l’escouade…"
+                            className="w-full rounded-xl border border-white/15 bg-black/60 px-3 py-2 text-sm font-bold text-white focus:border-[#ec1d24] focus:outline-none"
                         />
 
-                        {/* COURBE DE COÛT D'ÉNERGIE (1–3, 4–6, 7–9) */}
-                        <div className="rounded-xl border border-white/10 bg-black/45 p-3.5 space-y-2.5">
+                        {/* Jauges de conformité : Camp + Mercenaires Neutral + Règle max 2 cartes 85+ OVR */}
+                        <div className="grid grid-cols-3 gap-2 rounded-2xl border border-white/10 bg-zinc-900/80 p-3 text-center font-mono text-[10px]">
+                            <div>
+                                <span className="block text-zinc-400">
+                                    {camp === 'good' ? 'Good (≥4)' : 'Bad (≥4)'}
+                                </span>
+                                <strong
+                                    className={`text-sm ${
+                                        mainCampCount >= 4
+                                            ? 'text-emerald-300'
+                                            : 'text-amber-300'
+                                    }`}
+                                >
+                                    {mainCampCount}/6
+                                </strong>
+                            </div>
+                            <div>
+                                <span className="block text-zinc-400">
+                                    Neutral (≤2)
+                                </span>
+                                <strong className="text-sm text-sky-300">
+                                    {squadStats.neutral}/{MAX_NEUTRAL_MERCENARIES}
+                                </strong>
+                            </div>
+                            <div>
+                                <span className="block text-zinc-400">
+                                    85+ OVR (≤2)
+                                </span>
+                                <strong
+                                    className={`text-sm ${
+                                        squadStats.elite85Count <=
+                                        MAX_ELITE_85_CARDS
+                                            ? 'text-amber-300'
+                                            : 'text-red-400'
+                                    }`}
+                                >
+                                    {squadStats.elite85Count}/{MAX_ELITE_85_CARDS}
+                                </strong>
+                            </div>
+                        </div>
+
+                        <div className="rounded-xl border border-white/10 bg-black/50 px-3 py-2 font-mono text-[10px] text-zinc-300 flex items-center justify-between">
+                            <span>Cartes jouables dès le Tour 1 (≤ 65 OVR) :</span>
+                            <strong
+                                className={
+                                    squadStats.playableTurn1Count >= 1
+                                        ? 'text-emerald-300'
+                                        : 'text-amber-300'
+                                }
+                            >
+                                {squadStats.playableTurn1Count} carte(s)
+                            </strong>
+                        </div>
+
+                        {/* Ententes Marvel détectées en temps réel */}
+                        <div className="space-y-2">
                             <div className="flex items-center justify-between">
-                                <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-300">
-                                    <BarChart3 className="h-3.5 w-3.5 text-sky-400" />
-                                    Courbe d’Énergie
+                                <span className="font-mono text-[11px] font-bold uppercase text-purple-200 flex items-center gap-1">
+                                    <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                                    Ententes Marvel de l’Escouade
+                                </span>
+                                <span className="font-mono text-[9px] text-zinc-400">
+                                    2+ sur un Lieu = +20 %
                                 </span>
                             </div>
 
-                            <div className="grid grid-cols-3 gap-2 text-center">
-                                {(
-                                    [
-                                        {
-                                            label: '1–3 ⚡',
-                                            sub: 'Début',
-                                            val: curve.early1to3,
-                                            color: 'from-sky-400 to-cyan-300',
-                                        },
-                                        {
-                                            label: '4–6 ⚡',
-                                            sub: 'Milieu',
-                                            val: curve.mid4to6,
-                                            color: 'from-amber-400 to-yellow-300',
-                                        },
-                                        {
-                                            label: '7–9 ⚡',
-                                            sub: 'Fin',
-                                            val: curve.late7to9,
-                                            color: 'from-purple-500 to-rose-400',
-                                        },
-                                    ] as const
-                                ).map((b) => {
-                                    const barPct = Math.min(
-                                        100,
-                                        Math.round((b.val / 8) * 100)
-                                    );
-                                    return (
-                                        <div
-                                            key={b.label}
-                                            className="rounded-lg border border-white/8 bg-white/[0.02] p-2"
-                                        >
-                                            <div className="mx-auto flex h-14 w-6 items-end overflow-hidden rounded bg-zinc-900 p-0.5">
-                                                <div
-                                                    className={`w-full rounded-xs bg-gradient-to-t ${b.color} transition-all duration-300`}
-                                                    style={{
-                                                        height: `${Math.max(
-                                                            b.val > 0 ? 14 : 0,
-                                                            barPct
-                                                        )}%`,
-                                                    }}
-                                                />
-                                            </div>
-                                            <p className="mt-1 font-mono text-xs font-black text-white">
-                                                {b.val}
-                                            </p>
-                                            <p className="font-mono text-[9px] font-bold text-sky-300">
-                                                {b.label}
-                                            </p>
-                                            <p className="text-[9px] text-zinc-500">
-                                                {b.sub}
-                                            </p>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        </div>
-
-                        {/* ENTENTES MARVEL DÉTECTÉES DANS LE DECK */}
-                        <div className="space-y-1.5">
-                            <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                                Ententes Marvel du Deck
-                            </span>
                             {synergyProgress.length === 0 ? (
-                                <p className="rounded-lg border border-white/8 bg-black/35 px-3 py-2 text-[11px] text-zinc-500">
-                                    Ajoute 2+ héros d’une même équipe Marvel
-                                    pour débloquer leurs bonus de plateau.
+                                <p className="rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-[11px] text-zinc-500">
+                                    Ajoute des membres d’une même équipe (Avengers, 4
+                                    Fantastiques, Sinister Six, X-Men, Gardiens,
+                                    Symbiotes, Thunderbolts) pour débloquer +20 % sur
+                                    un lieu !
                                 </p>
                             ) : (
-                                <div className="flex flex-wrap gap-1.5">
-                                    {synergyProgress.map(
-                                        ({
-                                            definition,
-                                            countInDeck,
-                                            activeTier,
-                                            nextTier,
-                                        }) =>
-                                            activeTier ? (
-                                                <span
-                                                    key={definition.id}
-                                                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold ${definition.accentColor}`}
-                                                >
-                                                    <Sparkles className="h-3 w-3" />
-                                                    {definition.name} (
-                                                    {countInDeck}) •{' '}
-                                                    {formatBoardBonusLabel(
-                                                        activeTier.atkBonus,
-                                                        activeTier.hpBonus
-                                                    )}
+                                <div className="space-y-1.5">
+                                    {synergyProgress.map((item) => (
+                                        <div
+                                            key={item.definition.id}
+                                            className={`rounded-xl border px-3 py-1.5 text-xs ${
+                                                item.isActive
+                                                    ? item.definition.accentColor
+                                                    : 'border-white/10 bg-zinc-900/60 text-zinc-400'
+                                            }`}
+                                        >
+                                            <div className="flex items-center justify-between font-bold">
+                                                <span>
+                                                    {item.definition.name} (
+                                                    {item.countInSquad})
                                                 </span>
-                                            ) : (
-                                                <span
-                                                    key={definition.id}
-                                                    className="rounded-lg border border-white/10 bg-white/[0.03] px-2 py-0.5 font-mono text-[9px] text-zinc-400"
-                                                >
-                                                    {definition.name}{' '}
-                                                    {countInDeck}/
-                                                    {nextTier?.minCount ?? 2}
+                                                <span className="font-mono text-[10px]">
+                                                    {item.isActive
+                                                        ? 'PRÊT (+20 % / Lieu)'
+                                                        : '1/2'}
                                                 </span>
-                                            )
-                                    )}
+                                            </div>
+                                            <p className="text-[10px] opacity-80 truncate">
+                                                {item.matchedNames.join(', ')}
+                                            </p>
+                                        </div>
+                                    ))}
                                 </div>
                             )}
                         </div>
 
-                        {/* LISTE COMPACTE FAÇON HEARTHSTONE DES 12 CARTES */}
-                        <div className="max-h-[300px] space-y-1.5 overflow-y-auto pr-1">
-                            {groupedDeckRows.length === 0 ? (
-                                <div className="rounded-xl border border-dashed border-white/15 py-8 text-center text-xs text-zinc-500">
-                                    Clique sur tes cartes à gauche pour remplir
-                                    les 12 emplacements.
-                                </div>
-                            ) : (
-                                groupedDeckRows.map(({ card, count, stats }) => (
+                        {/* Liste des 6 cartes sélectionnées */}
+                        <div className="space-y-2">
+                            {squadCards.map((c) => {
+                                const ovr = computeCardOvrScore(c);
+                                const pw = resolveRevealPower(c);
+                                const pwMeta = REVEAL_POWER_METADATA[pw];
+                                const align = normalizeAlignment(c.alignment);
+                                return (
                                     <div
-                                        key={card.id}
-                                        onClick={() =>
-                                            handleRemoveOneCopy(card.id)
-                                        }
-                                        title="Cliquer pour retirer 1 exemplaire"
-                                        className="group flex items-center justify-between gap-2 rounded-lg border border-white/12 bg-black/55 hover:border-red-400/50 px-2.5 py-1.5 cursor-pointer transition"
+                                        key={c.id}
+                                        className="flex items-center justify-between gap-2 rounded-xl border border-white/15 bg-zinc-900/90 px-2.5 py-2"
                                     >
-                                        <div className="flex items-center gap-2 min-w-0">
-                                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sky-600 font-comic-display text-xs font-black text-white">
-                                                {stats.cost}
-                                            </span>
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                            <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-white/20">
+                                                <Image
+                                                    src={resolveMarvelCardImage(
+                                                        c.id,
+                                                        c.image_url
+                                                    )}
+                                                    alt={c.name}
+                                                    fill
+                                                    sizes="40px"
+                                                    unoptimized
+                                                    className="object-cover object-top"
+                                                />
+                                            </div>
                                             <div className="min-w-0">
-                                                <p className="truncate font-comic-display text-xs font-bold uppercase text-white">
-                                                    {card.name}
-                                                </p>
-                                                <p className="font-mono text-[9px] text-zinc-400">
-                                                    {stats.atk}/{stats.hp} •{' '}
-                                                    {
-                                                        KEYWORD_METADATA[
-                                                            stats.keyword
-                                                        ].label
-                                                    }
-                                                </p>
+                                                <div className="flex items-center gap-1.5">
+                                                    <span className="truncate font-comic-display text-sm font-black uppercase text-white">
+                                                        {c.name}
+                                                    </span>
+                                                    {align === 'neutral' && (
+                                                        <span className="rounded bg-amber-500/20 px-1 font-mono text-[8px] font-bold text-amber-200">
+                                                            MERC
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <span className="font-mono text-[10px] text-zinc-400">
+                                                    {ovr} OVR
+                                                    {ovr >= 85 ? ' ★' : ''} •{' '}
+                                                    {pwMeta.label}
+                                                </span>
                                             </div>
                                         </div>
 
-                                        <div className="flex items-center gap-1.5 shrink-0">
-                                            {count > 1 && (
-                                                <span className="rounded bg-amber-400 px-1.5 py-0.5 font-mono text-[10px] font-black text-slate-950">
-                                                    ×{count}
-                                                </span>
-                                            )}
-                                            <Minus className="h-3.5 w-3.5 text-zinc-500 group-hover:text-red-400" />
-                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleToggleCard(c)}
+                                            title="Retirer de l'escouade"
+                                            className="rounded-lg border border-white/10 bg-black/50 p-1.5 text-zinc-400 hover:text-red-400 cursor-pointer"
+                                        >
+                                            <X className="h-3.5 w-3.5" />
+                                        </button>
                                     </div>
-                                ))
-                            )}
+                                );
+                            })}
+
+                            {Array.from({
+                                length: Math.max(
+                                    0,
+                                    SQUAD_SIZE - squadCards.length
+                                ),
+                            }).map((_, idx) => (
+                                <div
+                                    key={`empty-slot-${idx}`}
+                                    className="flex h-12 items-center justify-center rounded-xl border border-dashed border-white/15 bg-black/35 font-mono text-[11px] text-zinc-500"
+                                >
+                                    Emplacement libre #{squadCards.length + idx + 1}
+                                </div>
+                            ))}
                         </div>
 
+                        {!validation.valid && squadCards.length > 0 && (
+                            <div className="rounded-xl border border-amber-400/40 bg-amber-950/40 p-2.5 text-[11px] text-amber-200">
+                                <Shield className="inline h-3.5 w-3.5 mr-1" />
+                                {validation.errors[0]}
+                            </div>
+                        )}
+
                         <button
-                            id="save-12deck-btn"
+                            id="save-squad-btn"
                             type="button"
                             disabled={!validation.valid || saving}
-                            onClick={() => void handleSaveDeck(false)}
+                            onClick={() => void handleSaveSquad(false)}
                             className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:opacity-40 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-slate-950 shadow-lg cursor-pointer"
                         >
                             <Save className="h-4 w-4" />
                             <span>
                                 {saving
                                     ? 'Sauvegarde…'
-                                    : `Sauvegarder (${deckCards.length}/12)`}
+                                    : `Sauvegarder l’Escouade (${squadCards.length}/${SQUAD_SIZE})`}
                             </span>
                         </button>
                     </aside>

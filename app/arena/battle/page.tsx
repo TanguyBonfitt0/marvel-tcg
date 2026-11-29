@@ -1,186 +1,144 @@
 'use client';
 
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+    Suspense,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
-import { isSupabaseConfigured } from '@/lib/supabase/client';
+import type { RealtimeChannel } from '@supabase/supabase-js';
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { MARVEL_CATALOG, MARVEL_CARD_BY_ID } from '@/lib/marvel-catalog';
 import {
-    MARVEL_CATALOG,
-    MARVEL_CARD_BY_ID,
-    resolveMarvelCardImage,
-} from '@/lib/marvel-catalog';
-import {
-    DEMO_HS_OWNED_INVENTORY,
+    DEMO_CONQUEST_OWNED_INVENTORY,
     loadDemoArenaDecks,
+    loadDemoConquestRoom,
 } from '@/lib/arena-demo';
 import { DEMO_SELF_ID, DEMO_SELF_USERNAME } from '@/lib/trade-helpers';
-import { computeEnergyCurve } from '@/services/card-battle-stats';
 import {
-    AI_SIMULATOR_LEVELS,
-    attackWithMinion,
-    AttackTargetSpec,
-    buildAuto12CardDeck,
-    CAMP_DECK_RULES,
-    computeNextAIMove,
-    createHearthstoneMatch,
-    DECK_SIZE,
-    generateAISimulator12Deck,
-    isTargetBlockedByRempart,
-    MAX_BOARD_MINIONS,
-    MAX_ENERGY_CRYSTALS,
-    playCardFromHand,
-    switchActiveTurn,
-} from '@/services/hearthstone-engine';
+    applySubmittedTurnPlacements,
+    buildAuto6CardSquad,
+    canStageCardPlacement,
+    computeAIPlacementsForTurn,
+    countSquadStats,
+    createConquestMatch,
+    generateAIBotSquad,
+    getTurnOvrBudget,
+    getUsedTurnBudget,
+    MAX_CONQUEST_TURNS,
+    PLAYABLE_CAMP_RULES,
+    resolveSimultaneousTurn,
+    SQUAD_SIZE,
+    stageCardOnLocation,
+    TURN_OVR_BUDGETS,
+    unstageCardFromLocation,
+} from '@/services/conquest-engine';
+import {
+    ConquestHandCardTile,
+    ConquestLocationColumn,
+} from '@/components/arena/ConquestLocationColumn';
 import { Navbar } from '@/components/ui/Navbar';
 import { CardDetailModal } from '@/components/cards/CardDetailModal';
 import {
-    HearthstoneBoardToken,
-    HearthstoneHandCard,
-} from '@/components/arena/HearthstoneMinionToken';
-import {
     AIDifficulty,
-    AlignmentCamp,
     ArenaDeck,
-    HearthstoneMatchState,
+    ConquestMatchState,
     MarvelCard,
+    MatchSideKey,
+    PlayableCamp,
     PlayerProfile,
 } from '@/types/tcg';
 import {
     AlertTriangle,
     ArrowLeft,
     Bot,
-    Crosshair,
-    Flame,
-    Heart,
+    CheckCircle2,
+    Clock,
+    Copy,
+    Crown,
     History,
-    Layers,
-    Lock,
     RotateCcw,
-    Shield,
     Sparkles,
     Swords,
     Trophy,
+    Users,
     Wrench,
-    Zap,
 } from 'lucide-react';
 
 function parseDifficulty(raw: string | null): AIDifficulty {
-    if (raw === 'veteran' || raw === 'omega' || raw === 'recruit') {
-        return raw;
-    }
+    if (raw === 'recruit' || raw === 'veteran' || raw === 'omega') return raw;
     return 'veteran';
 }
 
-function resolveDeckCards(
+function resolveSquadCards(
     deck: ArenaDeck,
     cardMap: Map<number, MarvelCard>
 ): MarvelCard[] {
-    const resolved: MarvelCard[] = [];
+    const out: MarvelCard[] = [];
     for (const id of deck.cardIds) {
-        const card = cardMap.get(id) || MARVEL_CARD_BY_ID.get(id);
-        if (card) resolved.push(card);
+        const c = cardMap.get(id) || MARVEL_CARD_BY_ID.get(id);
+        if (c) out.push(c);
     }
-    return resolved;
+    return out;
 }
 
-function buildFallbackDeckFromCollection(
-    ownedCollection: Array<{ card: MarvelCard; quantity: number }>,
+function buildFallbackSquad(
+    ownedCards: MarvelCard[],
     catalogCards: MarvelCard[],
     userId: string,
     username: string
 ): ArenaDeck {
-    const camps: AlignmentCamp[] = ['good', 'bad', 'neutral'];
-    const sourcePool =
-        ownedCollection.length >= 6
-            ? ownedCollection
-            : catalogCards.map((card) => ({ card, quantity: 2 }));
-
-    for (const camp of camps) {
-        const autoCards = buildAuto12CardDeck(sourcePool, camp, true);
-        if (autoCards && autoCards.length === DECK_SIZE) {
-            const curve = computeEnergyCurve(autoCards);
+    const pool = ownedCards.length >= SQUAD_SIZE ? ownedCards : catalogCards;
+    for (const camp of ['good', 'bad'] as PlayableCamp[]) {
+        const built = buildAuto6CardSquad(pool, camp, true);
+        if (built && built.length === SQUAD_SIZE) {
             return {
-                id: 'auto-temp-12deck',
+                id: 'auto-temp-squad',
                 userId,
                 username,
-                name: `Escouade ${CAMP_DECK_RULES[camp].label} (Auto)`,
+                name: `Escouade ${PLAYABLE_CAMP_RULES[camp].label} (Auto)`,
                 camp,
-                cardIds: autoCards.map((c) => c.id),
-                averageCost: curve.averageCost,
+                cardIds: built.map((c) => c.id),
+                averageOvr: countSquadStats(built).averageOvr,
                 updatedAt: new Date().toISOString(),
             };
         }
     }
 
-    const fallbackGood = catalogCards.slice(0, DECK_SIZE);
-    const curve = computeEnergyCurve(fallbackGood);
+    const firstSix = catalogCards.slice(0, SQUAD_SIZE);
     return {
-        id: 'auto-temp-12deck',
+        id: 'auto-temp-squad',
         userId,
         username,
-        name: 'Escouade S.H.I.E.L.D. (Secours)',
+        name: 'Escouade S.H.I.E.L.D.',
         camp: 'good',
-        cardIds: fallbackGood.map((c) => c.id),
-        averageCost: curve.averageCost,
+        cardIds: firstSix.map((c) => c.id),
+        averageOvr: countSquadStats(firstSix).averageOvr,
         updatedAt: new Date().toISOString(),
     };
 }
 
-function EnergyCrystalsBar({
-    current,
-    max,
-    compact = false,
-}: {
-    current: number;
-    max: number;
-    compact?: boolean;
-}) {
-    return (
-        <div className="flex items-center gap-1.5">
-            <div className="flex items-center gap-1 rounded-full border border-sky-400/50 bg-sky-950/85 px-2.5 py-0.5 font-comic-display text-xs sm:text-sm font-black text-sky-200 shadow">
-                <Zap className="h-3.5 w-3.5 text-sky-300 fill-sky-300" />
-                <span>
-                    {current}/{max}
-                </span>
-            </div>
-            {!compact && (
-                <div className="hidden md:flex items-center gap-1">
-                    {Array.from({ length: MAX_ENERGY_CRYSTALS }).map((_, idx) => {
-                        const slot = idx + 1;
-                        const isFilled = slot <= current;
-                        const isUnlockedEmpty = slot > current && slot <= max;
-                        return (
-                            <span
-                                key={slot}
-                                title={`Cristal d'Énergie ${slot}`}
-                                className={`h-3 w-3 rotate-45 rounded-[2px] border transition-all ${
-                                    isFilled
-                                        ? 'border-white bg-gradient-to-b from-sky-300 to-blue-600 shadow-[0_0_8px_#38bdf8]'
-                                        : isUnlockedEmpty
-                                        ? 'border-sky-400/60 bg-sky-950/70'
-                                        : 'border-white/10 bg-zinc-900/50 opacity-45'
-                                }`}
-                            />
-                        );
-                    })}
-                </div>
-            )}
-        </div>
-    );
-}
-
-function BattleBoardContent() {
+function ConquestBattleContent() {
     const searchParams = useSearchParams();
     const supabaseReady = isSupabaseConfigured();
 
-    const initialDifficulty = parseDifficulty(searchParams.get('difficulty'));
+    const roomParam = (searchParams.get('room') || '').trim().toUpperCase();
+    const isPvpMode = roomParam.length === 4;
     const requestedDeckId = searchParams.get('deckId');
+    const initialDifficulty = parseDifficulty(searchParams.get('difficulty'));
 
     const [loading, setLoading] = useState<boolean>(true);
     const [catalogCards, setCatalogCards] =
         useState<MarvelCard[]>(MARVEL_CATALOG);
+    const [viewerId, setViewerId] = useState<string>(
+        supabaseReady ? '' : DEMO_SELF_ID
+    );
     const [viewerUsername, setViewerUsername] = useState<string>(
         supabaseReady ? 'Agent S.H.I.E.L.D.' : DEMO_SELF_USERNAME
     );
@@ -188,6 +146,7 @@ function BattleBoardContent() {
         supabaseReady ? null : 1250
     );
     const [isLoggedIn, setIsLoggedIn] = useState<boolean>(!supabaseReady);
+
     const [decks, setDecks] = useState<ArenaDeck[]>([]);
     const [selectedDeckId, setSelectedDeckId] = useState<string>(
         requestedDeckId || ''
@@ -195,38 +154,20 @@ function BattleBoardContent() {
     const [difficulty, setDifficulty] =
         useState<AIDifficulty>(initialDifficulty);
 
-    // État temps réel du duel Hearthstone (initialisé côté client après montage pour éviter tout décalage SSR)
-    const [match, setMatch] = useState<HearthstoneMatchState | null>(null);
-
-    const [selectedAttackerId, setSelectedAttackerId] = useState<string | null>(
-        null
-    );
-    const [aiThinking, setAiThinking] = useState<boolean>(false);
-    const [calloutBanner, setCalloutBanner] = useState<string | null>(null);
-    const [warningToast, setWarningToast] = useState<string | null>(null);
-    const [floatingDeltas, setFloatingDeltas] = useState<
-        Record<string, string>
-    >({});
-    const [heroDelta, setHeroDelta] = useState<{
-        player?: string | null;
-        opponent?: string | null;
-    }>({});
+    const [viewerSide, setViewerSide] = useState<MatchSideKey>('playerA');
+    const [match, setMatch] = useState<ConquestMatchState | null>(null);
+    const [selectedHandInstanceId, setSelectedHandInstanceId] = useState<
+        string | null
+    >(null);
+    const [submittingTurn, setSubmittingTurn] = useState<boolean>(false);
+    const [revealBanner, setRevealBanner] = useState<string | null>(null);
+    const [warningMsg, setWarningMsg] = useState<string | null>(null);
+    const [copiedCode, setCopiedCode] = useState<boolean>(false);
     const [zoomedCard, setZoomedCard] = useState<MarvelCard | null>(null);
     const [mobileLogOpen, setMobileLogOpen] = useState<boolean>(false);
 
-    const matchSessionRef = useRef<number>(0);
-    const timersRef = useRef<number[]>([]);
-
-    const clearAllTimers = useCallback(() => {
-        for (const id of timersRef.current) {
-            window.clearTimeout(id);
-        }
-        timersRef.current = [];
-    }, []);
-
-    useEffect(() => {
-        return () => clearAllTimers();
-    }, [clearAllTimers]);
+    const channelRef = useRef<RealtimeChannel | null>(null);
+    const lastSeenResolvedRef = useRef<number>(0);
 
     const cardMap = useMemo(() => {
         const m = new Map<number, MarvelCard>();
@@ -234,599 +175,467 @@ function BattleBoardContent() {
         return m;
     }, [catalogCards]);
 
-    const triggerBanner = useCallback((text: string) => {
-        setCalloutBanner(text);
-        const t = window.setTimeout(() => {
-            setCalloutBanner((prev) => (prev === text ? null : prev));
-        }, 1650);
-        timersRef.current.push(t);
+    const flashWarning = useCallback((msg: string) => {
+        setWarningMsg(msg);
+        window.setTimeout(() => {
+            setWarningMsg((prev) => (prev === msg ? null : prev));
+        }, 2500);
     }, []);
 
-    const triggerWarning = useCallback((text: string) => {
-        setWarningToast(text);
-        const t = window.setTimeout(() => {
-            setWarningToast((prev) => (prev === text ? null : prev));
-        }, 2300);
-        timersRef.current.push(t);
+    const flashRevealBanner = useCallback((msg: string) => {
+        setRevealBanner(msg);
+        window.setTimeout(() => {
+            setRevealBanner((prev) => (prev === msg ? null : prev));
+        }, 2400);
     }, []);
 
-    const flashMinionDelta = useCallback((instanceId: string, label: string) => {
-        setFloatingDeltas((prev) => ({ ...prev, [instanceId]: label }));
-        const t = window.setTimeout(() => {
-            setFloatingDeltas((prev) => {
-                const copy = { ...prev };
-                delete copy[instanceId];
-                return copy;
+    const startSoloBotMatch = useCallback(
+        (
+            squad: ArenaDeck,
+            botDiff: AIDifficulty,
+            activeCatalog: MarvelCard[],
+            activeMap: Map<number, MarvelCard>,
+            uid: string,
+            uname: string
+        ) => {
+            const pCards = resolveSquadCards(squad, activeMap);
+            const bot = generateAIBotSquad(activeCatalog, botDiff, squad.camp);
+            const created = createConquestMatch({
+                mode: 'ai',
+                aiDifficulty: botDiff,
+                playerA: {
+                    id: uid,
+                    username: uname,
+                    camp: squad.camp,
+                    squadCards: pCards,
+                },
+                playerB: {
+                    id: bot.id,
+                    username: bot.username,
+                    camp: bot.camp,
+                    squadCards: bot.squadCards,
+                },
             });
-        }, 1150);
-        timersRef.current.push(t);
-    }, []);
-
-    const flashHeroDelta = useCallback(
-        (side: 'player' | 'opponent', label: string) => {
-            setHeroDelta((prev) => ({ ...prev, [side]: label }));
-            const t = window.setTimeout(() => {
-                setHeroDelta((prev) => ({ ...prev, [side]: null }));
-            }, 1150);
-            timersRef.current.push(t);
+            lastSeenResolvedRef.current = 0;
+            setViewerSide('playerA');
+            setSelectedHandInstanceId(null);
+            setMatch(created);
         },
         []
     );
 
-    const launchNewMatch = useCallback(
-        (
-            targetDeck: ArenaDeck,
-            targetDifficulty: AIDifficulty,
-            activeCatalog: MarvelCard[],
-            activeMap: Map<number, MarvelCard>,
-            username: string
-        ) => {
-            clearAllTimers();
-            matchSessionRef.current += 1;
-            setAiThinking(false);
-            setSelectedAttackerId(null);
-            setCalloutBanner(null);
-            setWarningToast(null);
-            setFloatingDeltas({});
-            setHeroDelta({});
-
-            const pCards = resolveDeckCards(targetDeck, activeMap);
-            const aiSetup = generateAISimulator12Deck(
-                activeCatalog,
-                targetDifficulty,
-                targetDeck.camp
-            );
-
-            const fresh = createHearthstoneMatch({
-                playerUsername: username,
-                playerCamp: targetDeck.camp,
-                playerDeckCards: pCards,
-                opponentUsername: aiSetup.username,
-                opponentCamp: aiSetup.camp,
-                opponentDeckCards: aiSetup.deckCards,
-                aiDifficulty: targetDifficulty,
-            });
-            setMatch(fresh);
-        },
-        [clearAllTimers]
-    );
-
-    // Chargement initial côté client (Supabase connecté ou mode démo hors-ligne)
+    // Chargement initial (Mode Solo Bot ou Salon PvP à 4 lettres)
     useEffect(() => {
         if (!supabaseReady) {
-            const initTimer = window.setTimeout(() => {
+            const timer = window.setTimeout(() => {
                 const demoDecks = loadDemoArenaDecks();
-                const chosen =
+                const picked =
                     demoDecks.find((d) => d.id === requestedDeckId) ||
                     demoDecks[0];
-                if (chosen) {
+                setDecks(demoDecks);
+                if (picked) setSelectedDeckId(picked.id);
+
+                if (isPvpMode) {
+                    const demoRoom = loadDemoConquestRoom(roomParam);
+                    if (demoRoom) {
+                        setMatch(demoRoom);
+                        setLoading(false);
+                        return;
+                    }
+                }
+
+                if (picked) {
                     const fallbackMap = new Map(
                         MARVEL_CATALOG.map((c) => [c.id, c])
                     );
-                    setDecks(demoDecks);
-                    setSelectedDeckId(chosen.id);
-                    launchNewMatch(
-                        chosen,
+                    startSoloBotMatch(
+                        picked,
                         initialDifficulty,
                         MARVEL_CATALOG,
                         fallbackMap,
+                        DEMO_SELF_ID,
                         DEMO_SELF_USERNAME
                     );
                 }
                 setLoading(false);
             }, 0);
-            return () => window.clearTimeout(initTimer);
+            return () => window.clearTimeout(timer);
         }
 
         let cancelled = false;
 
-        fetch('/api/arena/decks', { cache: 'no-store' })
-            .then((res) => res.json())
-            .then((data) => {
+        async function initOnline() {
+            try {
+                const decksRes = await fetch('/api/arena/decks', {
+                    cache: 'no-store',
+                });
+                const decksData = await decksRes.json();
                 if (cancelled) return;
+
                 const liveCatalog: MarvelCard[] =
-                    Array.isArray(data.catalogCards) &&
-                    data.catalogCards.length > 0
-                        ? data.catalogCards
+                    Array.isArray(decksData.catalogCards) &&
+                    decksData.catalogCards.length > 0
+                        ? decksData.catalogCards
                         : MARVEL_CATALOG;
                 const liveMap = new Map(liveCatalog.map((c) => [c.id, c]));
 
-                const prof = data.viewerProfile as PlayerProfile | null;
+                const prof = decksData.viewerProfile as PlayerProfile | null;
+                const uid = prof?.id || DEMO_SELF_ID;
                 const uname = prof?.username || 'Agent S.H.I.E.L.D.';
-                const owned: Array<{ card: MarvelCard; quantity: number }> =
-                    Array.isArray(data.ownedCollection)
-                        ? data.ownedCollection
-                        : [];
-
-                let loadedDecks: ArenaDeck[] = Array.isArray(data.decks)
-                    ? data.decks
+                const ownedCards: MarvelCard[] = Array.isArray(
+                    decksData.ownedCollection
+                )
+                    ? decksData.ownedCollection.map(
+                          (x: { card: MarvelCard }) => x.card
+                      )
                     : [];
 
-                if (loadedDecks.length === 0) {
-                    const localFallback = loadDemoArenaDecks();
-                    if (owned.length >= 8) {
-                        loadedDecks = [
-                            buildFallbackDeckFromCollection(
-                                owned,
-                                liveCatalog,
-                                prof?.id || DEMO_SELF_ID,
-                                uname
-                            ),
-                        ];
-                    } else {
-                        loadedDecks = localFallback.length
-                            ? localFallback
-                            : [
-                                  buildFallbackDeckFromCollection(
-                                      DEMO_HS_OWNED_INVENTORY.map((item) => ({
-                                          card:
-                                              liveMap.get(item.cardId) ||
-                                              MARVEL_CATALOG[0],
-                                          quantity: item.quantity,
-                                      })),
-                                      liveCatalog,
-                                      prof?.id || DEMO_SELF_ID,
-                                      uname
-                                  ),
-                              ];
-                    }
+                let userDecks: ArenaDeck[] = Array.isArray(decksData.decks)
+                    ? decksData.decks
+                    : [];
+                if (userDecks.length === 0) {
+                    const sourceOwned =
+                        ownedCards.length >= SQUAD_SIZE
+                            ? ownedCards
+                            : DEMO_CONQUEST_OWNED_INVENTORY.map((i) =>
+                                  liveMap.get(i.cardId)
+                              ).filter((c): c is MarvelCard => Boolean(c));
+                    userDecks = [
+                        buildFallbackSquad(sourceOwned, liveCatalog, uid, uname),
+                    ];
                 }
 
-                const picked =
-                    loadedDecks.find((d) => d.id === requestedDeckId) ||
-                    loadedDecks[0];
+                const chosenSquad =
+                    userDecks.find((d) => d.id === requestedDeckId) ||
+                    userDecks[0];
 
                 setCatalogCards(liveCatalog);
+                setViewerId(uid);
                 setViewerUsername(uname);
                 setViewerCredits(prof?.credits ?? null);
                 setIsLoggedIn(Boolean(prof));
-                setDecks(loadedDecks);
-                setSelectedDeckId(picked.id);
-                launchNewMatch(
-                    picked,
+                setDecks(userDecks);
+                setSelectedDeckId(chosenSquad.id);
+
+                if (isPvpMode) {
+                    const roomRes = await fetch(
+                        `/api/arena/matches?code=${encodeURIComponent(roomParam)}`,
+                        { cache: 'no-store' }
+                    );
+                    const roomData = await roomRes.json();
+                    if (!cancelled && roomRes.ok && roomData.match) {
+                        // Si l'utilisateur n'est pas encore dans le salon et que le salon attend un adversaire, rejoindre automatiquement !
+                        if (
+                            !roomData.viewerSide &&
+                            roomData.match.status === 'waiting_opponent'
+                        ) {
+                            const joinRes = await fetch('/api/arena/matches', {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                },
+                                body: JSON.stringify({
+                                    action: 'join',
+                                    roomCode: roomParam,
+                                    camp: chosenSquad.camp,
+                                    cardIds: chosenSquad.cardIds,
+                                }),
+                            });
+                            const joinData = await joinRes.json();
+                            if (!cancelled && joinRes.ok && joinData.match) {
+                                setViewerSide(joinData.viewerSide || 'playerB');
+                                setMatch(joinData.match as ConquestMatchState);
+                                setLoading(false);
+                                return;
+                            }
+                        }
+
+                        setViewerSide(roomData.viewerSide || 'playerA');
+                        lastSeenResolvedRef.current =
+                            roomData.match.lastResolvedTurn || 0;
+                        setMatch(roomData.match as ConquestMatchState);
+                        setLoading(false);
+                        return;
+                    }
+                }
+
+                startSoloBotMatch(
+                    chosenSquad,
                     initialDifficulty,
                     liveCatalog,
                     liveMap,
+                    uid,
                     uname
                 );
-                setLoading(false);
-            })
-            .catch(() => {
-                if (cancelled) return;
-                const fallbackDecks = loadDemoArenaDecks();
-                const picked = fallbackDecks[0];
-                const fallbackMap = new Map(
-                    MARVEL_CATALOG.map((c) => [c.id, c])
-                );
-                setDecks(fallbackDecks);
-                setSelectedDeckId(picked.id);
-                launchNewMatch(
-                    picked,
-                    initialDifficulty,
-                    MARVEL_CATALOG,
-                    fallbackMap,
-                    DEMO_SELF_USERNAME
-                );
-                setLoading(false);
-            });
+            } finally {
+                if (!cancelled) setLoading(false);
+            }
+        }
 
+        void initOnline();
         return () => {
             cancelled = true;
         };
-    }, [supabaseReady, requestedDeckId, initialDifficulty, launchNewMatch]);
+    }, [
+        supabaseReady,
+        isPvpMode,
+        roomParam,
+        requestedDeckId,
+        initialDifficulty,
+        startSoloBotMatch,
+    ]);
+
+    // Synchronisation Temps Réel PvP (Supabase Realtime Broadcast + postgres_changes + polling de sécurité 2s)
+    const fetchLatestPvpRoom = useCallback(async () => {
+        if (!supabaseReady || !isPvpMode || !roomParam) return;
+        try {
+            const res = await fetch(
+                `/api/arena/matches?code=${encodeURIComponent(roomParam)}`,
+                { cache: 'no-store' }
+            );
+            if (!res.ok) return;
+            const data = await res.json();
+            if (!data.match) return;
+
+            const nextMatch = data.match as ConquestMatchState;
+            if (data.viewerSide) {
+                setViewerSide(data.viewerSide as MatchSideKey);
+            }
+
+            if (nextMatch.lastResolvedTurn > lastSeenResolvedRef.current) {
+                lastSeenResolvedRef.current = nextMatch.lastResolvedTurn;
+                setSelectedHandInstanceId(null);
+                flashRevealBanner(
+                    `⚡ RÉVÉLATION DU TOUR ${nextMatch.lastResolvedTurn} !`
+                );
+            }
+
+            setMatch((prev) => {
+                // Conserver les placements locaux non encore verrouillés pendant la phase de réflexion du même tour
+                if (
+                    prev &&
+                    prev.status === 'in_progress' &&
+                    nextMatch.status === 'in_progress' &&
+                    prev.turn === nextMatch.turn
+                ) {
+                    const mySideKey = data.viewerSide || viewerSide;
+                    const myPrev =
+                        mySideKey === 'playerA' ? prev.playerA : prev.playerB;
+                    const myNext =
+                        mySideKey === 'playerA'
+                            ? nextMatch.playerA
+                            : nextMatch.playerB;
+                    if (
+                        myPrev &&
+                        myNext &&
+                        myPrev.lockedTurn !== prev.turn &&
+                        myNext.lockedTurn !== nextMatch.turn
+                    ) {
+                        if (mySideKey === 'playerA') {
+                            return { ...nextMatch, playerA: myPrev };
+                        }
+                        return { ...nextMatch, playerB: myPrev };
+                    }
+                }
+                return nextMatch;
+            });
+        } catch {
+            // Ignorer les micro-coupures réseau
+        }
+    }, [supabaseReady, isPvpMode, roomParam, viewerSide, flashRevealBanner]);
+
+    useEffect(() => {
+        if (!supabaseReady || !isPvpMode || !roomParam) return;
+
+        const supabase = createClient();
+        const channel = supabase
+            .channel(`conquest-room:${roomParam}`)
+            .on('broadcast', { event: 'room_sync' }, () => {
+                void fetchLatestPvpRoom();
+            })
+            .on(
+                'postgres_changes',
+                {
+                    event: '*',
+                    schema: 'public',
+                    table: 'arena_matches',
+                    filter: `room_code=eq.${roomParam}`,
+                },
+                () => {
+                    void fetchLatestPvpRoom();
+                }
+            )
+            .subscribe();
+
+        channelRef.current = channel;
+
+        // Notifier immédiatement l'hôte lorsqu'on vient de rejoindre le salon
+        void channel.send({
+            type: 'broadcast',
+            event: 'room_sync',
+            payload: { code: roomParam },
+        });
+
+        const pollId = window.setInterval(() => {
+            void fetchLatestPvpRoom();
+        }, 2000);
+
+        return () => {
+            window.clearInterval(pollId);
+            channelRef.current = null;
+            void supabase.removeChannel(channel);
+        };
+    }, [supabaseReady, isPvpMode, roomParam, fetchLatestPvpRoom]);
 
     const currentDeck = useMemo(
         () => decks.find((d) => d.id === selectedDeckId) || decks[0] || null,
         [decks, selectedDeckId]
     );
 
+    const mySide = useMemo(() => {
+        if (!match) return null;
+        return viewerSide === 'playerA' ? match.playerA : match.playerB;
+    }, [match, viewerSide]);
+
+    const opponentSide = useMemo(() => {
+        if (!match) return null;
+        return viewerSide === 'playerA' ? match.playerB : match.playerA;
+    }, [match, viewerSide]);
+
+    const isTurnLocked = Boolean(
+        match && mySide && mySide.lockedTurn === match.turn
+    );
+
+    const turnBudget = match ? getTurnOvrBudget(match.turn) : 65;
+    const usedOvrThisTurn = mySide ? getUsedTurnBudget(mySide.staged) : 0;
+    const remainingOvrBudget =
+        turnBudget === null ? null : Math.max(0, turnBudget - usedOvrThisTurn);
+
     // ------------------------------------------------------------------------
-    // Actions du Joueur : Poser une carte / Sélectionner attaquant / Attaquer
+    // Interactions de placement : Clic / Drag-and-Drop / Retrait / Validation
     // ------------------------------------------------------------------------
 
-    function handlePlayHandCard(handInstanceId: string) {
-        if (
-            !match ||
-            match.status !== 'in_progress' ||
-            match.activeSide !== 'player' ||
-            aiThinking
-        ) {
-            return;
-        }
+    function handleDeploySelectedToLocation(locationIndex: 0 | 1 | 2) {
+        if (!match || !selectedHandInstanceId || isTurnLocked) return;
 
-        const handItem = match.player.hand.find(
-            (h) => h.instanceId === handInstanceId
-        );
-        if (!handItem) return;
-
-        if (match.player.board.length >= MAX_BOARD_MINIONS) {
-            triggerWarning(
-                `Plateau complet (${MAX_BOARD_MINIONS}/${MAX_BOARD_MINIONS} personnages max) !`
-            );
-            return;
-        }
-        if (match.player.energy < handItem.stats.cost) {
-            triggerWarning(
-                `Énergie insuffisante (${match.player.energy}/${handItem.stats.cost} ⚡) !`
-            );
-            return;
-        }
-
-        const prevSynergies = match.player.activeSynergies.length;
-        const { state: nextState, effect } = playCardFromHand(
+        const res = stageCardOnLocation(
             match,
-            'player',
-            handInstanceId
+            viewerSide,
+            selectedHandInstanceId,
+            locationIndex
         );
-        setSelectedAttackerId(null);
-        setMatch(nextState);
-
-        if (effect?.keywordTriggered === 'deflagration' && effect.deflagrationTarget) {
-            if (effect.deflagrationTarget.type === 'hero') {
-                flashHeroDelta(
-                    'opponent',
-                    `-${effect.deflagrationTarget.damage} PV`
-                );
-                triggerBanner(
-                    `💥 DÉFLAGRATION : ${effect.cardName} inflige ${effect.deflagrationTarget.damage} dégât(s) au Héros adverse !`
-                );
-            } else {
-                flashMinionDelta(
-                    effect.deflagrationTarget.instanceId,
-                    `-${effect.deflagrationTarget.damage} PV`
-                );
-                triggerBanner(
-                    `💥 DÉFLAGRATION : ${effect.cardName} frappe ${effect.deflagrationTarget.cardName} (-${effect.deflagrationTarget.damage}) !`
-                );
-            }
-        } else if (effect?.keywordTriggered === 'stratege') {
-            triggerBanner(`📘 STRATÈGE : ${effect.cardName} pioche 1 carte !`);
-        } else if (nextState.player.activeSynergies.length > prevSynergies) {
-            const syn = nextState.player.activeSynergies[0];
-            if (syn) {
-                triggerBanner(
-                    `✨ ENTENTE ACTIVÉE : ${syn.name} (+${syn.atkBonus} ATK / +${syn.hpBonus} PV) !`
-                );
-            }
-        }
-    }
-
-    function handleSelectPlayerMinion(minionId: string) {
-        if (
-            !match ||
-            match.status !== 'in_progress' ||
-            match.activeSide !== 'player' ||
-            aiThinking
-        ) {
-            return;
-        }
-
-        const minion = match.player.board.find(
-            (m) => m.instanceId === minionId
-        );
-        if (!minion) return;
-
-        if (!minion.canAttack) {
-            if (minion.attacksMadeThisTurn > 0) {
-                triggerWarning(`${minion.card.name} a déjà attaqué ce tour-ci.`);
-            } else {
-                triggerWarning(
-                    `${minion.card.name} vient d’arriver : il pourra attaquer au prochain tour (sauf Célérité).`
-                );
-            }
-            return;
-        }
-
-        setSelectedAttackerId((prev) =>
-            prev === minionId ? null : minionId
-        );
-    }
-
-    function executePlayerAttack(target: AttackTargetSpec) {
-        if (
-            !match ||
-            !selectedAttackerId ||
-            match.status !== 'in_progress' ||
-            match.activeSide !== 'player' ||
-            aiThinking
-        ) {
-            return;
-        }
-
-        const attacker = match.player.board.find(
-            (m) => m.instanceId === selectedAttackerId
-        );
-        if (!attacker) {
-            setSelectedAttackerId(null);
-            return;
-        }
-
-        if (isTargetBlockedByRempart(match.opponent.board, target)) {
-            triggerWarning(
-                '🛡️ Bloqué par REMPART ! Tu dois d’abord attaquer un personnage ennemi avec Rempart.'
-            );
-            return;
-        }
-
-        const defenderBefore =
-            target.type === 'minion'
-                ? match.opponent.board.find(
-                      (m) => m.instanceId === target.instanceId
-                  )
-                : null;
-
-        const res = attackWithMinion(
-            match,
-            'player',
-            selectedAttackerId,
-            target
-        );
-
         if (!res.valid) {
-            if (res.blockedReason) triggerWarning(res.blockedReason);
+            if (res.reason) flashWarning(res.reason);
             return;
         }
-
-        if (target.type === 'hero') {
-            flashHeroDelta('opponent', `-${attacker.effectiveAtk} PV`);
-            triggerBanner(
-                `⚔️ ${attacker.card.name} frappe ${match.opponent.username} (-${attacker.effectiveAtk} PV) !`
-            );
-        } else if (defenderBefore) {
-            flashMinionDelta(
-                defenderBefore.instanceId,
-                defenderBefore.hasArmor
-                    ? 'ARMURE BRISÉE'
-                    : `-${attacker.effectiveAtk} PV`
-            );
-            flashMinionDelta(
-                attacker.instanceId,
-                attacker.hasArmor
-                    ? 'ARMURE BRISÉE'
-                    : `-${defenderBefore.effectiveAtk} PV`
-            );
-        }
-
-        setSelectedAttackerId(null);
+        setSelectedHandInstanceId(null);
         setMatch(res.state);
     }
 
-    // ------------------------------------------------------------------------
-    // Fin du Tour & Boucle Séquentielle Animée de l'IA S.H.I.E.L.D. Simulator
-    // ------------------------------------------------------------------------
-
-    function runSequentialAITurn(
-        startingOpponentState: HearthstoneMatchState,
-        sessionToken: number
-    ) {
-        const stepDelayMs = 700;
-
-        const scheduleNextStep = (currentState: HearthstoneMatchState) => {
-            const timerId = window.setTimeout(() => {
-                if (matchSessionRef.current !== sessionToken) return;
-
-                if (
-                    currentState.status !== 'in_progress' ||
-                    currentState.activeSide !== 'opponent'
-                ) {
-                    setAiThinking(false);
-                    return;
-                }
-
-                const decision = computeNextAIMove(currentState);
-
-                if (decision.type === 'play') {
-                    const { state: afterPlay, effect } = playCardFromHand(
-                        currentState,
-                        'opponent',
-                        decision.handInstanceId
-                    );
-                    setMatch(afterPlay);
-
-                    if (effect) {
-                        if (
-                            effect.keywordTriggered === 'deflagration' &&
-                            effect.deflagrationTarget
-                        ) {
-                            if (effect.deflagrationTarget.type === 'hero') {
-                                flashHeroDelta(
-                                    'player',
-                                    `-${effect.deflagrationTarget.damage} PV`
-                                );
-                            } else {
-                                flashMinionDelta(
-                                    effect.deflagrationTarget.instanceId,
-                                    `-${effect.deflagrationTarget.damage} PV`
-                                );
-                            }
-                            triggerBanner(
-                                `🤖 IA — DÉFLAGRATION : ${effect.cardName} !`
-                            );
-                        } else {
-                            triggerBanner(
-                                `🤖 ${afterPlay.opponent.username} invoque ${effect.cardName} !`
-                            );
-                        }
-                    }
-
-                    if (afterPlay.status !== 'in_progress') {
-                        setAiThinking(false);
-                        return;
-                    }
-                    scheduleNextStep(afterPlay);
-                    return;
-                }
-
-                if (decision.type === 'attack') {
-                    const aiAttacker = currentState.opponent.board.find(
-                        (m) => m.instanceId === decision.attackerInstanceId
-                    );
-                    const pDefender =
-                        decision.target.type === 'minion'
-                            ? currentState.player.board.find(
-                                  (m) =>
-                                      m.instanceId ===
-                                      (
-                                          decision.target as {
-                                              type: 'minion';
-                                              instanceId: string;
-                                          }
-                                      ).instanceId
-                              )
-                            : null;
-
-                    const atkRes = attackWithMinion(
-                        currentState,
-                        'opponent',
-                        decision.attackerInstanceId,
-                        decision.target
-                    );
-
-                    if (!atkRes.valid) {
-                        // Sécurité anti-boucle : passer au tour du joueur
-                        const backToPlayer = switchActiveTurn(currentState);
-                        setMatch(backToPlayer);
-                        setAiThinking(false);
-                        triggerBanner(
-                            `⚡ À TON TOUR — Tour ${backToPlayer.turn} (${backToPlayer.player.energy}/${backToPlayer.player.maxEnergy} ⚡)`
-                        );
-                        return;
-                    }
-
-                    if (aiAttacker) {
-                        if (decision.target.type === 'hero') {
-                            flashHeroDelta(
-                                'player',
-                                `-${aiAttacker.effectiveAtk} PV`
-                            );
-                            triggerBanner(
-                                `💥 ${aiAttacker.card.name} attaque ton Héros (-${aiAttacker.effectiveAtk} PV) !`
-                            );
-                        } else if (pDefender) {
-                            flashMinionDelta(
-                                pDefender.instanceId,
-                                pDefender.hasArmor
-                                    ? 'ARMURE BRISÉE'
-                                    : `-${aiAttacker.effectiveAtk} PV`
-                            );
-                            flashMinionDelta(
-                                aiAttacker.instanceId,
-                                aiAttacker.hasArmor
-                                    ? 'ARMURE BRISÉE'
-                                    : `-${pDefender.effectiveAtk} PV`
-                            );
-                        }
-                    }
-
-                    setMatch(atkRes.state);
-
-                    if (atkRes.state.status !== 'in_progress') {
-                        setAiThinking(false);
-                        return;
-                    }
-                    scheduleNextStep(atkRes.state);
-                    return;
-                }
-
-                // Fin du tour de l'IA -> Retour au joueur (+1 Énergie max, recharge & pioche)
-                const nextPlayerTurn = switchActiveTurn(currentState);
-                setMatch(nextPlayerTurn);
-                setAiThinking(false);
-                if (nextPlayerTurn.status === 'in_progress') {
-                    triggerBanner(
-                        `⚡ À TON TOUR — Tour ${nextPlayerTurn.turn} (${nextPlayerTurn.player.energy}/${nextPlayerTurn.player.maxEnergy} ⚡)`
-                    );
-                }
-            }, stepDelayMs);
-
-            timersRef.current.push(timerId);
-        };
-
-        scheduleNextStep(startingOpponentState);
+    function handleUnstageCard(instanceId: string) {
+        if (!match || isTurnLocked) return;
+        setMatch(unstageCardFromLocation(match, viewerSide, instanceId));
     }
 
-    function handleEndTurn() {
+    async function handleValidateTurn() {
         if (
             !match ||
+            !mySide ||
             match.status !== 'in_progress' ||
-            match.activeSide !== 'player' ||
-            aiThinking
+            isTurnLocked ||
+            submittingTurn
         ) {
             return;
         }
 
-        setSelectedAttackerId(null);
-        const aiTurnState = switchActiveTurn(match);
-        setMatch(aiTurnState);
+        setSelectedHandInstanceId(null);
 
-        if (aiTurnState.status !== 'in_progress') return;
+        // Mode Solo vs Bot IA : résolution simultanée directe avec animation
+        if (match.mode === 'ai') {
+            setSubmittingTurn(true);
+            const aiMoves = computeAIPlacementsForTurn(match, 'playerB');
+            const withPlayerLocked: ConquestMatchState = {
+                ...match,
+                playerA: {
+                    ...match.playerA,
+                    lockedTurn: match.turn,
+                },
+            };
+            const withBotApplied = applySubmittedTurnPlacements(
+                withPlayerLocked,
+                'playerB',
+                aiMoves
+            );
+            setMatch(withBotApplied.state);
 
-        setAiThinking(true);
-        triggerBanner(`🤖 Tour de ${aiTurnState.opponent.username}…`);
-        runSequentialAITurn(aiTurnState, matchSessionRef.current);
+            window.setTimeout(() => {
+                const resolved = resolveSimultaneousTurn(withBotApplied.state);
+                lastSeenResolvedRef.current = resolved.lastResolvedTurn;
+                setMatch(resolved);
+                setSubmittingTurn(false);
+                flashRevealBanner(
+                    `⚡ TOUR ${resolved.lastResolvedTurn} RÉVÉLÉ !`
+                );
+            }, 650);
+            return;
+        }
+
+        // Mode PvP en ligne : envoyer les placements au serveur et notifier l'adversaire
+        setSubmittingTurn(true);
+        try {
+            const placements = mySide.staged.map((s) => ({
+                instanceId: s.instanceId,
+                locationIndex: s.locationIndex,
+            }));
+
+            const res = await fetch('/api/arena/matches', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'submit_turn',
+                    roomCode: match.roomCode,
+                    placements,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                flashWarning(data.error || 'Impossible de valider ce tour.');
+                return;
+            }
+
+            const updated = data.match as ConquestMatchState;
+            if (updated.lastResolvedTurn > lastSeenResolvedRef.current) {
+                lastSeenResolvedRef.current = updated.lastResolvedTurn;
+                flashRevealBanner(
+                    `⚡ RÉVÉLATION SIMULTANÉE DU TOUR ${updated.lastResolvedTurn} !`
+                );
+            }
+            setMatch(updated);
+
+            if (channelRef.current) {
+                void channelRef.current.send({
+                    type: 'broadcast',
+                    event: 'room_sync',
+                    payload: { code: match.roomCode },
+                });
+            }
+        } catch {
+            flashWarning('Erreur réseau lors de la validation du tour.');
+        } finally {
+            setSubmittingTurn(false);
+        }
     }
 
-    // Portrait représentatif de chaque Héros (première carte ou avatar par défaut)
-    const playerAvatarUrl = useMemo(() => {
-        const sampleId = currentDeck?.cardIds[0] || 78;
-        const sample = cardMap.get(sampleId) || MARVEL_CARD_BY_ID.get(sampleId);
-        return resolveMarvelCardImage(sampleId, sample?.image_url);
-    }, [currentDeck, cardMap]);
+    function handleCopyRoomCode() {
+        if (!match) return;
+        void navigator.clipboard?.writeText(match.roomCode);
+        setCopiedCode(true);
+        window.setTimeout(() => setCopiedCode(false), 1800);
+    }
 
-    const opponentAvatarUrl = useMemo(() => {
-        const firstMinion = match?.opponent.board[0]?.card;
-        const firstDeckCard =
-            firstMinion ||
-            match?.opponent.hand[0]?.card ||
-            match?.opponent.deck[0]?.card ||
-            MARVEL_CARD_BY_ID.get(114);
-        return resolveMarvelCardImage(
-            firstDeckCard?.id || 114,
-            firstDeckCard?.image_url
-        );
-    }, [match]);
-
-    const hasAnyMoveLeft = useMemo(() => {
-        if (!match || match.activeSide !== 'player' || match.status !== 'in_progress') {
-            return false;
-        }
-        const canPlayCard =
-            match.player.board.length < MAX_BOARD_MINIONS &&
-            match.player.hand.some((c) => c.stats.cost <= match.player.energy);
-        const canAttackWithMinion = match.player.board.some((m) => m.canAttack);
-        return canPlayCard || canAttackWithMinion;
-    }, [match]);
-
-    const enemyHasRempart = useMemo(() => {
-        if (!match) return false;
-        return match.opponent.board.some(
-            (m) => m.currentHp > 0 && m.keyword === 'rempart'
-        );
-    }, [match]);
-
-    if (loading || !match) {
+    if (loading || !match || !mySide) {
         return (
-            <div className="min-h-screen bg-[#07090f] text-white">
+            <div className="min-h-screen bg-[#06080e] text-white">
                 <Navbar
                     username={viewerUsername}
                     credits={viewerCredits}
@@ -835,24 +644,26 @@ function BattleBoardContent() {
                 <div className="mx-auto flex max-w-4xl flex-col items-center justify-center px-4 py-28 text-center">
                     <div className="h-12 w-12 animate-spin rounded-full border-4 border-[#ec1d24] border-t-transparent mb-4" />
                     <p className="font-comic-display text-2xl uppercase tracking-wider text-white">
-                        Initialisation du Plateau Battleworld…
-                    </p>
-                    <p className="mt-1 text-sm text-zinc-400">
-                        Préparation des decks de 12 cartes et calibrage du simulateur S.H.I.E.L.D.
+                        Ouverture des 3 Lieux Marvel…
                     </p>
                 </div>
             </div>
         );
     }
 
-    const isPlayerTurn =
-        match.status === 'in_progress' &&
-        match.activeSide === 'player' &&
-        !aiThinking;
-    const heroBlockedByRempart =
-        Boolean(selectedAttackerId) && enemyHasRempart;
-    const heroValidTarget =
-        Boolean(selectedAttackerId) && !enemyHasRempart && isPlayerTurn;
+    const myLocationsWon = match.locations.filter((l) =>
+        viewerSide === 'playerA'
+            ? l.playerAScore > l.playerBScore
+            : l.playerBScore > l.playerAScore
+    ).length;
+    const oppLocationsWon = match.locations.filter((l) =>
+        viewerSide === 'playerA'
+            ? l.playerBScore > l.playerAScore
+            : l.playerAScore > l.playerBScore
+    ).length;
+
+    const didViewerWin = match.winner === viewerSide;
+    const isDraw = match.winner === 'draw';
 
     return (
         <div className="min-h-screen bg-[#06080e] text-white flex flex-col">
@@ -862,10 +673,10 @@ function BattleBoardContent() {
                 isLoggedIn={isLoggedIn}
             />
 
-            {/* Barre supérieure compacte de contrôle du Simulateur */}
+            {/* Barre de commande supérieure */}
             <header className="border-b border-white/10 bg-zinc-950/90 backdrop-blur-md px-3 sm:px-6 py-2">
-                <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 sm:gap-3">
+                <div className="mx-auto flex max-w-[1460px] flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
                         <Link
                             href="/arena"
                             className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-zinc-200 transition"
@@ -875,107 +686,139 @@ function BattleBoardContent() {
                         </Link>
                         <Link
                             href="/arena/deck"
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-500/10 hover:bg-amber-500/20 px-2.5 py-1.5 text-xs font-semibold text-amber-200 transition"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/10 hover:bg-amber-500/20 px-2.5 py-1.5 text-xs font-semibold text-amber-200 transition"
                         >
                             <Wrench className="h-3.5 w-3.5" />
-                            <span className="hidden sm:inline">Deckbuilder 12c</span>
-                            <span className="sm:hidden">Deck</span>
+                            <span>Escouade (6c)</span>
                         </Link>
 
-                        <div className="hidden lg:flex items-center gap-1.5 rounded-full border border-white/10 bg-zinc-900/90 px-3 py-1 text-[11px] text-zinc-300">
-                            <Bot className="h-3.5 w-3.5 text-sky-400" />
-                            <span>S.H.I.E.L.D. Simulator (Entraînement • 0 CR)</span>
-                        </div>
+                        {match.mode === 'pvp' ? (
+                            <button
+                                type="button"
+                                onClick={handleCopyRoomCode}
+                                className="inline-flex items-center gap-1.5 rounded-full border border-purple-400/50 bg-purple-950/80 px-3 py-1 font-mono text-xs font-bold text-purple-200 cursor-pointer hover:border-purple-300"
+                            >
+                                <Users className="h-3.5 w-3.5 text-amber-300" />
+                                <span>Salon : {match.roomCode}</span>
+                                <Copy className="h-3 w-3 opacity-80" />
+                                {copiedCode && (
+                                    <span className="text-emerald-300">
+                                        Copié !
+                                    </span>
+                                )}
+                            </button>
+                        ) : (
+                            <span className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-zinc-900 px-3 py-1 text-[11px] text-zinc-300">
+                                <Bot className="h-3.5 w-3.5 text-sky-400" />
+                                <span>Entraînement Tactique vs Bot</span>
+                            </span>
+                        )}
                     </div>
 
-                    {/* Sélecteurs rapides Deck + Difficulté IA + Rejouer */}
+                    {/* Sélecteurs Mode Solo (Escouade + Difficulté Bot + Rejouer) */}
                     <div className="flex flex-wrap items-center gap-2">
-                        {decks.length > 0 && (
-                            <select
-                                aria-label="Choisir ton deck de 12 cartes"
-                                value={selectedDeckId}
-                                onChange={(e) => {
-                                    const nextId = e.target.value;
-                                    setSelectedDeckId(nextId);
-                                    const found = decks.find(
-                                        (d) => d.id === nextId
-                                    );
-                                    if (found) {
-                                        launchNewMatch(
-                                            found,
-                                            difficulty,
-                                            catalogCards,
-                                            cardMap,
-                                            viewerUsername
+                        {match.mode === 'ai' && (
+                            <>
+                                {decks.length > 0 && (
+                                    <select
+                                        aria-label="Choisir ton escouade"
+                                        value={selectedDeckId}
+                                        onChange={(e) => {
+                                            const id = e.target.value;
+                                            setSelectedDeckId(id);
+                                            const found = decks.find(
+                                                (d) => d.id === id
+                                            );
+                                            if (found) {
+                                                startSoloBotMatch(
+                                                    found,
+                                                    difficulty,
+                                                    catalogCards,
+                                                    cardMap,
+                                                    viewerId,
+                                                    viewerUsername
+                                                );
+                                            }
+                                        }}
+                                        className="rounded-lg border border-white/15 bg-zinc-900 px-2.5 py-1 text-xs font-semibold text-white focus:outline-none"
+                                    >
+                                        {decks.map((d) => (
+                                            <option key={d.id} value={d.id}>
+                                                {d.name} (
+                                                {PLAYABLE_CAMP_RULES[d.camp].label}
+                                                )
+                                            </option>
+                                        ))}
+                                    </select>
+                                )}
+
+                                <div className="inline-flex rounded-lg border border-white/15 bg-zinc-900 p-0.5">
+                                    {(
+                                        [
+                                            'recruit',
+                                            'veteran',
+                                            'omega',
+                                        ] as AIDifficulty[]
+                                    ).map((lvl) => {
+                                        const active = difficulty === lvl;
+                                        const labels: Record<
+                                            AIDifficulty,
+                                            string
+                                        > = {
+                                            recruit: 'Niv.1',
+                                            veteran: 'Niv.2',
+                                            omega: 'Oméga',
+                                        };
+                                        return (
+                                            <button
+                                                key={lvl}
+                                                type="button"
+                                                onClick={() => {
+                                                    setDifficulty(lvl);
+                                                    if (currentDeck) {
+                                                        startSoloBotMatch(
+                                                            currentDeck,
+                                                            lvl,
+                                                            catalogCards,
+                                                            cardMap,
+                                                            viewerId,
+                                                            viewerUsername
+                                                        );
+                                                    }
+                                                }}
+                                                className={`rounded-md px-2.5 py-1 text-[11px] font-bold uppercase transition cursor-pointer ${
+                                                    active
+                                                        ? 'bg-[#ec1d24] text-white'
+                                                        : 'text-zinc-400 hover:text-white'
+                                                }`}
+                                            >
+                                                {labels[lvl]}
+                                            </button>
                                         );
-                                    }
-                                }}
-                                className="rounded-lg border border-white/15 bg-zinc-900 px-2.5 py-1 text-xs font-semibold text-white focus:border-sky-400 focus:outline-none"
-                            >
-                                {decks.map((d) => (
-                                    <option key={d.id} value={d.id}>
-                                        {d.name} ({CAMP_DECK_RULES[d.camp].label})
-                                    </option>
-                                ))}
-                            </select>
+                                    })}
+                                </div>
+
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        if (currentDeck) {
+                                            startSoloBotMatch(
+                                                currentDeck,
+                                                difficulty,
+                                                catalogCards,
+                                                cardMap,
+                                                viewerId,
+                                                viewerUsername
+                                            );
+                                        }
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 hover:bg-white/15 px-2.5 py-1.5 text-xs font-bold text-white cursor-pointer"
+                                >
+                                    <RotateCcw className="h-3.5 w-3.5" />
+                                    <span>Nouveaux Lieux</span>
+                                </button>
+                            </>
                         )}
-
-                        <div className="inline-flex rounded-lg border border-white/15 bg-zinc-900 p-0.5">
-                            {(['recruit', 'veteran', 'omega'] as AIDifficulty[]).map(
-                                (lvl) => {
-                                    const active = difficulty === lvl;
-                                    const labels: Record<AIDifficulty, string> = {
-                                        recruit: 'Recrue',
-                                        veteran: 'Vétéran',
-                                        omega: 'Oméga',
-                                    };
-                                    return (
-                                        <button
-                                            key={lvl}
-                                            type="button"
-                                            onClick={() => {
-                                                setDifficulty(lvl);
-                                                if (currentDeck) {
-                                                    launchNewMatch(
-                                                        currentDeck,
-                                                        lvl,
-                                                        catalogCards,
-                                                        cardMap,
-                                                        viewerUsername
-                                                    );
-                                                }
-                                            }}
-                                            className={`rounded-md px-2.5 py-1 text-[11px] font-bold uppercase transition cursor-pointer ${
-                                                active
-                                                    ? 'bg-[#ec1d24] text-white shadow'
-                                                    : 'text-zinc-400 hover:text-white'
-                                            }`}
-                                        >
-                                            {labels[lvl]}
-                                        </button>
-                                    );
-                                }
-                            )}
-                        </div>
-
-                        <button
-                            type="button"
-                            onClick={() => {
-                                if (currentDeck) {
-                                    launchNewMatch(
-                                        currentDeck,
-                                        difficulty,
-                                        catalogCards,
-                                        cardMap,
-                                        viewerUsername
-                                    );
-                                }
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 hover:bg-white/15 px-2.5 py-1.5 text-xs font-bold text-white transition cursor-pointer"
-                        >
-                            <RotateCcw className="h-3.5 w-3.5" />
-                            <span>Rejouer</span>
-                        </button>
 
                         <button
                             type="button"
@@ -989,473 +832,314 @@ function BattleBoardContent() {
                 </div>
             </header>
 
-            {/* Corps principal : Plateau Battleworld + Journal d'actions à droite */}
-            <div className="mx-auto flex w-full max-w-[1440px] flex-1 gap-3 px-2 sm:px-4 py-3">
+            {/* Corps principal : Plateau 3 Lieux Marvel + Journal des Révélations */}
+            <div className="mx-auto flex w-full max-w-[1460px] flex-1 gap-3 px-2 sm:px-4 py-3">
                 {/* ========================================================= */}
-                {/* PLATEAU DE JEU HEARTHSTONE SUR FOND BATTLEWORLD            */}
+                {/* PLATEAU CENTRAL : 3 COLONNES DE LIEUX + MAIN DE 6 CARTES   */}
                 {/* ========================================================= */}
-                <div className="relative flex-1 overflow-hidden rounded-3xl border-2 border-white/15 bg-zinc-950 shadow-[0_24px_70px_rgba(0,0,0,0.85)] flex flex-col justify-between min-h-[700px]">
-                    {/* Image d'arrière-plan Battleworld */}
+                <div className="relative flex-1 overflow-hidden rounded-3xl border-2 border-white/15 bg-zinc-950 shadow-2xl flex flex-col justify-between">
                     <Image
                         src="/arena/battleworld.jpg"
-                        alt="Arène Battleworld"
+                        alt="Arène Marvel"
                         fill
                         priority
                         unoptimized
-                        className="object-cover object-center opacity-50 pointer-events-none select-none"
+                        className="object-cover object-center opacity-35 pointer-events-none select-none"
                     />
-                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/75 via-black/35 to-black/85" />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/80 via-black/45 to-black/90" />
 
-                    {/* Bannière Callout d'action / Toast d'avertissement */}
+                    {/* Notifications animées */}
                     <AnimatePresence>
-                        {calloutBanner && (
+                        {revealBanner && (
                             <motion.div
-                                key={calloutBanner}
-                                initial={{ opacity: 0, y: -14, scale: 0.92 }}
+                                key={revealBanner}
+                                initial={{ opacity: 0, y: -14, scale: 0.9 }}
                                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                                exit={{ opacity: 0, y: -10 }}
-                                className="pointer-events-none absolute left-1/2 top-20 z-40 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-amber-300/80 bg-zinc-950/95 px-4 py-1.5 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-amber-200 shadow-2xl"
+                                exit={{ opacity: 0, y: -8 }}
+                                className="pointer-events-none absolute left-1/2 top-16 z-40 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-amber-300 bg-zinc-950/95 px-5 py-1.5 font-comic-display text-sm font-black uppercase tracking-wider text-amber-200 shadow-2xl"
                             >
-                                {calloutBanner}
+                                {revealBanner}
                             </motion.div>
                         )}
                     </AnimatePresence>
 
                     <AnimatePresence>
-                        {warningToast && (
+                        {warningMsg && (
                             <motion.div
-                                key={warningToast}
-                                initial={{ opacity: 0, y: 12 }}
+                                key={warningMsg}
+                                initial={{ opacity: 0, y: 10 }}
                                 animate={{ opacity: 1, y: 0 }}
-                                exit={{ opacity: 0, y: 8 }}
+                                exit={{ opacity: 0, y: 6 }}
                                 className="pointer-events-none absolute left-1/2 bottom-44 z-40 -translate-x-1/2 flex items-center gap-2 rounded-xl border-2 border-red-400 bg-red-950/95 px-4 py-2 text-xs sm:text-sm font-bold text-red-100 shadow-2xl"
                             >
                                 <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
-                                <span>{warningToast}</span>
+                                <span>{warningMsg}</span>
                             </motion.div>
                         )}
                     </AnimatePresence>
 
-                    {/* ----------------------------------------------------- */}
-                    {/* 1. ZONE DU HÉROS ADVERSE (HAUT)                       */}
-                    {/* ----------------------------------------------------- */}
-                    <section className="relative z-20 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-black/55 px-3 sm:px-5 py-2.5 backdrop-blur-sm">
-                        {/* Main cachée + Pioche de l'adversaire */}
+                    {/* 1. Bandeau HUD Supérieur : Adversaire + Compteur de Tour (1..5) + Lieux contrôlés */}
+                    <section className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-black/65 px-4 py-2.5 backdrop-blur-md">
                         <div className="flex items-center gap-2.5">
-                            <div className="flex -space-x-2">
-                                {match.opponent.hand.map((h) => (
-                                    <div
-                                        key={h.instanceId}
-                                        title="Carte secrète dans la main de l'IA"
-                                        className="h-9 w-6 rounded-md border border-red-400/60 bg-gradient-to-br from-[#ec1d24] via-red-900 to-zinc-950 shadow"
-                                    />
-                                ))}
-                                {match.opponent.hand.length === 0 && (
-                                    <span className="text-[11px] font-mono text-zinc-500">
-                                        Main vide
+                            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-red-400/50 bg-red-950/70 font-comic-display text-sm font-black text-red-200">
+                                VS
+                            </span>
+                            <div>
+                                <div className="flex items-center gap-2">
+                                    <span className="font-comic-display text-sm sm:text-base font-black uppercase text-white">
+                                        {opponentSide
+                                            ? opponentSide.username
+                                            : 'En attente d’un pote…'}
                                     </span>
+                                    {opponentSide && (
+                                        <span
+                                            className={`rounded border px-1.5 py-[1px] font-mono text-[9px] font-bold uppercase ${
+                                                PLAYABLE_CAMP_RULES[
+                                                    opponentSide.camp
+                                                ].accentBadge
+                                            }`}
+                                        >
+                                            {
+                                                PLAYABLE_CAMP_RULES[
+                                                    opponentSide.camp
+                                                ].label
+                                            }
+                                        </span>
+                                    )}
+                                </div>
+                                {opponentSide && (
+                                    <p className="font-mono text-[10px] text-zinc-400">
+                                        {opponentSide.lockedTurn === match.turn
+                                            ? '✓ Adversaire prêt pour la révélation !'
+                                            : 'Prépare ses placements secrets…'}
+                                    </p>
                                 )}
-                            </div>
-                            <div className="rounded-lg border border-white/10 bg-zinc-900/90 px-2.5 py-1 text-[11px] font-mono text-zinc-300">
-                                Deck IA :{' '}
-                                <strong className="text-white">
-                                    {match.opponent.deck.length}
-                                </strong>
                             </div>
                         </div>
 
-                        {/* Portrait Médaillon du Héros Adverse (Cible cliquable !) */}
-                        <div className="relative flex items-center gap-3">
-                            {heroDelta.opponent && (
-                                <motion.div
-                                    initial={{ opacity: 0, y: 6, scale: 0.7 }}
-                                    animate={{ opacity: 1, y: -18, scale: 1.15 }}
-                                    className="pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 z-50 whitespace-nowrap rounded-lg border-2 border-yellow-200 bg-[#ec1d24] px-3 py-0.5 font-comic-display text-base font-black text-white shadow-xl"
-                                >
-                                    {heroDelta.opponent}
-                                </motion.div>
-                            )}
-
-                            <button
-                                id="enemy-hero-target"
-                                type="button"
-                                onClick={() => {
-                                    if (selectedAttackerId) {
-                                        executePlayerAttack({ type: 'hero' });
-                                    }
-                                }}
-                                className={`relative flex items-center gap-3 rounded-2xl border-2 px-3.5 py-1.5 transition-all ${
-                                    heroValidTarget
-                                        ? 'border-[#ec1d24] bg-red-950/75 ring-4 ring-[#ec1d24]/60 shadow-[0_0_30px_rgba(236,29,36,0.85)] cursor-crosshair scale-[1.03]'
-                                        : heroBlockedByRempart
-                                        ? 'border-sky-400/50 bg-zinc-900/90 opacity-80 cursor-not-allowed'
-                                        : 'border-white/20 bg-zinc-900/85'
-                                }`}
-                            >
-                                <div className="relative h-12 w-12 overflow-hidden rounded-xl border-2 border-red-400/70 bg-zinc-950">
-                                    <Image
-                                        src={opponentAvatarUrl}
-                                        alt={match.opponent.username}
-                                        fill
-                                        sizes="56px"
-                                        unoptimized
-                                        className="object-cover object-top"
-                                    />
-                                    {heroBlockedByRempart && (
-                                        <div className="absolute inset-0 flex items-center justify-center bg-black/75">
-                                            <Lock className="h-4 w-4 text-sky-300" />
-                                        </div>
-                                    )}
-                                </div>
-
-                                <div className="text-left">
-                                    <div className="flex items-center gap-1.5">
-                                        <span className="font-comic-display text-sm sm:text-base font-black uppercase text-white">
-                                            {match.opponent.username}
+                        {/* Progression des 5 Tours & Budgets OVR */}
+                        <div className="flex items-center gap-1.5">
+                            {[1, 2, 3, 4, 5].map((t) => {
+                                const b = TURN_OVR_BUDGETS[t];
+                                const isCurrent = match.turn === t;
+                                const isPast = match.turn > t;
+                                return (
+                                    <div
+                                        key={t}
+                                        className={`rounded-xl border px-2.5 py-1 text-center font-mono transition ${
+                                            isCurrent
+                                                ? 'border-amber-300 bg-amber-500/20 text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.3)]'
+                                                : isPast
+                                                ? 'border-emerald-400/35 bg-emerald-950/40 text-emerald-300/80'
+                                                : 'border-white/10 bg-zinc-900/70 text-zinc-500'
+                                        }`}
+                                    >
+                                        <span className="block text-[9px] font-bold uppercase">
+                                            T{t}
                                         </span>
-                                        <span
-                                            className={`rounded border px-1.5 py-[1px] font-mono text-[9px] font-bold uppercase ${
-                                                AI_SIMULATOR_LEVELS[difficulty]
-                                                    .badgeClass
-                                            }`}
-                                        >
-                                            {CAMP_DECK_RULES[match.opponent.camp].label}
+                                        <span className="text-[10px] font-black">
+                                            {b === null ? '∞' : b}
                                         </span>
                                     </div>
+                                );
+                            })}
+                        </div>
 
-                                    {heroValidTarget ? (
-                                        <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold uppercase text-red-300">
-                                            <Crosshair className="h-3 w-3" />
-                                            Cliquer pour attaquer le Héros !
-                                        </span>
-                                    ) : heroBlockedByRempart ? (
-                                        <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold uppercase text-sky-300">
-                                            <Shield className="h-3 w-3" />
-                                            Protégé par Rempart
-                                        </span>
-                                    ) : (
-                                        <span className="font-mono text-[10px] text-zinc-400">
-                                            Héros adverse • Objectif : tomber à 0 PV
-                                        </span>
-                                    )}
+                        {/* Score global de contrôle des 3 Lieux */}
+                        <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-zinc-900/90 px-3 py-1.5 font-mono text-xs">
+                            <Crown className="h-3.5 w-3.5 text-amber-300" />
+                            <span>
+                                Lieux :{' '}
+                                <strong className="text-emerald-300">
+                                    {myLocationsWon}
+                                </strong>{' '}
+                                -{' '}
+                                <strong className="text-red-400">
+                                    {oppLocationsWon}
+                                </strong>
+                            </span>
+                        </div>
+                    </section>
+
+                    {/* 2. Salle d'attente PvP (si un ami n'a pas encore rejoint le code 4 lettres) */}
+                    {match.status === 'waiting_opponent' ? (
+                        <div className="relative z-20 flex flex-1 flex-col items-center justify-center p-6 text-center">
+                            <div className="max-w-md rounded-3xl border-2 border-purple-400/60 bg-zinc-950/95 p-7 shadow-2xl space-y-4">
+                                <Users className="mx-auto h-12 w-12 text-amber-300" />
+                                <h2 className="font-comic-display text-2xl sm:text-3xl font-black uppercase text-white">
+                                    Salon PvP Ouvert !
+                                </h2>
+                                <p className="text-sm text-zinc-300">
+                                    Partage ce code à 4 lettres à ton pote pour qu’il
+                                    rejoigne immédiatement les 3 Lieux :
+                                </p>
+
+                                <div className="flex items-center justify-center gap-3">
+                                    <span className="rounded-2xl border-2 border-amber-300 bg-black px-6 py-3 font-mono text-3xl font-black tracking-[0.35em] text-amber-300 shadow-lg">
+                                        {match.roomCode}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={handleCopyRoomCode}
+                                        className="rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 px-4 py-3 text-xs font-bold uppercase text-white cursor-pointer"
+                                    >
+                                        {copiedCode ? 'Copié ✓' : 'Copier'}
+                                    </button>
                                 </div>
 
-                                {/* Badge 25 PV du Héros adverse */}
-                                <div className="flex h-11 min-w-[52px] items-center justify-center gap-1 rounded-xl border-2 border-red-200/80 bg-gradient-to-b from-[#ec1d24] to-red-950 px-2.5 font-comic-display text-lg font-black text-white shadow-lg">
-                                    <Heart className="h-4 w-4 fill-white/90" />
-                                    <span>{match.opponent.heroHp}</span>
-                                </div>
+                                <p className="font-mono text-xs text-sky-300 flex items-center justify-center gap-1.5">
+                                    <Clock className="h-3.5 w-3.5 animate-spin" />
+                                    Synchronisation en direct active…
+                                </p>
+                            </div>
+                        </div>
+                    ) : (
+                        /* 3. LES 3 GRANDES COLONNES DE LIEUX MARVEL AU CENTRE */
+                        <section className="relative z-20 grid flex-1 grid-cols-1 md:grid-cols-3 gap-3 p-3 sm:p-4 items-stretch">
+                            {match.locations.map((loc) => {
+                                const myStagedHere = mySide.staged.filter(
+                                    (s) => s.locationIndex === loc.index
+                                );
+                                const oppStagedCount = opponentSide
+                                    ? opponentSide.stagedCountByLocation[
+                                          loc.index
+                                      ] || 0
+                                    : 0;
+
+                                const checkDeploy = selectedHandInstanceId
+                                    ? canStageCardPlacement(
+                                          match,
+                                          viewerSide,
+                                          selectedHandInstanceId,
+                                          loc.index
+                                      )
+                                    : { allowed: false };
+
+                                return (
+                                    <ConquestLocationColumn
+                                        key={loc.index}
+                                        location={loc}
+                                        viewerSide={viewerSide}
+                                        currentTurn={match.turn}
+                                        lastResolvedTurn={match.lastResolvedTurn}
+                                        myStagedHere={myStagedHere}
+                                        opponentStagedCount={oppStagedCount}
+                                        canDropSelectedHere={checkDeploy.allowed}
+                                        dropRestrictionReason={
+                                            checkDeploy.reason
+                                        }
+                                        isSelectionActive={Boolean(
+                                            selectedHandInstanceId
+                                        )}
+                                        isTurnLocked={isTurnLocked}
+                                        onDeploySelectedHere={() =>
+                                            handleDeploySelectedToLocation(
+                                                loc.index
+                                            )
+                                        }
+                                        onUnstageCard={handleUnstageCard}
+                                        onInspectCard={(c) => setZoomedCard(c)}
+                                    />
+                                );
+                            })}
+                        </section>
+                    )}
+
+                    {/* 4. ZONE INFÉRIEURE : BUDGET OVR DU TOUR + MAIN DE 6 CARTES + BOUTON VALIDER LE TOUR */}
+                    <section className="relative z-20 border-t border-white/15 bg-black/80 px-3 sm:px-5 py-3 backdrop-blur-md space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            {/* Jauge de Budget OVR du Tour courant */}
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="rounded-xl border border-amber-400/60 bg-amber-950/80 px-3 py-1 font-comic-display text-sm sm:text-base font-black uppercase text-amber-200">
+                                    Tour {match.turn}/{MAX_CONQUEST_TURNS} • Budget :{' '}
+                                    {turnBudget === null
+                                        ? `${usedOvrThisTurn} / ILLIMITÉ`
+                                        : `${usedOvrThisTurn} / ${turnBudget} OVR`}
+                                </span>
+
+                                {remainingOvrBudget !== null && (
+                                    <span className="font-mono text-xs text-zinc-300">
+                                        Reste :{' '}
+                                        <strong className="text-emerald-300">
+                                            {remainingOvrBudget} OVR
+                                        </strong>
+                                    </span>
+                                )}
+
+                                {selectedHandInstanceId && !isTurnLocked && (
+                                    <span className="font-mono text-xs text-amber-300">
+                                        → Clique sur l’un des 3 Lieux pour y poser ta
+                                        carte face cachée !
+                                    </span>
+                                )}
+                            </div>
+
+                            {/* Bouton VALIDER LE TOUR */}
+                            <button
+                                id="validate-turn-btn"
+                                type="button"
+                                disabled={
+                                    match.status !== 'in_progress' ||
+                                    isTurnLocked ||
+                                    submittingTurn
+                                }
+                                onClick={() => void handleValidateTurn()}
+                                className={`inline-flex items-center gap-2 rounded-2xl border-2 px-5 py-2 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider transition-all ${
+                                    isTurnLocked || submittingTurn
+                                        ? 'border-sky-400/50 bg-sky-950/80 text-sky-200 cursor-wait'
+                                        : match.status !== 'in_progress'
+                                        ? 'border-zinc-700 bg-zinc-900 text-zinc-500 cursor-not-allowed'
+                                        : 'border-emerald-200 bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 shadow-[0_0_26px_rgba(16,185,129,0.65)] hover:scale-105 cursor-pointer'
+                                }`}
+                            >
+                                <CheckCircle2 className="h-4 w-4" />
+                                <span>
+                                    {submittingTurn
+                                        ? 'Révélation en cours…'
+                                        : isTurnLocked
+                                        ? 'Tour Validé — Attente adverse…'
+                                        : `Valider le Tour ${match.turn}`}
+                                </span>
                             </button>
                         </div>
 
-                        {/* Énergie & Synergies actives de l'IA */}
-                        <div className="flex flex-wrap items-center gap-2">
-                            {match.opponent.activeSynergies.map((syn) => (
-                                <span
-                                    key={syn.id}
-                                    title={`${syn.tagline} — ${syn.tierLabel}`}
-                                    className="inline-flex items-center gap-1 rounded-full border border-purple-400/60 bg-purple-950/90 px-2.5 py-0.5 font-mono text-[10px] font-bold text-purple-200 shadow"
-                                >
-                                    <Sparkles className="h-3 w-3 text-amber-300" />
-                                    {syn.name} (+{syn.atkBonus}/+{syn.hpBonus})
-                                </span>
-                            ))}
-                            <EnergyCrystalsBar
-                                current={match.opponent.energy}
-                                max={match.opponent.maxEnergy}
-                                compact
-                            />
-                        </div>
-                    </section>
-
-                    {/* ----------------------------------------------------- */}
-                    {/* 2. RANGÉE DU PLATEAU ADVERSE (MAX 5 SERVITEURS)       */}
-                    {/* ----------------------------------------------------- */}
-                    <section className="relative z-20 flex min-h-[168px] flex-col items-center justify-center px-3 py-2">
-                        {match.opponent.board.length === 0 ? (
-                            <div className="rounded-2xl border border-dashed border-white/15 bg-black/35 px-5 py-3 text-center">
-                                <p className="font-mono text-xs uppercase tracking-wider text-zinc-400">
-                                    Aucun personnage ennemi sur Battleworld (0/{MAX_BOARD_MINIONS})
-                                </p>
-                            </div>
-                        ) : (
-                            <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5">
-                                <AnimatePresence mode="popLayout">
-                                    {match.opponent.board.map((minion) => {
-                                        const blocked =
-                                            Boolean(selectedAttackerId) &&
-                                            isTargetBlockedByRempart(
-                                                match.opponent.board,
-                                                {
-                                                    type: 'minion',
-                                                    instanceId:
-                                                        minion.instanceId,
-                                                }
-                                            );
-                                        const validTarget =
-                                            Boolean(selectedAttackerId) &&
-                                            !blocked &&
-                                            isPlayerTurn;
-
-                                        return (
-                                            <HearthstoneBoardToken
-                                                key={minion.instanceId}
-                                                minion={minion}
-                                                isFriendly={false}
-                                                isReadyHalo={false}
-                                                isSelectedAttacker={false}
-                                                isValidAttackTarget={validTarget}
-                                                isBlockedByRempart={blocked}
-                                                floatingDelta={
-                                                    floatingDeltas[
-                                                        minion.instanceId
-                                                    ]
-                                                }
-                                                onClick={() => {
-                                                    if (selectedAttackerId) {
-                                                        executePlayerAttack({
-                                                            type: 'minion',
-                                                            instanceId:
-                                                                minion.instanceId,
-                                                        });
-                                                    } else {
-                                                        setZoomedCard(
-                                                            minion.card
-                                                        );
-                                                    }
-                                                }}
-                                                onInspect={() =>
-                                                    setZoomedCard(minion.card)
-                                                }
-                                            />
-                                        );
-                                    })}
-                                </AnimatePresence>
-                            </div>
-                        )}
-                    </section>
-
-                    {/* ----------------------------------------------------- */}
-                    {/* 3. LIGNE DE FRONT CENTRALE + BOUTON FIN DU TOUR       */}
-                    {/* ----------------------------------------------------- */}
-                    <div className="relative z-20 flex items-center justify-between gap-3 px-4 sm:px-8 py-1.5">
-                        <div className="flex items-center gap-2">
-                            <span className="rounded-full border border-white/20 bg-black/75 px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-200">
-                                Tour {match.turn}
-                            </span>
-                            {selectedAttackerId ? (
-                                <button
-                                    type="button"
-                                    onClick={() => setSelectedAttackerId(null)}
-                                    className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/80 bg-amber-500/20 px-3 py-1 font-mono text-[11px] font-bold text-amber-200 cursor-pointer"
-                                >
-                                    <Crosshair className="h-3.5 w-3.5 animate-pulse" />
-                                    <span>
-                                        Choisis une cible ennemie (ou clique ici pour annuler)
-                                    </span>
-                                </button>
-                            ) : isPlayerTurn ? (
-                                <span className="hidden sm:inline-block font-mono text-[11px] text-emerald-300">
-                                    Clique sur une carte en main pour l’invoquer, ou sur un allié au halo vert pour attaquer.
-                                </span>
-                            ) : (
-                                <span className="font-mono text-[11px] text-amber-300">
-                                    L’IA calcule sa séquence tactique…
-                                </span>
-                            )}
-                        </div>
-
-                        <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent via-white/25 to-transparent hidden md:block" />
-
-                        <button
-                            id="end-turn-btn"
-                            type="button"
-                            disabled={!isPlayerTurn}
-                            onClick={handleEndTurn}
-                            className={`rounded-2xl border-2 px-5 py-2 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider transition-all ${
-                                !isPlayerTurn
-                                    ? 'border-zinc-600 bg-zinc-900/90 text-zinc-400 cursor-not-allowed'
-                                    : !hasAnyMoveLeft
-                                    ? 'border-emerald-200 bg-gradient-to-b from-emerald-400 to-emerald-600 text-slate-950 shadow-[0_0_28px_rgba(16,185,129,0.9)] animate-pulse cursor-pointer hover:scale-105'
-                                    : 'border-amber-200/90 bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 shadow-[0_0_20px_rgba(251,191,36,0.55)] cursor-pointer hover:scale-105'
-                            }`}
-                        >
-                            {aiThinking
-                                ? "Tour de l'IA…"
-                                : match.status === 'finished'
-                                ? 'Duel Terminé'
-                                : 'Fin du Tour'}
-                        </button>
-                    </div>
-
-                    {/* ----------------------------------------------------- */}
-                    {/* 4. RANGÉE DU PLATEAU JOUEUR (MAX 5 SERVITEURS)        */}
-                    {/* ----------------------------------------------------- */}
-                    <section className="relative z-20 flex min-h-[168px] flex-col items-center justify-center px-3 py-2">
-                        {match.player.board.length === 0 ? (
-                            <div className="rounded-2xl border border-dashed border-emerald-400/25 bg-black/35 px-5 py-3 text-center">
-                                <p className="font-mono text-xs uppercase tracking-wider text-zinc-300">
-                                    Ton plateau est vide (0/{MAX_BOARD_MINIONS}) — clique sur une carte illuminée en vert dans ta main !
-                                </p>
-                            </div>
-                        ) : (
-                            <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5">
-                                <AnimatePresence mode="popLayout">
-                                    {match.player.board.map((minion) => {
-                                        const isSelected =
-                                            selectedAttackerId ===
-                                            minion.instanceId;
-                                        const showReadyHalo =
-                                            isPlayerTurn &&
-                                            minion.canAttack &&
-                                            !isSelected;
-
-                                        return (
-                                            <HearthstoneBoardToken
-                                                key={minion.instanceId}
-                                                minion={minion}
-                                                isFriendly
-                                                isReadyHalo={showReadyHalo}
-                                                isSelectedAttacker={isSelected}
-                                                isValidAttackTarget={false}
-                                                isBlockedByRempart={false}
-                                                floatingDelta={
-                                                    floatingDeltas[
-                                                        minion.instanceId
-                                                    ]
-                                                }
-                                                onClick={() =>
-                                                    handleSelectPlayerMinion(
-                                                        minion.instanceId
-                                                    )
-                                                }
-                                                onInspect={() =>
-                                                    setZoomedCard(minion.card)
-                                                }
-                                            />
-                                        );
-                                    })}
-                                </AnimatePresence>
-                            </div>
-                        )}
-                    </section>
-
-                    {/* ----------------------------------------------------- */}
-                    {/* 5. ZONE DU JOUEUR : HÉROS 25 PV + ÉNERGIE + MAIN      */}
-                    {/* ----------------------------------------------------- */}
-                    <section className="relative z-20 border-t border-white/15 bg-black/75 px-3 sm:px-5 pt-2.5 pb-3 backdrop-blur-md">
-                        {/* Barre d'état du Héros Joueur + Cristaux 1–10 + Synergies de plateau */}
-                        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                            <div className="relative flex items-center gap-2.5">
-                                {heroDelta.player && (
-                                    <motion.div
-                                        initial={{ opacity: 0, y: 6, scale: 0.7 }}
-                                        animate={{ opacity: 1, y: -18, scale: 1.15 }}
-                                        className="pointer-events-none absolute -top-4 left-10 z-50 whitespace-nowrap rounded-lg border-2 border-yellow-200 bg-[#ec1d24] px-3 py-0.5 font-comic-display text-base font-black text-white shadow-xl"
-                                    >
-                                        {heroDelta.player}
-                                    </motion.div>
-                                )}
-
-                                <div className="relative h-11 w-11 overflow-hidden rounded-xl border-2 border-emerald-400/75 bg-zinc-950">
-                                    <Image
-                                        src={playerAvatarUrl}
-                                        alt={match.player.username}
-                                        fill
-                                        sizes="48px"
-                                        unoptimized
-                                        className="object-cover object-top"
-                                    />
-                                </div>
-
-                                <div>
-                                    <div className="flex items-center gap-1.5">
-                                        <span className="font-comic-display text-sm sm:text-base font-black uppercase text-white">
-                                            {match.player.username}
-                                        </span>
-                                        <span
-                                            className={`rounded border px-1.5 py-[1px] font-mono text-[9px] font-bold uppercase ${
-                                                CAMP_DECK_RULES[match.player.camp]
-                                                    .accentBadge
-                                            }`}
-                                        >
-                                            {CAMP_DECK_RULES[match.player.camp].label}
-                                        </span>
-                                    </div>
-                                    <p className="font-mono text-[10px] text-zinc-400">
-                                        Plateau : {match.player.board.length}/
-                                        {MAX_BOARD_MINIONS} • Main :{' '}
-                                        {match.player.hand.length}
-                                    </p>
-                                </div>
-
-                                {/* Badge 25 PV du Joueur */}
-                                <div className="flex h-10 min-w-[50px] items-center justify-center gap-1 rounded-xl border-2 border-emerald-200/80 bg-gradient-to-b from-emerald-500 to-emerald-900 px-2.5 font-comic-display text-lg font-black text-white shadow-lg">
-                                    <Heart className="h-4 w-4 fill-white/90" />
-                                    <span>{match.player.heroHp}</span>
-                                </div>
-                            </div>
-
-                            {/* Synergies dynamiques actives sur le plateau du joueur */}
-                            <div className="flex flex-wrap items-center gap-1.5">
-                                {match.player.activeSynergies.map((syn) => (
-                                    <span
-                                        key={syn.id}
-                                        title={`${syn.tagline} (${syn.tierLabel}) — Actif tant que ${syn.matchedCount} membres sont en vie sur ton plateau`}
-                                        className="inline-flex items-center gap-1 rounded-full border border-amber-300/80 bg-gradient-to-r from-purple-950 to-indigo-950 px-2.5 py-0.5 font-mono text-[10px] font-bold text-amber-200 shadow"
-                                    >
-                                        <Sparkles className="h-3 w-3 text-amber-300" />
-                                        {syn.name} ({syn.matchedCount}) : +{syn.atkBonus}{' '}
-                                        ATK / +{syn.hpBonus} PV
-                                    </span>
-                                ))}
-                            </div>
-
-                            {/* Cristaux d'Énergie 1..10 + Compteur de Deck */}
-                            <div className="flex items-center gap-2.5">
-                                <EnergyCrystalsBar
-                                    current={match.player.energy}
-                                    max={match.player.maxEnergy}
-                                />
-                                <div className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-zinc-900 px-2.5 py-1 text-xs font-mono text-zinc-200">
-                                    <Layers className="h-3.5 w-3.5 text-amber-300" />
-                                    <span>
-                                        Deck :{' '}
-                                        <strong className="text-white">
-                                            {match.player.deck.length}
-                                        </strong>
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Éventail de cartes en main du joueur */}
-                        <div className="flex items-center justify-center gap-2 sm:gap-3 overflow-x-auto pt-2 pb-1">
-                            {match.player.hand.length === 0 ? (
-                                <p className="py-6 font-mono text-xs text-zinc-400">
-                                    Ta main est vide — tu piocheras 1 carte au début de ton prochain tour.
+                        {/* Main du joueur (6 cartes dès le départ, zéro RNG de pioche) */}
+                        <div className="flex items-center justify-center gap-2.5 sm:gap-3 overflow-x-auto pt-1 pb-1">
+                            {mySide.hand.length === 0 ? (
+                                <p className="py-4 font-mono text-xs text-zinc-400">
+                                    Toutes les cartes de ton escouade ont été déployées sur
+                                    les Lieux !
                                 </p>
                             ) : (
-                                match.player.hand.map((item) => {
-                                    const canPlay =
-                                        isPlayerTurn &&
-                                        match.player.board.length <
-                                            MAX_BOARD_MINIONS &&
-                                        item.stats.cost <= match.player.energy;
+                                mySide.hand.map((hc) => {
+                                    const fitsBudget =
+                                        remainingOvrBudget === null ||
+                                        hc.ovr <= remainingOvrBudget;
+                                    const isSelected =
+                                        selectedHandInstanceId === hc.instanceId;
 
                                     return (
-                                        <HearthstoneHandCard
-                                            key={item.instanceId}
-                                            card={item.card}
-                                            stats={item.stats}
-                                            canPlay={canPlay}
-                                            onPlay={() =>
-                                                handlePlayHandCard(
-                                                    item.instanceId
+                                        <ConquestHandCardTile
+                                            key={hc.instanceId}
+                                            handCard={hc}
+                                            isSelected={isSelected}
+                                            fitsTurnBudget={fitsBudget}
+                                            isLockedTurn={isTurnLocked}
+                                            onSelect={() =>
+                                                setSelectedHandInstanceId(
+                                                    (prev) =>
+                                                        prev === hc.instanceId
+                                                            ? null
+                                                            : hc.instanceId
+                                                )
+                                            }
+                                            onDragStartCard={() =>
+                                                setSelectedHandInstanceId(
+                                                    hc.instanceId
                                                 )
                                             }
                                             onInspect={() =>
-                                                setZoomedCard(item.card)
+                                                setZoomedCard(hc.card)
                                             }
                                         />
                                     );
@@ -1464,9 +1148,7 @@ function BattleBoardContent() {
                         </div>
                     </section>
 
-                    {/* ----------------------------------------------------- */}
-                    {/* ÉCRAN DE VICTOIRE / DÉFAITE EN SURIMPRESSION          */}
-                    {/* ----------------------------------------------------- */}
+                    {/* 5. Écran de Fin de Partie (Fin du Tour 5) */}
                     <AnimatePresence>
                         {match.status === 'finished' && (
                             <motion.div
@@ -1476,12 +1158,12 @@ function BattleBoardContent() {
                                 className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
                             >
                                 <motion.div
-                                    initial={{ scale: 0.85, y: 18 }}
+                                    initial={{ scale: 0.86, y: 16 }}
                                     animate={{ scale: 1, y: 0 }}
-                                    className="w-full max-w-md rounded-3xl border-2 border-amber-300/70 bg-zinc-950 p-6 text-center shadow-[0_0_60px_rgba(251,191,36,0.35)]"
+                                    className="w-full max-w-md rounded-3xl border-2 border-amber-300/75 bg-zinc-950 p-6 text-center shadow-[0_0_60px_rgba(251,191,36,0.35)] space-y-4"
                                 >
-                                    <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-amber-300 bg-amber-500/20">
-                                        {match.winner === 'player' ? (
+                                    <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-amber-300 bg-amber-500/20">
+                                        {didViewerWin ? (
                                             <Trophy className="h-9 w-9 text-amber-300" />
                                         ) : (
                                             <Swords className="h-9 w-9 text-red-400" />
@@ -1489,49 +1171,85 @@ function BattleBoardContent() {
                                     </div>
 
                                     <h2 className="font-comic-display text-3xl font-black uppercase tracking-wide text-white">
-                                        {match.winner === 'player'
-                                            ? 'Victoire sur Battleworld !'
-                                            : match.winner === 'draw'
-                                            ? 'Double K.O. Épique !'
-                                            : 'Défaite Tactique'}
+                                        {didViewerWin
+                                            ? 'Victoire Tactique !'
+                                            : isDraw
+                                            ? 'Égalité Cosmique !'
+                                            : 'Défaite sur les Lieux'}
                                     </h2>
 
-                                    <p className="mt-2 text-sm text-zinc-300">
-                                        {match.winner === 'player'
-                                            ? `Tu as réduit ${match.opponent.username} à 0 PV en ${match.turn} tours !`
-                                            : `${match.opponent.username} a remporté ce duel au tour ${match.turn}. Ajuste ta courbe d’Énergie ou tes Synergies et retente ta chance !`}
+                                    <p className="text-sm text-zinc-200 leading-relaxed">
+                                        {match.winReason}
                                     </p>
 
-                                    <div className="mt-4 rounded-xl border border-white/10 bg-zinc-900/90 px-3 py-2 text-xs font-mono text-zinc-400">
-                                        Mode S.H.I.E.L.D. Simulator • {AI_SIMULATOR_LEVELS[difficulty].title} (0 CR)
+                                    <div className="grid grid-cols-3 gap-2 rounded-2xl border border-white/10 bg-zinc-900/90 p-3 font-mono text-xs">
+                                        {match.locations.map((l) => {
+                                            const mSc =
+                                                viewerSide === 'playerA'
+                                                    ? l.playerAScore
+                                                    : l.playerBScore;
+                                            const oSc =
+                                                viewerSide === 'playerA'
+                                                    ? l.playerBScore
+                                                    : l.playerAScore;
+                                            return (
+                                                <div key={l.index}>
+                                                    <span className="block text-[10px] text-zinc-400">
+                                                        Lieu {l.index + 1}
+                                                    </span>
+                                                    <strong
+                                                        className={
+                                                            mSc > oSc
+                                                                ? 'text-emerald-300'
+                                                                : mSc < oSc
+                                                                ? 'text-red-400'
+                                                                : 'text-zinc-200'
+                                                        }
+                                                    >
+                                                        {mSc} - {oSc}
+                                                    </strong>
+                                                </div>
+                                            );
+                                        })}
                                     </div>
 
-                                    <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                if (currentDeck) {
-                                                    launchNewMatch(
-                                                        currentDeck,
-                                                        difficulty,
-                                                        catalogCards,
-                                                        cardMap,
-                                                        viewerUsername
-                                                    );
-                                                }
-                                            }}
-                                            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#ec1d24] to-amber-500 px-5 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-lg cursor-pointer hover:brightness-110"
-                                        >
-                                            <RotateCcw className="h-4 w-4" />
-                                            <span>Rejouer</span>
-                                        </button>
+                                    <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                                        {match.mode === 'ai' ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    if (currentDeck) {
+                                                        startSoloBotMatch(
+                                                            currentDeck,
+                                                            difficulty,
+                                                            catalogCards,
+                                                            cardMap,
+                                                            viewerId,
+                                                            viewerUsername
+                                                        );
+                                                    }
+                                                }}
+                                                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#ec1d24] to-amber-500 px-5 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-lg cursor-pointer"
+                                            >
+                                                <RotateCcw className="h-4 w-4" />
+                                                <span>Rejouer</span>
+                                            </button>
+                                        ) : (
+                                            <Link
+                                                href="/arena"
+                                                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#ec1d24] to-amber-500 px-5 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-lg"
+                                            >
+                                                <Users className="h-4 w-4" />
+                                                <span>Nouveau Salon PvP</span>
+                                            </Link>
+                                        )}
 
                                         <Link
                                             href="/arena/deck"
-                                            className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 hover:bg-white/10 px-4 py-2.5 text-xs font-bold uppercase text-zinc-200 transition"
+                                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/5 hover:bg-white/10 px-4 py-2.5 text-xs font-bold uppercase text-zinc-200"
                                         >
                                             <Wrench className="h-4 w-4" />
-                                            <span>Modifier le Deck</span>
+                                            <span>Modifier l’Escouade</span>
                                         </Link>
                                     </div>
                                 </motion.div>
@@ -1541,7 +1259,7 @@ function BattleBoardContent() {
                 </div>
 
                 {/* ========================================================= */}
-                {/* PANNEAU LATÉRAL : HISTORIQUE D'ACTIONS & MÉMO MOTS-CLÉS    */}
+                {/* PANNEAU LATÉRAL : JOURNAL D'ACTIONS ANIMÉ DES RÉVÉLATIONS */}
                 {/* ========================================================= */}
                 <aside
                     className={`${
@@ -1554,7 +1272,7 @@ function BattleBoardContent() {
                         <div className="flex items-center gap-2">
                             <History className="h-4 w-4 text-amber-400" />
                             <h2 className="font-comic-display text-base font-black uppercase tracking-wider text-white">
-                                Historique du Duel
+                                Journal des Révélations
                             </h2>
                         </div>
                         {mobileLogOpen && (
@@ -1568,70 +1286,60 @@ function BattleBoardContent() {
                         )}
                     </div>
 
-                    {/* Légende rapide des 5 Mots-clés */}
-                    <div className="mb-3 grid grid-cols-2 gap-1.5 rounded-2xl border border-white/10 bg-zinc-900/75 p-2.5 text-[10px]">
-                        <div className="flex items-center gap-1 text-sky-200">
-                            <Shield className="h-3 w-3 shrink-0 text-sky-400" />
-                            <span>
-                                <strong>Rempart</strong> : Provocation
-                            </span>
-                        </div>
-                        <div className="flex items-center gap-1 text-emerald-200">
-                            <Zap className="h-3 w-3 shrink-0 text-emerald-400" />
-                            <span>
-                                <strong>Célérité</strong> : Attaque T1
-                            </span>
-                        </div>
-                        <div className="flex items-center gap-1 text-purple-200">
-                            <Flame className="h-3 w-3 shrink-0 text-purple-400" />
-                            <span>
-                                <strong>Déflagration</strong> : 1-2 dég.
-                            </span>
-                        </div>
-                        <div className="flex items-center gap-1 text-amber-200">
-                            <Shield className="h-3 w-3 shrink-0 text-amber-400" />
-                            <span>
-                                <strong>Armure</strong> : Bloque 1 coup
-                            </span>
-                        </div>
-                        <div className="col-span-2 flex items-center gap-1 text-cyan-200">
-                            <Sparkles className="h-3 w-3 shrink-0 text-cyan-400" />
-                            <span>
-                                <strong>Stratège</strong> : Pioche 1 carte à l’arrivée
-                            </span>
-                        </div>
+                    <div className="mb-3 rounded-2xl border border-white/10 bg-zinc-900/80 p-2.5 text-[10px] space-y-1 text-zinc-300">
+                        <p>
+                            <strong className="text-amber-300">Cogneur</strong> : -20 %
+                            ennemi faible •{' '}
+                            <strong className="text-purple-300">Cosmique</strong> : -8
+                            tous ennemis
+                        </p>
+                        <p>
+                            <strong className="text-cyan-300">Tacticien</strong> : coupe
+                            Entente •{' '}
+                            <strong className="text-sky-300">Colosse</strong> : +10 /
+                            ennemi
+                        </p>
+                        <p>
+                            <strong className="text-emerald-300">Vitesse</strong> :
+                            sprinte T+1 si lieu perdu •{' '}
+                            <Sparkles className="inline h-2.5 w-2.5 text-amber-300" />{' '}
+                            <strong>Entente</strong> : +20 %
+                        </p>
                     </div>
 
-                    {/* Liste chronologique inversée des actions */}
                     <div className="flex-1 space-y-2 overflow-y-auto pr-1">
-                        {match.logs.map((entry) => {
-                            const isPlayer = entry.side === 'player';
-                            const badgeTone =
-                                entry.type === 'synergy'
-                                    ? 'border-purple-400/50 bg-purple-950/60 text-purple-100'
-                                    : entry.type === 'keyword'
-                                    ? 'border-amber-400/45 bg-amber-950/50 text-amber-100'
-                                    : entry.type === 'attack'
-                                    ? isPlayer
-                                        ? 'border-emerald-400/35 bg-emerald-950/40 text-zinc-100'
-                                        : 'border-red-400/40 bg-red-950/45 text-red-100'
-                                    : 'border-white/10 bg-zinc-900/80 text-zinc-300';
+                        <AnimatePresence initial={false}>
+                            {match.logs.map((entry) => {
+                                const isMine = entry.side === viewerSide;
+                                const tone =
+                                    entry.type === 'synergy'
+                                        ? 'border-purple-400/55 bg-purple-950/65 text-purple-100'
+                                        : entry.type === 'power'
+                                        ? 'border-amber-400/50 bg-amber-950/50 text-amber-100'
+                                        : entry.type === 'move'
+                                        ? 'border-emerald-400/55 bg-emerald-950/55 text-emerald-100'
+                                        : entry.type === 'reveal'
+                                        ? isMine
+                                            ? 'border-sky-400/40 bg-sky-950/45 text-zinc-100'
+                                            : 'border-red-400/40 bg-red-950/45 text-red-100'
+                                        : 'border-white/10 bg-zinc-900/80 text-zinc-300';
 
-                            return (
-                                <div
-                                    key={entry.id}
-                                    className={`rounded-xl border px-3 py-2 text-xs leading-snug ${badgeTone}`}
-                                >
-                                    <div className="mb-0.5 flex items-center justify-between font-mono text-[9px] uppercase opacity-75">
-                                        <span>
-                                            {isPlayer ? 'Toi' : 'IA S.H.I.E.L.D.'}
-                                        </span>
-                                        <span>Tour {entry.turn}</span>
-                                    </div>
-                                    <p>{entry.summary}</p>
-                                </div>
-                            );
-                        })}
+                                return (
+                                    <motion.div
+                                        key={entry.id}
+                                        initial={{ opacity: 0, x: 12 }}
+                                        animate={{ opacity: 1, x: 0 }}
+                                        className={`rounded-xl border px-3 py-2 text-xs leading-snug ${tone}`}
+                                    >
+                                        <div className="mb-0.5 flex items-center justify-between font-mono text-[9px] uppercase opacity-75">
+                                            <span>{entry.actorUsername}</span>
+                                            <span>Tour {entry.turn}</span>
+                                        </div>
+                                        <p>{entry.summary}</p>
+                                    </motion.div>
+                                );
+                            })}
+                        </AnimatePresence>
                     </div>
                 </aside>
             </div>
@@ -1645,7 +1353,7 @@ function BattleBoardContent() {
     );
 }
 
-export default function HearthstoneArenaBattlePage() {
+export default function ConquestBattlePage() {
     return (
         <Suspense
             fallback={
@@ -1654,7 +1362,7 @@ export default function HearthstoneArenaBattlePage() {
                 </div>
             }
         >
-            <BattleBoardContent />
+            <ConquestBattleContent />
         </Suspense>
     );
 }

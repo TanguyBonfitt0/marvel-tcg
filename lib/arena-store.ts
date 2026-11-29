@@ -1,45 +1,18 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { AlignmentCamp, ArenaDeck, HearthstoneMatchState } from '@/types/tcg';
-import { DECK_SIZE } from '@/services/hearthstone-engine';
+import {
+    ArenaDeck,
+    ConquestMatchState,
+    OpenChallengeRoomSummary,
+    PlayableCamp,
+} from '@/types/tcg';
+import { normalizePlayableCamp, SQUAD_SIZE } from '@/services/conquest-engine';
 
 const ARENA_BUCKET = 'marvel-tcg-arena';
+const SQUADS_PREFIX = 'squads-v3';
+const ROOMS_PREFIX = 'rooms-v3';
 
 let bucketReady = false;
-let decksSqlState: 'unknown' | 'available' | 'missing' = 'unknown';
-
-interface SqlDeckRow {
-    id: string;
-    user_id: string;
-    username: string;
-    name: string;
-    camp: AlignmentCamp;
-    card_ids: number[];
-    average_cost?: number;
-    updated_at: string;
-}
-
-function mapRowToDeck(row: SqlDeckRow): ArenaDeck {
-    return {
-        id: row.id,
-        userId: row.user_id,
-        username: row.username,
-        name: row.name,
-        camp: row.camp,
-        cardIds: row.card_ids || [],
-        averageCost: Number(row.average_cost ?? 4.5),
-        updatedAt: row.updated_at,
-    };
-}
-
-async function hasDecksTable(admin: SupabaseClient): Promise<boolean> {
-    if (decksSqlState !== 'unknown') return decksSqlState === 'available';
-    const { error } = await admin
-        .from('arena_decks')
-        .select('id, average_cost')
-        .limit(1);
-    decksSqlState = error ? 'missing' : 'available';
-    return decksSqlState === 'available';
-}
+let matchesTableState: 'unknown' | 'available' | 'missing' = 'unknown';
 
 async function ensureArenaBucket(admin: SupabaseClient): Promise<void> {
     if (bucketReady) return;
@@ -53,7 +26,7 @@ async function ensureArenaBucket(admin: SupabaseClient): Promise<void> {
         ARENA_BUCKET,
         {
             public: false,
-            fileSizeLimit: 262144,
+            fileSizeLimit: 524288,
         }
     );
     if (
@@ -65,50 +38,59 @@ async function ensureArenaBucket(admin: SupabaseClient): Promise<void> {
     bucketReady = true;
 }
 
+async function hasArenaMatchesTable(admin: SupabaseClient): Promise<boolean> {
+    if (matchesTableState !== 'unknown') {
+        return matchesTableState === 'available';
+    }
+    const { error } = await admin
+        .from('arena_matches')
+        .select('id, room_code, state_json')
+        .limit(1);
+    matchesTableState = error ? 'missing' : 'available';
+    return matchesTableState === 'available';
+}
+
+// ============================================================================
+// 1. Persistance des Escouades de 6 Cartes (Coffre Supabase `squads-v3/`)
+// ============================================================================
+
 export async function listUserArenaDecks(
     admin: SupabaseClient,
     userId: string
 ): Promise<ArenaDeck[]> {
-    if (await hasDecksTable(admin)) {
-        const { data } = await admin
-            .from('arena_decks')
-            .select('*')
-            .eq('user_id', userId)
-            .order('updated_at', { ascending: false });
-        return ((data as SqlDeckRow[]) || [])
-            .map(mapRowToDeck)
-            .filter((d) => d.cardIds.length === DECK_SIZE);
-    }
-
     await ensureArenaBucket(admin);
-    const folder = `decks-v2/${userId}`;
+    const folder = `${SQUADS_PREFIX}/${userId}`;
     const { data: files, error } = await admin.storage
         .from(ARENA_BUCKET)
-        .list(folder, { limit: 20 });
+        .list(folder, { limit: 25 });
 
     if (error || !files || files.length === 0) return [];
 
     const jsonFiles = files.filter((f) => f.name.endsWith('.json'));
-    const decks = await Promise.all(
+    const loaded = await Promise.all(
         jsonFiles.map(async (f) => {
             const { data: blob } = await admin.storage
                 .from(ARENA_BUCKET)
                 .download(`${folder}/${f.name}`);
             if (!blob) return null;
             try {
-                return JSON.parse(await blob.text()) as ArenaDeck;
+                const raw = JSON.parse(await blob.text()) as ArenaDeck;
+                return {
+                    ...raw,
+                    camp: normalizePlayableCamp(raw.camp),
+                };
             } catch {
                 return null;
             }
         })
     );
 
-    return decks
+    return loaded
         .filter(
             (d): d is ArenaDeck =>
                 d !== null &&
                 Array.isArray(d.cardIds) &&
-                d.cardIds.length === DECK_SIZE
+                d.cardIds.length === SQUAD_SIZE
         )
         .sort(
             (a, b) =>
@@ -121,31 +103,16 @@ export async function saveUserArenaDeck(
     admin: SupabaseClient,
     deck: ArenaDeck
 ): Promise<void> {
-    if (await hasDecksTable(admin)) {
-        const { error } = await admin.from('arena_decks').upsert(
-            {
-                id: deck.id,
-                user_id: deck.userId,
-                username: deck.username,
-                name: deck.name,
-                camp: deck.camp,
-                card_ids: deck.cardIds,
-                average_cost: deck.averageCost,
-                updated_at: deck.updatedAt,
-            },
-            { onConflict: 'id' }
-        );
-        if (error) throw error;
-        return;
-    }
-
     await ensureArenaBucket(admin);
-    const path = `decks-v2/${deck.userId}/${deck.id}.json`;
-    await admin.storage.from(ARENA_BUCKET).remove([path]);
+    const path = `${SQUADS_PREFIX}/${deck.userId}/${deck.id}.json`;
+    const payload: ArenaDeck = {
+        ...deck,
+        camp: normalizePlayableCamp(deck.camp),
+    };
 
     const { error } = await admin.storage
         .from(ARENA_BUCKET)
-        .upload(path, JSON.stringify(deck), {
+        .upload(path, JSON.stringify(payload), {
             contentType: 'application/json',
             upsert: true,
         });
@@ -157,32 +124,165 @@ export async function deleteUserArenaDeck(
     userId: string,
     deckId: string
 ): Promise<void> {
-    if (await hasDecksTable(admin)) {
-        await admin
-            .from('arena_decks')
-            .delete()
-            .eq('id', deckId)
-            .eq('user_id', userId);
-        return;
-    }
-
     await ensureArenaBucket(admin);
     await admin.storage
         .from(ARENA_BUCKET)
-        .remove([`decks-v2/${userId}/${deckId}.json`]);
+        .remove([`${SQUADS_PREFIX}/${userId}/${deckId}.json`]);
 }
 
-export async function saveArenaMatchSnapshot(
+// ============================================================================
+// 2. Salons PvP « Défi entre Potes » (Table `arena_matches` + Coffre `rooms-v3/`)
+// ============================================================================
+
+export async function loadConquestRoomByCode(
     admin: SupabaseClient,
-    match: HearthstoneMatchState
-): Promise<void> {
+    rawCode: string
+): Promise<ConquestMatchState | null> {
+    const code = rawCode.trim().toUpperCase();
+    if (!code) return null;
+
+    if (await hasArenaMatchesTable(admin)) {
+        const { data } = await admin
+            .from('arena_matches')
+            .select('state_json')
+            .eq('room_code', code)
+            .maybeSingle();
+
+        if (data?.state_json) {
+            return data.state_json as ConquestMatchState;
+        }
+    }
+
     await ensureArenaBucket(admin);
-    const path = `matches-v2/${match.id}.json`;
-    await admin.storage.from(ARENA_BUCKET).remove([path]);
-    await admin.storage
+    const { data: blob, error } = await admin.storage
+        .from(ARENA_BUCKET)
+        .download(`${ROOMS_PREFIX}/${code}.json`);
+
+    if (error || !blob) return null;
+    try {
+        return JSON.parse(await blob.text()) as ConquestMatchState;
+    } catch {
+        return null;
+    }
+}
+
+export async function saveConquestRoom(
+    admin: SupabaseClient,
+    match: ConquestMatchState
+): Promise<void> {
+    const code = match.roomCode.trim().toUpperCase();
+
+    if (await hasArenaMatchesTable(admin)) {
+        const { error } = await admin.from('arena_matches').upsert(
+            {
+                id: match.id,
+                room_code: code,
+                is_public: match.isPublicRoom,
+                mode: match.mode,
+                status: match.status,
+                player_a_id: match.playerA.playerId,
+                player_b_id: match.playerB?.playerId ?? null,
+                winner: match.winner,
+                state_json: match,
+                created_at: match.createdAt,
+                updated_at: match.updatedAt,
+            },
+            { onConflict: 'id' }
+        );
+        if (!error) return;
+    }
+
+    await ensureArenaBucket(admin);
+    const path = `${ROOMS_PREFIX}/${code}.json`;
+    const { error } = await admin.storage
         .from(ARENA_BUCKET)
         .upload(path, JSON.stringify(match), {
             contentType: 'application/json',
             upsert: true,
         });
+    if (error) throw error;
+}
+
+export async function listOpenChallengeRooms(
+    admin: SupabaseClient
+): Promise<OpenChallengeRoomSummary[]> {
+    const cutoffMs = Date.now() - 2 * 60 * 60 * 1000; // Salons de moins de 2 heures
+
+    if (await hasArenaMatchesTable(admin)) {
+        const { data } = await admin
+            .from('arena_matches')
+            .select('state_json, created_at')
+            .eq('status', 'waiting_opponent')
+            .eq('is_public', true)
+            .order('created_at', { ascending: false })
+            .limit(15);
+
+        if (data) {
+            return data
+                .map((row) => row.state_json as ConquestMatchState)
+                .filter(
+                    (m) =>
+                        m &&
+                        m.status === 'waiting_opponent' &&
+                        new Date(m.createdAt).getTime() >= cutoffMs
+                )
+                .map((m) => ({
+                    id: m.id,
+                    roomCode: m.roomCode,
+                    hostId: m.playerA.playerId,
+                    hostUsername: m.playerA.username,
+                    hostCamp: m.playerA.camp as PlayableCamp,
+                    createdAt: m.createdAt,
+                }));
+        }
+    }
+
+    await ensureArenaBucket(admin);
+    const { data: files, error } = await admin.storage
+        .from(ARENA_BUCKET)
+        .list(ROOMS_PREFIX, {
+            limit: 25,
+            sortBy: { column: 'updated_at', order: 'desc' },
+        });
+
+    if (error || !files || files.length === 0) return [];
+
+    const rooms = await Promise.all(
+        files
+            .filter((f) => f.name.endsWith('.json'))
+            .slice(0, 15)
+            .map(async (f) => {
+                const { data: blob } = await admin.storage
+                    .from(ARENA_BUCKET)
+                    .download(`${ROOMS_PREFIX}/${f.name}`);
+                if (!blob) return null;
+                try {
+                    return JSON.parse(await blob.text()) as ConquestMatchState;
+                } catch {
+                    return null;
+                }
+            })
+    );
+
+    return rooms
+        .filter(
+            (m): m is ConquestMatchState =>
+                m !== null &&
+                m.status === 'waiting_opponent' &&
+                m.isPublicRoom &&
+                new Date(m.createdAt).getTime() >= cutoffMs
+        )
+        .sort(
+            (a, b) =>
+                new Date(b.createdAt).getTime() -
+                new Date(a.createdAt).getTime()
+        )
+        .map((m) => ({
+            id: m.id,
+            roomCode: m.roomCode,
+            hostId: m.playerA.playerId,
+            hostUsername: m.playerA.username,
+            hostCamp: m.playerA.camp,
+            createdAt: m.createdAt,
+        }));
 }

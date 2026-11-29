@@ -12,17 +12,20 @@ import {
     listUserArenaDecks,
     saveUserArenaDeck,
 } from '@/lib/arena-store';
-import { validate12CardDeck } from '@/services/hearthstone-engine';
 import {
-    AlignmentCamp,
+    countSquadStats,
+     validate6CardSquad,
+} from '@/services/conquest-engine';
+import {
     ArenaDeck,
     MarvelCard,
+    PlayableCamp,
     PlayerProfile,
 } from '@/types/tcg';
 
 export const dynamic = 'force-dynamic';
 
-const MAX_SAVED_DECKS_PER_USER = 6;
+const MAX_SAVED_SQUADS_PER_USER = 6;
 
 const NO_STORE_HEADERS = {
     'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
@@ -57,7 +60,6 @@ export async function GET() {
 
         const db = hasServiceRoleKey() ? createAdminSupabaseClient() : supabase;
 
-        // S'assurer d'abord que les éventuels doublons > 390 ont été transférés sur 1..390
         const { cards: catalogCards, cardMap } = await fetchLiveCatalogCards(db);
 
         const [{ data: prof }, { data: invRows }, decks] = await Promise.all([
@@ -105,7 +107,7 @@ export async function GET() {
     } catch (err) {
         console.error('Erreur GET /api/arena/decks:', err);
         return NextResponse.json(
-            { error: 'Impossible de charger tes decks d’arène.' },
+            { error: 'Impossible de charger tes escouades.' },
             { status: 500, headers: NO_STORE_HEADERS }
         );
     }
@@ -116,7 +118,7 @@ export async function POST(request: Request) {
         if (!isSupabaseConfigured() || !hasServiceRoleKey()) {
             return NextResponse.json(
                 {
-                    error: 'Clé serveur SUPABASE_SERVICE_ROLE_KEY requise pour sauvegarder un deck.',
+                    error: 'Clé serveur SUPABASE_SERVICE_ROLE_KEY requise pour sauvegarder une escouade.',
                 },
                 { status: 503 }
             );
@@ -130,15 +132,17 @@ export async function POST(request: Request) {
         const name =
             typeof body.name === 'string' && body.name.trim()
                 ? body.name.trim().slice(0, 40)
-                : 'Deck Tactique';
-        const camp = body.camp as AlignmentCamp;
+                : 'Escouade Tactique';
+        const camp = body.camp as PlayableCamp;
         const cardIds: number[] = Array.isArray(body.cardIds)
             ? body.cardIds.map(Number)
             : [];
 
-        if (!['good', 'bad', 'neutral'].includes(camp)) {
+        if (camp !== 'good' && camp !== 'bad') {
             return NextResponse.json(
-                { error: 'Camp invalide.' },
+                {
+                    error: 'Camp invalide : seuls Héros (good) et Vilains (bad) sont des camps jouables.',
+                },
                 { status: 400 }
             );
         }
@@ -157,26 +161,23 @@ export async function POST(request: Request) {
         }
 
         const admin = createAdminSupabaseClient();
-        const [
-            { cardMap },
-            { data: prof },
-            { data: invRows },
-            existingDecks,
-        ] = await Promise.all([
-            fetchLiveCatalogCards(admin),
-            admin
-                .from('profiles')
-                .select('id, username')
-                .eq('id', user.id)
-                .single(),
-            admin
-                .from('user_cards')
-                .select('card_id, quantity')
-                .eq('user_id', user.id)
-                .gt('quantity', 0)
-                .range(0, 4999),
-            listUserArenaDecks(admin, user.id),
-        ]);
+        const { cardMap } = await fetchLiveCatalogCards(admin);
+
+        const [{ data: prof }, { data: invRows }, existingDecks] =
+            await Promise.all([
+                admin
+                    .from('profiles')
+                    .select('id, username')
+                    .eq('id', user.id)
+                    .single(),
+                admin
+                    .from('user_cards')
+                    .select('card_id, quantity')
+                    .eq('user_id', user.id)
+                    .gt('quantity', 0)
+                    .range(0, 4999),
+                listUserArenaDecks(admin, user.id),
+            ]);
 
         const cleanInv = deduplicateInventoryItems(
             (invRows || []).map((r) => ({
@@ -185,12 +186,9 @@ export async function POST(request: Request) {
             })),
             cardMap
         );
-        const ownedQuantities = new Map<number, number>();
-        for (const item of cleanInv) {
-            ownedQuantities.set(item.cardId, item.quantity);
-        }
+        const ownedCardIds = new Set(cleanInv.map((i) => i.cardId));
 
-        const deckCards: MarvelCard[] = [];
+        const squadCards: MarvelCard[] = [];
         for (const id of cardIds) {
             const card = cardMap.get(id);
             if (!card) {
@@ -199,27 +197,26 @@ export async function POST(request: Request) {
                     { status: 400 }
                 );
             }
-            deckCards.push(card);
+            squadCards.push(card);
         }
 
-        const validation = validate12CardDeck(
-            deckCards,
-            camp,
-            ownedQuantities
-        );
+        const validation = validate6CardSquad(squadCards, camp, ownedCardIds);
         if (!validation.valid) {
             return NextResponse.json(
-                { error: validation.errors[0] || 'Deck 12 cartes invalide.' },
+                {
+                    error:
+                        validation.errors[0] || 'Escouade de 6 cartes invalide.',
+                },
                 { status: 400 }
             );
         }
 
         const isUpdate =
             rawId !== null && existingDecks.some((d) => d.id === rawId);
-        if (!isUpdate && existingDecks.length >= MAX_SAVED_DECKS_PER_USER) {
+        if (!isUpdate && existingDecks.length >= MAX_SAVED_SQUADS_PER_USER) {
             return NextResponse.json(
                 {
-                    error: `Maximum ${MAX_SAVED_DECKS_PER_USER} decks sauvegardés.`,
+                    error: `Maximum ${MAX_SAVED_SQUADS_PER_USER} escouades sauvegardées.`,
                 },
                 { status: 400 }
             );
@@ -232,7 +229,7 @@ export async function POST(request: Request) {
             name,
             camp,
             cardIds,
-            averageCost: validation.averageCost,
+            averageOvr: countSquadStats(squadCards).averageOvr,
             updatedAt: new Date().toISOString(),
         };
 
@@ -242,7 +239,7 @@ export async function POST(request: Request) {
     } catch (err) {
         console.error('Erreur POST /api/arena/decks:', err);
         return NextResponse.json(
-            { error: 'Erreur serveur lors de la sauvegarde du deck.' },
+            { error: 'Erreur serveur lors de la sauvegarde de l’escouade.' },
             { status: 500 }
         );
     }
@@ -260,7 +257,7 @@ export async function DELETE(request: NextRequest) {
         const deckId = request.nextUrl.searchParams.get('id');
         if (!deckId) {
             return NextResponse.json(
-                { error: 'ID du deck manquant.' },
+                { error: 'ID de l’escouade manquant.' },
                 { status: 400 }
             );
         }
@@ -284,7 +281,7 @@ export async function DELETE(request: NextRequest) {
     } catch (err) {
         console.error('Erreur DELETE /api/arena/decks:', err);
         return NextResponse.json(
-            { error: 'Impossible de supprimer le deck.' },
+            { error: 'Impossible de supprimer l’escouade.' },
             { status: 500 }
         );
     }

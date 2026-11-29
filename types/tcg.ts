@@ -97,10 +97,13 @@ export interface PublicPlayerDetail extends PublicPlayerSummary {
 }
 
 // ============================================================================
-// Arène Battleworld (Mode Hearthstone Simplifié : 12 Cartes, 25 PV, 5 Mots-Clés)
+// Arène Tactique Marvel (5 Tours Simultanés sur 3 Lieux • Style Marvel Snap)
 // ============================================================================
 
 export type AlignmentCamp = 'good' | 'bad' | 'neutral';
+
+/** Les 2 seuls camps jouables en escouade (les cartes `neutral` servent de mercenaires 0..2) */
+export type PlayableCamp = 'good' | 'bad';
 
 export type StatKey =
     | 'intelligence'
@@ -110,12 +113,25 @@ export type StatKey =
     | 'power'
     | 'combat';
 
-export type BattleKeyword =
-    | 'rempart'
-    | 'celerite'
-    | 'deflagration'
-    | 'stratege'
-    | 'armure';
+export type RevealPowerId =
+    | 'cogneur'
+    | 'tacticien'
+    | 'vitesse'
+    | 'cosmique'
+    | 'colosse';
+
+export type LocationId =
+    | 'avengers_tower'
+    | 'asteroid_m_latveria'
+    | 'dark_dimension'
+    | 'danger_room'
+    | 'baxter_building'
+    | 'the_raft'
+    | 'sanctum_sanctorum'
+    | 'wakanda'
+    | 'asgard'
+    | 'sakaar'
+    | 'knowhere';
 
 export type SynergyId =
     | 'original_avengers'
@@ -126,33 +142,13 @@ export type SynergyId =
     | 'symbiotes'
     | 'thunderbolts';
 
-export interface BattleCardProfile {
-    cardId: number;
-    ovr: number;
-    /** Coût d'Énergie de 1 à 9 calculé depuis l'OVR */
-    cost: number;
-    /** Attaque de base de 1 à 10 calculée via strength / power / combat */
-    atk: number;
-    /** PV de base de 1 à 10 calculés via durability / intelligence */
-    hp: number;
-    /** Mot-clé signature déterminé par la statistique dominante */
-    keyword: BattleKeyword;
-    /** Valeur de dégâts (1 ou 2) lorsque le mot-clé est Déflagration */
-    deflagrationDamage: number;
-}
-
-export interface ActiveBoardSynergy {
+export interface ActiveSquadSynergy {
     id: SynergyId;
     name: string;
     tagline: string;
-    tierLabel: string;
     accentColor: string;
-    /** Nombre de membres de cette équipe actuellement en vie sur ce côté du plateau (ou présents dans le deck) */
     matchedCount: number;
-    minRequired: number;
     matchedCardIds: number[];
-    atkBonus: number;
-    hpBonus: number;
 }
 
 export interface ArenaDeck {
@@ -160,79 +156,123 @@ export interface ArenaDeck {
     userId: string;
     username: string;
     name: string;
-    camp: AlignmentCamp;
-    /** Exactement 12 IDs de cartes (max 2 copies d'une carte possédée en >= 2 exemplaires) */
+    camp: PlayableCamp;
+    /** Exactement 6 cartes uniques de la collection (max 2 cartes de 85+ OVR) */
     cardIds: number[];
-    averageCost: number;
+    averageOvr: number;
     updatedAt: string;
 }
 
 export type AIDifficulty = 'recruit' | 'veteran' | 'omega';
 
-export interface HandCardInstance {
+export type MatchSideKey = 'playerA' | 'playerB';
+
+export interface ConquestHandCard {
     instanceId: string;
     card: MarvelCard;
-    stats: BattleCardProfile;
+    ovr: number;
+    revealPower: RevealPowerId;
 }
 
-export interface BoardMinion {
+export interface StagedPlacement {
     instanceId: string;
     card: MarvelCard;
-    baseCost: number;
-    baseAtk: number;
-    baseHp: number;
-    /** Bonus d'ATK accordé en temps réel par les Synergies de plateau actives */
-    auraAtkBonus: number;
-    /** Bonus de PV accordé en temps réel par les Synergies de plateau actives */
-    auraHpBonus: number;
-    effectiveAtk: number;
-    maxHp: number;
-    currentHp: number;
-    keyword: BattleKeyword;
-    deflagrationDamage: number;
-    /** Vrai si le bouclier Armure (bloque le 1er coup) est encore intact */
-    hasArmor: boolean;
-    /** Vrai si la carte peut attaquer pendant ce tour (halo vert) */
-    canAttack: boolean;
-    attacksMadeThisTurn: number;
-    synergyIds: SynergyId[];
+    ovr: number;
+    revealPower: RevealPowerId;
+    locationIndex: 0 | 1 | 2;
 }
 
-export interface HearthstonePlayerSide {
+export interface ConquestBoardCard {
+    instanceId: string;
+    card: MarvelCard;
+    ovr: number;
+    revealPower: RevealPowerId;
+    revealedTurn: number;
+    locationCardBonus: number;
+    colosseBonus: number;
+    debuffPenalty: number;
+    effectivePower: number;
+    speedTriggerTurn: number | null;
+    hasMovedViaSpeed: boolean;
+    movedFromLocationIndex: number | null;
+}
+
+export interface LocationSynergyBadge {
+    id: SynergyId;
+    name: string;
+    accentColor: string;
+    matchedCount: number;
+    matchedCardIds: number[];
+    nullified: boolean;
+}
+
+export interface ConquestLocationState {
+    index: 0 | 1 | 2;
+    locationId: LocationId;
+    playerACards: ConquestBoardCard[];
+    playerBCards: ConquestBoardCard[];
+    playerAScore: number;
+    playerBScore: number;
+    playerASynergies: LocationSynergyBadge[];
+    playerBSynergies: LocationSynergyBadge[];
+    playerASynergyBonus: number;
+    playerBSynergyBonus: number;
+    playerABaxterBonus: number;
+    playerBBaxterBonus: number;
+    playerALocationFlatBonus: number;
+    playerBLocationFlatBonus: number;
+    nullifyPlayerASynergyTurn: number | null;
+    nullifyPlayerBSynergyTurn: number | null;
+}
+
+export interface ConquestPlayerSide {
     playerId: string;
     username: string;
-    camp: AlignmentCamp;
-    heroHp: number;
-    maxHeroHp: number;
-    energy: number;
-    maxEnergy: number;
-    deck: HandCardInstance[];
-    hand: HandCardInstance[];
-    board: BoardMinion[];
-    fatigueCounter: number;
-    activeSynergies: ActiveBoardSynergy[];
+    camp: PlayableCamp;
+    hand: ConquestHandCard[];
+    staged: StagedPlacement[];
+    stagedCountByLocation: [number, number, number];
+    lockedTurn: number | null;
 }
 
-export interface HearthstoneLogEntry {
+export interface ConquestLogEntry {
     id: string;
     turn: number;
-    side: 'player' | 'opponent';
+    side: MatchSideKey | 'neutral';
     actorUsername: string;
-    type: 'play' | 'attack' | 'keyword' | 'synergy' | 'turn' | 'fatigue';
+    type: 'reveal' | 'power' | 'synergy' | 'location' | 'move' | 'system';
+    locationIndex?: 0 | 1 | 2;
     summary: string;
 }
 
-export interface HearthstoneMatchState {
+export interface ConquestMatchState {
     id: string;
+    roomCode: string;
+    isPublicRoom: boolean;
     mode: 'ai' | 'pvp';
     aiDifficulty: AIDifficulty;
-    status: 'in_progress' | 'finished';
+    status: 'waiting_opponent' | 'in_progress' | 'finished';
     turn: number;
-    activeSide: 'player' | 'opponent';
-    player: HearthstonePlayerSide;
-    opponent: HearthstonePlayerSide;
-    winner: 'player' | 'opponent' | 'draw' | null;
-    logs: HearthstoneLogEntry[];
+    lastResolvedTurn: number;
+    locations: [
+        ConquestLocationState,
+        ConquestLocationState,
+        ConquestLocationState,
+    ];
+    playerA: ConquestPlayerSide;
+    playerB: ConquestPlayerSide | null;
+    winner: MatchSideKey | 'draw' | null;
+    winReason: string | null;
+    logs: ConquestLogEntry[];
     createdAt: string;
     updatedAt: string;
+}
+
+export interface OpenChallengeRoomSummary {
+    id: string;
+    roomCode: string;
+    hostId: string;
+    hostUsername: string;
+    hostCamp: PlayableCamp;
+    createdAt: string;
 }

@@ -10,52 +10,58 @@ import {
     MARVEL_CARD_BY_ID,
     resolveMarvelCardImage,
 } from '@/lib/marvel-catalog';
-import { loadDemoArenaDecks } from '@/lib/arena-demo';
-import { DEMO_SELF_USERNAME } from '@/lib/trade-helpers';
 import {
-    computeEnergyCurve,
-    KEYWORD_METADATA,
-} from '@/services/card-battle-stats';
+    DEMO_CONQUEST_OWNED_INVENTORY,
+    loadDemoArenaDecks,
+    saveDemoConquestRoom,
+} from '@/lib/arena-demo';
+import { DEMO_SELF_ID, DEMO_SELF_USERNAME } from '@/lib/trade-helpers';
+import { ALL_LOCATION_IDS, MARVEL_LOCATIONS } from '@/services/locations';
 import {
-    AI_SIMULATOR_LEVELS,
-    CAMP_DECK_RULES,
-    DECK_SIZE,
-    MAX_BOARD_MINIONS,
-    MAX_COPIES_PER_CARD,
-    MAX_ENERGY_CRYSTALS,
-    STARTING_HAND_SIZE,
-    STARTING_HERO_HP,
-} from '@/services/hearthstone-engine';
+    AI_CONQUEST_LEVELS,
+    buildAuto6CardSquad,
+    countSquadStats,
+    createConquestMatch,
+    generateRoomCode,
+    MAX_CONQUEST_TURNS,
+    MAX_ELITE_85_CARDS,
+    PLAYABLE_CAMP_RULES,
+    REVEAL_POWER_METADATA,
+    SQUAD_SIZE,
+} from '@/services/conquest-engine';
 import {
-    detectActiveSynergiesFromCards,
+    detectSquadSynergies,
     SYNERGY_DEFINITIONS,
 } from '@/services/synergies';
+import { RevealPowerMiniIcon } from '@/components/arena/ConquestLocationColumn';
 import { Navbar } from '@/components/ui/Navbar';
 import {
     AIDifficulty,
     ArenaDeck,
-    BattleKeyword,
     MarvelCard,
+    OpenChallengeRoomSummary,
+    PlayableCamp,
     PlayerProfile,
+    RevealPowerId,
 } from '@/types/tcg';
 import {
-    BarChart3,
-    BookOpen,
+    AlertCircle,
     Bot,
     CheckCircle2,
-    Flame,
-    Heart,
+    Globe,
+    KeyRound,
     Layers,
+    MapPin,
     Play,
     Plus,
-    Shield,
+    RefreshCw,
     Sparkles,
     Swords,
+    Users,
     Wrench,
-    Zap,
 } from 'lucide-react';
 
-export default function ArenaHubPage() {
+export default function ConquestArenaHubPage() {
     const router = useRouter();
     const supabaseReady = isSupabaseConfigured();
 
@@ -70,44 +76,117 @@ export default function ArenaHubPage() {
     );
     const [selectedDeckId, setSelectedDeckId] = useState<string>(() => {
         if (supabaseReady) return '';
-        const demo = loadDemoArenaDecks();
-        return demo[0]?.id || '';
+        return loadDemoArenaDecks()[0]?.id || '';
     });
+
+    // État PvP Défi entre Potes
+    const [joinCodeInput, setJoinCodeInput] = useState<string>('');
+    const [isPublicRoom, setIsPublicRoom] = useState<boolean>(true);
+    const [openRooms, setOpenRooms] = useState<OpenChallengeRoomSummary[]>([]);
+    const [pvpBusy, setPvpBusy] = useState<boolean>(false);
+    const [pvpError, setPvpError] = useState<string | null>(null);
+
+    const refreshOpenRooms = async () => {
+        if (!supabaseReady) return;
+        try {
+            const res = await fetch('/api/arena/matches?list=open', {
+                cache: 'no-store',
+            });
+            if (!res.ok) return;
+            const data = await res.json();
+            if (Array.isArray(data.openRooms)) {
+                setOpenRooms(data.openRooms);
+            }
+        } catch {
+            // Ignorer erreurs silencieuses
+        }
+    };
 
     useEffect(() => {
         if (!supabaseReady) return;
         let cancelled = false;
 
-        fetch('/api/arena/decks', { cache: 'no-store' })
-            .then((res) => res.json())
-            .then((data) => {
+        Promise.all([
+            fetch('/api/arena/decks', { cache: 'no-store' }).then((r) =>
+                r.json()
+            ),
+            fetch('/api/arena/matches?list=open', { cache: 'no-store' })
+                .then((r) => (r.ok ? r.json() : { openRooms: [] }))
+                .catch(() => ({ openRooms: [] })),
+        ])
+            .then(([deckData, roomsData]) => {
                 if (cancelled) return;
-                if (data.viewerProfile) {
-                    setViewerProfile(data.viewerProfile as PlayerProfile);
+
+                if (deckData.viewerProfile) {
+                    setViewerProfile(deckData.viewerProfile as PlayerProfile);
                 }
-                if (
-                    Array.isArray(data.catalogCards) &&
-                    data.catalogCards.length > 0
-                ) {
-                    setCatalogCards(data.catalogCards);
-                }
-                const apiDecks: ArenaDeck[] = Array.isArray(data.decks)
-                    ? data.decks
+                const liveCatalog: MarvelCard[] =
+                    Array.isArray(deckData.catalogCards) &&
+                    deckData.catalogCards.length > 0
+                        ? deckData.catalogCards
+                        : MARVEL_CATALOG;
+                setCatalogCards(liveCatalog);
+
+                let userDecks: ArenaDeck[] = Array.isArray(deckData.decks)
+                    ? deckData.decks
                     : [];
-                const effectiveDecks =
-                    apiDecks.length > 0 ? apiDecks : loadDemoArenaDecks();
-                setDecks(effectiveDecks);
-                if (effectiveDecks[0]) {
-                    setSelectedDeckId(effectiveDecks[0].id);
+
+                if (userDecks.length === 0) {
+                    const ownedCards: MarvelCard[] = Array.isArray(
+                        deckData.ownedCollection
+                    )
+                        ? deckData.ownedCollection.map(
+                              (x: { card: MarvelCard }) => x.card
+                          )
+                        : [];
+                    const source =
+                        ownedCards.length >= SQUAD_SIZE
+                            ? ownedCards
+                            : DEMO_CONQUEST_OWNED_INVENTORY.map((i) =>
+                                  MARVEL_CARD_BY_ID.get(i.cardId)
+                              ).filter((c): c is MarvelCard => Boolean(c));
+
+                    for (const cKey of ['good', 'bad'] as PlayableCamp[]) {
+                        const auto = buildAuto6CardSquad(source, cKey, true);
+                        if (auto && auto.length === SQUAD_SIZE) {
+                            userDecks = [
+                                {
+                                    id: 'auto-hub-squad',
+                                    userId:
+                                        deckData.viewerProfile?.id ||
+                                        DEMO_SELF_ID,
+                                    username:
+                                        deckData.viewerProfile?.username ||
+                                        'Agent',
+                                    name: `Escouade ${PLAYABLE_CAMP_RULES[cKey].label} (Auto)`,
+                                    camp: cKey,
+                                    cardIds: auto.map((c) => c.id),
+                                    averageOvr: countSquadStats(auto).averageOvr,
+                                    updatedAt: new Date().toISOString(),
+                                },
+                            ];
+                            break;
+                        }
+                    }
+                }
+
+                const finalDecks =
+                    userDecks.length > 0 ? userDecks : loadDemoArenaDecks();
+                setDecks(finalDecks);
+                if (finalDecks[0]) setSelectedDeckId(finalDecks[0].id);
+
+                if (Array.isArray(roomsData?.openRooms)) {
+                    setOpenRooms(roomsData.openRooms);
                 }
                 setLoading(false);
             })
             .catch(() => {
-                if (cancelled) return;
-                const demo = loadDemoArenaDecks();
-                setDecks(demo);
-                if (demo[0]) setSelectedDeckId(demo[0].id);
-                setLoading(false);
+                if (!cancelled) {
+                    const fallback = loadDemoArenaDecks();
+                    setDecks(fallback);
+                    if (fallback[0]) setSelectedDeckId(fallback[0].id);
+                    setLoading(false);
+                }
             });
 
         return () => {
@@ -126,7 +205,7 @@ export default function ArenaHubPage() {
         [decks, selectedDeckId]
     );
 
-    function startBattle(difficulty: AIDifficulty) {
+    function startBotBattle(difficulty: AIDifficulty) {
         const params = new URLSearchParams();
         params.set('difficulty', difficulty);
         if (selectedDeck) {
@@ -135,13 +214,107 @@ export default function ArenaHubPage() {
         router.push(`/arena/battle?${params.toString()}`);
     }
 
-    const keywordOrder: BattleKeyword[] = [
-        'rempart',
-        'celerite',
-        'deflagration',
-        'stratege',
-        'armure',
-    ];
+    async function handleCreatePvpRoom() {
+        if (!selectedDeck || pvpBusy) return;
+        setPvpError(null);
+        setPvpBusy(true);
+
+        try {
+            if (!supabaseReady) {
+                const code = generateRoomCode();
+                const squadCards = selectedDeck.cardIds
+                    .map((id) => cardMap.get(id) || MARVEL_CARD_BY_ID.get(id))
+                    .filter((c): c is MarvelCard => Boolean(c));
+                const demoMatch = createConquestMatch({
+                    roomCode: code,
+                    isPublicRoom,
+                    mode: 'pvp',
+                    playerA: {
+                        id: DEMO_SELF_ID,
+                        username: DEMO_SELF_USERNAME,
+                        camp: selectedDeck.camp,
+                        squadCards,
+                    },
+                });
+                saveDemoConquestRoom(demoMatch);
+                router.push(`/arena/battle?room=${code}`);
+                return;
+            }
+
+            const res = await fetch('/api/arena/matches', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'create',
+                    camp: selectedDeck.camp,
+                    cardIds: selectedDeck.cardIds,
+                    isPublicRoom,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error(
+                    data.error || 'Impossible de créer le salon PvP.'
+                );
+            }
+            router.push(
+                `/arena/battle?room=${encodeURIComponent(data.roomCode)}&deckId=${encodeURIComponent(selectedDeck.id)}`
+            );
+        } catch (err) {
+            setPvpError(
+                err instanceof Error
+                    ? err.message
+                    : 'Erreur lors de la création du salon.'
+            );
+        } finally {
+            setPvpBusy(false);
+        }
+    }
+
+    async function handleJoinPvpRoom(rawCode: string) {
+        const clean = rawCode.trim().toUpperCase();
+        if (clean.length !== 4 || !selectedDeck || pvpBusy) {
+            setPvpError('Saisis un code de salon valide à 4 lettres.');
+            return;
+        }
+        setPvpError(null);
+        setPvpBusy(true);
+
+        try {
+            if (!supabaseReady) {
+                router.push(`/arena/battle?room=${clean}`);
+                return;
+            }
+
+            const res = await fetch('/api/arena/matches', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'join',
+                    roomCode: clean,
+                    camp: selectedDeck.camp,
+                    cardIds: selectedDeck.cardIds,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error(
+                    data.error || `Impossible de rejoindre le salon ${clean}.`
+                );
+            }
+            router.push(
+                `/arena/battle?room=${encodeURIComponent(clean)}&deckId=${encodeURIComponent(selectedDeck.id)}`
+            );
+        } catch (err) {
+            setPvpError(
+                err instanceof Error
+                    ? err.message
+                    : 'Erreur lors de la connexion au salon.'
+            );
+        } finally {
+            setPvpBusy(false);
+        }
+    }
 
     return (
         <div className="min-h-screen bg-[#07090f] text-white">
@@ -158,12 +331,12 @@ export default function ArenaHubPage() {
 
             <main className="mx-auto max-w-7xl px-4 sm:px-6 py-8 space-y-10">
                 {/* ========================================================= */}
-                {/* BANNIÈRE HÉROÏQUE BATTLEWORLD — MODE HEARTHSTONE MARVEL    */}
+                {/* BANNIÈRE HÉROÏQUE : CONQUÊTE DES 3 LIEUX MARVEL           */}
                 {/* ========================================================= */}
                 <section className="relative overflow-hidden rounded-3xl border-2 border-white/15 bg-zinc-950 shadow-2xl">
                     <Image
                         src="/arena/battleworld.jpg"
-                        alt="Battleworld Marvel Arena"
+                        alt="Conquête des 3 Lieux Marvel"
                         fill
                         priority
                         unoptimized
@@ -174,56 +347,49 @@ export default function ArenaHubPage() {
                     <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 p-6 sm:p-10">
                         <div className="max-w-2xl space-y-3">
                             <div className="inline-flex items-center gap-2 rounded-full border border-[#ec1d24]/60 bg-[#ec1d24]/20 px-3.5 py-1 font-mono text-xs font-bold uppercase tracking-wider text-red-200">
-                                <Swords className="h-3.5 w-3.5 text-[#ec1d24]" />
-                                <span>Arène Tactique Battleworld • Mode Plateau</span>
+                                <MapPin className="h-3.5 w-3.5 text-[#ec1d24]" />
+                                <span>
+                                    {MAX_CONQUEST_TURNS} Tours Simultanés • 3 Lieux Marvel
+                                </span>
                             </div>
 
                             <h1 className="font-comic-display text-3xl sm:text-5xl font-black uppercase tracking-wide text-white leading-tight">
-                                Duel de Cartes Marvel
+                                Conquête Tactique Marvel
                             </h1>
 
                             <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">
-                                Affronte le <strong>S.H.I.E.L.D. Simulator</strong> sur un
-                                plateau façon Hearthstone :{' '}
-                                <strong>{STARTING_HERO_HP} PV</strong> par Héros, deck de{' '}
-                                <strong>{DECK_SIZE} cartes</strong> (max ×
-                                {MAX_COPIES_PER_CARD}), main de départ de{' '}
-                                <strong>{STARTING_HAND_SIZE} cartes</strong>, jusqu’à{' '}
-                                <strong>{MAX_BOARD_MINIONS} personnages</strong> sur le
-                                terrain et <strong>1 à {MAX_ENERGY_CRYSTALS} ⚡</strong>{' '}
-                                d’Énergie.
+                                Compose ton escouade de <strong>{SQUAD_SIZE} cartes</strong>{' '}
+                                directement en main (zéro RNG de pioche), déploie tes héros ou
+                                vilains face cachée selon le budget OVR du tour (
+                                <strong>65 → 85 → 120 → 165 → Illimité</strong>) et prends le
+                                contrôle d’au moins <strong>2 des 3 Lieux Marvel</strong> !
                             </p>
 
-                            {/* Piliers des règles */}
                             <div className="flex flex-wrap gap-2 pt-1">
                                 <span className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-black/60 px-3 py-1.5 text-xs font-mono text-zinc-200">
-                                    <Heart className="h-3.5 w-3.5 text-[#ec1d24]" />
-                                    {STARTING_HERO_HP} PV par Héros
-                                </span>
-                                <span className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-black/60 px-3 py-1.5 text-xs font-mono text-zinc-200">
                                     <Layers className="h-3.5 w-3.5 text-amber-300" />
-                                    Deck {DECK_SIZE} cartes (max ×{MAX_COPIES_PER_CARD})
-                                </span>
-                                <span className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-black/60 px-3 py-1.5 text-xs font-mono text-zinc-200">
-                                    <Zap className="h-3.5 w-3.5 text-sky-300" />
-                                    Énergie 1 → {MAX_ENERGY_CRYSTALS} (+1/tour)
+                                    6 cartes en main • Max {MAX_ELITE_85_CARDS} de 85+ OVR
                                 </span>
                                 <span className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-black/60 px-3 py-1.5 text-xs font-mono text-zinc-200">
                                     <Sparkles className="h-3.5 w-3.5 text-purple-300" />
-                                    Synergies de plateau (2+ en vie)
+                                    Combo d’Équipe : +20 % sur le Lieu
+                                </span>
+                                <span className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-black/60 px-3 py-1.5 text-xs font-mono text-zinc-200">
+                                    <Users className="h-3.5 w-3.5 text-emerald-300" />
+                                    Bot 3 Niveaux & Défi PvP (Code 4 Lettres)
                                 </span>
                             </div>
                         </div>
 
                         <div className="flex flex-col sm:flex-row lg:flex-col gap-3 shrink-0">
                             <button
-                                id="quick-launch-battle-btn"
+                                id="quick-launch-conquest-btn"
                                 type="button"
-                                onClick={() => startBattle('veteran')}
+                                onClick={() => startBotBattle('veteran')}
                                 className="inline-flex items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-[#ec1d24] to-amber-500 px-6 py-3.5 font-comic-display text-base font-black uppercase tracking-wider text-white shadow-[0_0_30px_rgba(236,29,36,0.45)] hover:brightness-110 transition cursor-pointer"
                             >
                                 <Play className="h-5 w-5 fill-white" />
-                                <span>Lancer un Duel Immédiat</span>
+                                <span>Jouer vs Bot (5 Tours)</span>
                             </button>
 
                             <Link
@@ -231,25 +397,25 @@ export default function ArenaHubPage() {
                                 className="inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-amber-400/50 bg-amber-500/10 hover:bg-amber-500/20 px-6 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-amber-200 transition"
                             >
                                 <Wrench className="h-4 w-4" />
-                                <span>Deckbuilder 12 Cartes</span>
+                                <span>Escouade 6 Cartes</span>
                             </Link>
                         </div>
                     </div>
                 </section>
 
                 {/* ========================================================= */}
-                {/* 1. CHOIX DU DECK DE 12 CARTES                              */}
+                {/* 1. CHOIX DE L'ESCOUADE ACTIVE (6 CARTES)                   */}
                 {/* ========================================================= */}
                 <section className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
                             <h2 className="font-comic-display text-2xl font-black uppercase tracking-wide text-white">
-                                1. Sélectionne ton Deck de 12 Cartes
+                                1. Choisis ton Escouade Active (6 Cartes)
                             </h2>
                             <p className="text-xs sm:text-sm text-zinc-400">
-                                Choisis l’escouade que tu souhaites emmener sur Battleworld
-                                ou forge un nouveau deck selon ton camp (Héros, Vilains ou
-                                Mercenaires).
+                                2 camps jouables : <strong>Héros (Good)</strong> ou{' '}
+                                <strong>Vilains (Bad)</strong>, avec 0 à 2 mercenaires{' '}
+                                <strong>Neutral</strong> recrutables et max 2 cartes 85+ OVR.
                             </p>
                         </div>
 
@@ -258,7 +424,7 @@ export default function ArenaHubPage() {
                             className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-zinc-900 hover:bg-zinc-800 px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-white transition"
                         >
                             <Plus className="h-4 w-4 text-emerald-400" />
-                            <span>Créer / Éditer un Deck</span>
+                            <span>Créer / Modifier une Escouade</span>
                         </Link>
                     </div>
 
@@ -267,7 +433,7 @@ export default function ArenaHubPage() {
                             {[1, 2].map((n) => (
                                 <div
                                     key={n}
-                                    className="h-44 animate-pulse rounded-2xl border border-white/10 bg-zinc-900/60"
+                                    className="h-40 animate-pulse rounded-2xl border border-white/10 bg-zinc-900/60"
                                 />
                             ))}
                         </div>
@@ -275,7 +441,7 @@ export default function ArenaHubPage() {
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                             {decks.map((deck) => {
                                 const isSelected = selectedDeck?.id === deck.id;
-                                const campMeta = CAMP_DECK_RULES[deck.camp];
+                                const campMeta = PLAYABLE_CAMP_RULES[deck.camp];
                                 const cards = deck.cardIds
                                     .map(
                                         (id) =>
@@ -283,20 +449,16 @@ export default function ArenaHubPage() {
                                             MARVEL_CARD_BY_ID.get(id)
                                     )
                                     .filter((c): c is MarvelCard => Boolean(c));
-                                const curve = computeEnergyCurve(cards);
-                                const uniqueCards = Array.from(
-                                    new Map(cards.map((c) => [c.id, c])).values()
-                                );
-                                const detectedSynergies =
-                                    detectActiveSynergiesFromCards(uniqueCards);
+                                const st = countSquadStats(cards);
+                                const synergies = detectSquadSynergies(cards);
 
                                 return (
                                     <div
                                         key={deck.id}
                                         onClick={() => setSelectedDeckId(deck.id)}
-                                        className={`group relative rounded-2xl border-2 p-4 transition-all cursor-pointer ${
+                                        className={`rounded-2xl border-2 p-4 transition-all cursor-pointer ${
                                             isSelected
-                                                ? 'border-emerald-400 bg-zinc-900/95 shadow-[0_0_28px_rgba(16,185,129,0.25)]'
+                                                ? 'border-emerald-400 bg-zinc-900/95 shadow-[0_0_26px_rgba(16,185,129,0.25)]'
                                                 : 'border-white/10 bg-zinc-950/90 hover:border-white/25'
                                         }`}
                                     >
@@ -308,8 +470,8 @@ export default function ArenaHubPage() {
                                                     >
                                                         {campMeta.label}
                                                     </span>
-                                                    <span className="font-mono text-[11px] text-sky-300">
-                                                        Moy. {curve.averageCost} ⚡
+                                                    <span className="font-mono text-[11px] text-amber-300">
+                                                        85+ : {st.elite85Count}/2
                                                     </span>
                                                 </div>
                                                 <h3 className="mt-1.5 font-comic-display text-lg font-black uppercase text-white">
@@ -320,18 +482,17 @@ export default function ArenaHubPage() {
                                             {isSelected && (
                                                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/60 bg-emerald-500/20 px-2.5 py-0.5 font-mono text-[10px] font-bold text-emerald-200">
                                                     <CheckCircle2 className="h-3 w-3" />
-                                                    Actif
+                                                    Active
                                                 </span>
                                             )}
                                         </div>
 
-                                        {/* Mini aperçu portraits */}
-                                        <div className="mt-3 flex -space-x-2 overflow-hidden py-1">
-                                            {uniqueCards.slice(0, 8).map((c) => (
+                                        <div className="mt-3 flex items-center gap-2">
+                                            {cards.map((c) => (
                                                 <div
                                                     key={c.id}
                                                     title={c.name}
-                                                    className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full border-2 border-zinc-900 bg-zinc-800"
+                                                    className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-white/20 bg-zinc-800"
                                                 >
                                                     <Image
                                                         src={resolveMarvelCardImage(
@@ -340,7 +501,7 @@ export default function ArenaHubPage() {
                                                         )}
                                                         alt={c.name}
                                                         fill
-                                                        sizes="40px"
+                                                        sizes="44px"
                                                         unoptimized
                                                         className="object-cover object-top"
                                                     />
@@ -348,41 +509,12 @@ export default function ArenaHubPage() {
                                             ))}
                                         </div>
 
-                                        {/* Courbe d'Énergie 1–3 / 4–6 / 7–9 */}
-                                        <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-xl border border-white/10 bg-black/50 p-2 text-center font-mono text-[10px]">
-                                            <div>
-                                                <span className="text-zinc-400 block">
-                                                    1–3 ⚡
-                                                </span>
-                                                <strong className="text-emerald-300 text-xs">
-                                                    {curve.early1to3}
-                                                </strong>
-                                            </div>
-                                            <div>
-                                                <span className="text-zinc-400 block">
-                                                    4–6 ⚡
-                                                </span>
-                                                <strong className="text-sky-300 text-xs">
-                                                    {curve.mid4to6}
-                                                </strong>
-                                            </div>
-                                            <div>
-                                                <span className="text-zinc-400 block">
-                                                    7–9 ⚡
-                                                </span>
-                                                <strong className="text-amber-300 text-xs">
-                                                    {curve.late7to9}
-                                                </strong>
-                                            </div>
-                                        </div>
-
-                                        {/* Ententes Marvel détectées */}
                                         <div className="mt-3 flex flex-wrap gap-1.5">
-                                            {detectedSynergies.length > 0 ? (
-                                                detectedSynergies.map((syn) => (
+                                            {synergies.length > 0 ? (
+                                                synergies.map((syn) => (
                                                     <span
                                                         key={syn.id}
-                                                        className="inline-flex items-center gap-1 rounded-full border border-purple-400/50 bg-purple-950/70 px-2 py-0.5 font-mono text-[9px] font-bold text-purple-200"
+                                                        className="inline-flex items-center gap-1 rounded-full border border-purple-400/50 bg-purple-950/75 px-2.5 py-0.5 font-mono text-[9px] font-bold text-purple-200"
                                                     >
                                                         <Sparkles className="h-2.5 w-2.5 text-amber-300" />
                                                         {syn.name} ({syn.matchedCount})
@@ -390,7 +522,7 @@ export default function ArenaHubPage() {
                                                 ))
                                             ) : (
                                                 <span className="font-mono text-[10px] text-zinc-500">
-                                                    Deck polyvalent sans entente spécifique
+                                                    Moyenne : {st.averageOvr} OVR
                                                 </span>
                                             )}
                                         </div>
@@ -402,177 +534,331 @@ export default function ArenaHubPage() {
                 </section>
 
                 {/* ========================================================= */}
-                {/* 2. S.H.I.E.L.D. SIMULATOR — 3 DIFFICULTÉS IA               */}
+                {/* 2. DÉFI ENTRE POTES (PVP TEMPS RÉEL • CODE À 4 LETTRES)    */}
                 {/* ========================================================= */}
-                <section className="space-y-4">
-                    <div className="flex items-center justify-between">
+                <section className="rounded-3xl border border-purple-400/35 bg-gradient-to-br from-purple-950/35 via-zinc-950 to-zinc-950 p-6 shadow-xl space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                             <h2 className="font-comic-display text-2xl font-black uppercase tracking-wide text-white flex items-center gap-2">
-                                <Bot className="h-6 w-6 text-sky-400" />
-                                <span>2. S.H.I.E.L.D. Simulator (IA • 3 Difficultés)</span>
+                                <Users className="h-6 w-6 text-amber-300" />
+                                <span>2. Mode Défi entre Potes (PvP Temps Réel)</span>
                             </h2>
-                            <p className="text-xs sm:text-sm text-zinc-400">
-                                Mode d’entraînement tactique illimité (0 CR) pour tester ta
-                                courbe de coût d’Énergie, les contres de Rempart et tes
-                                Synergies de plateau.
+                            <p className="text-xs sm:text-sm text-zinc-300">
+                                Crée un salon avec un code court à <strong>4 lettres</strong>{' '}
+                                ou rejoins un ami en direct : chaque tour attend la validation
+                                des deux joueurs avant de révéler simultanément toutes les
+                                cartes !
                             </p>
+                        </div>
+
+                        {supabaseReady && (
+                            <button
+                                type="button"
+                                onClick={() => void refreshOpenRooms()}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-zinc-900 hover:bg-zinc-800 px-3 py-1.5 text-xs font-semibold text-zinc-200 cursor-pointer"
+                            >
+                                <RefreshCw className="h-3.5 w-3.5" />
+                                <span>Actualiser les salons</span>
+                            </button>
+                        )}
+                    </div>
+
+                    {pvpError && (
+                        <div className="flex items-center gap-2 rounded-xl border border-red-400/50 bg-red-950/60 px-3.5 py-2 text-xs font-semibold text-red-200">
+                            <AlertCircle className="h-4 w-4 shrink-0" />
+                            <span>{pvpError}</span>
+                        </div>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {/* Créer un Salon */}
+                        <div className="rounded-2xl border border-white/15 bg-black/50 p-5 flex flex-col justify-between space-y-4">
+                            <div>
+                                <h3 className="font-comic-display text-lg font-black uppercase text-white">
+                                    Créer un Salon à 4 Lettres
+                                </h3>
+                                <p className="mt-1 text-xs text-zinc-400">
+                                    Génère un code unique à envoyer à ton pote ou affiche ton
+                                    défi dans le lobby public.
+                                </p>
+
+                                <label className="mt-3 inline-flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={isPublicRoom}
+                                        onChange={(e) =>
+                                            setIsPublicRoom(e.target.checked)
+                                        }
+                                        className="rounded border-white/25 bg-zinc-900 text-[#ec1d24]"
+                                    />
+                                    <Globe className="h-3.5 w-3.5 text-sky-300" />
+                                    <span>Afficher dans les défis ouverts aux joueurs</span>
+                                </label>
+                            </div>
+
+                            <button
+                                type="button"
+                                disabled={pvpBusy || !selectedDeck}
+                                onClick={() => void handleCreatePvpRoom()}
+                                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 disabled:opacity-45 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-lg cursor-pointer"
+                            >
+                                <Swords className="h-4 w-4" />
+                                <span>
+                                    {pvpBusy
+                                        ? 'Création…'
+                                        : 'Créer un Salon PvP'}
+                                </span>
+                            </button>
+                        </div>
+
+                        {/* Rejoindre avec un code à 4 lettres */}
+                        <div className="rounded-2xl border border-white/15 bg-black/50 p-5 flex flex-col justify-between space-y-4">
+                            <div>
+                                <h3 className="font-comic-display text-lg font-black uppercase text-white">
+                                    Rejoindre le Code d’un Pote
+                                </h3>
+                                <p className="mt-1 text-xs text-zinc-400">
+                                    Entre le code à 4 lettres communiqué par ton adversaire pour
+                                    lancer immédiatement le Tour 1.
+                                </p>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                                <div className="relative flex-1">
+                                    <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-amber-300" />
+                                    <input
+                                        type="text"
+                                        maxLength={4}
+                                        value={joinCodeInput}
+                                        onChange={(e) =>
+                                            setJoinCodeInput(
+                                                e.target.value
+                                                    .toUpperCase()
+                                                    .replace(/[^A-Z]/g, '')
+                                            )
+                                        }
+                                        placeholder="ABCD"
+                                        className="w-full rounded-xl border border-white/20 bg-zinc-900 py-2.5 pl-9 pr-3 font-mono text-base font-black uppercase tracking-[0.35em] text-amber-300 placeholder-zinc-600 focus:border-amber-400 focus:outline-none"
+                                    />
+                                </div>
+
+                                <button
+                                    type="button"
+                                    disabled={
+                                        pvpBusy || joinCodeInput.length !== 4
+                                    }
+                                    onClick={() =>
+                                        void handleJoinPvpRoom(joinCodeInput)
+                                    }
+                                    className="rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 disabled:opacity-40 px-5 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-slate-950 cursor-pointer"
+                                >
+                                    Rejoindre
+                                </button>
+                            </div>
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        {(['recruit', 'veteran', 'omega'] as AIDifficulty[]).map(
-                            (lvl) => {
-                                const info = AI_SIMULATOR_LEVELS[lvl];
-                                return (
+                    {/* Défis publics ouverts en temps réel */}
+                    {openRooms.length > 0 && (
+                        <div className="space-y-2 pt-2">
+                            <p className="font-mono text-xs uppercase text-purple-200">
+                                Salons en attente d’un adversaire ({openRooms.length}) :
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                {openRooms.map((room) => (
                                     <div
-                                        key={lvl}
-                                        className="flex flex-col justify-between rounded-2xl border border-white/15 bg-zinc-950/90 p-5 shadow-xl hover:border-white/30 transition"
+                                        key={room.id}
+                                        className="flex items-center justify-between gap-2 rounded-xl border border-white/15 bg-zinc-900/90 px-3.5 py-2.5"
                                     >
                                         <div>
-                                            <div className="flex items-center justify-between gap-2">
-                                                <span
-                                                    className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${info.badgeClass}`}
-                                                >
-                                                    {info.codename}
+                                            <div className="flex items-center gap-2">
+                                                <span className="font-mono text-sm font-black tracking-widest text-amber-300">
+                                                    {room.roomCode}
                                                 </span>
-                                                <span className="font-mono text-[10px] text-zinc-500">
-                                                    0 CR • Simulation
+                                                <span
+                                                    className={`rounded border px-1.5 py-[1px] font-mono text-[9px] font-bold uppercase ${
+                                                        PLAYABLE_CAMP_RULES[
+                                                            room.hostCamp
+                                                        ].accentBadge
+                                                    }`}
+                                                >
+                                                    {
+                                                        PLAYABLE_CAMP_RULES[
+                                                            room.hostCamp
+                                                        ].label
+                                                    }
                                                 </span>
                                             </div>
-
-                                            <h3 className="mt-3 font-comic-display text-xl font-black uppercase text-white">
-                                                {info.title}
-                                            </h3>
-
-                                            <p className="mt-2 text-xs sm:text-sm text-zinc-300 leading-relaxed">
-                                                {info.description}
+                                            <p className="text-xs text-zinc-300">
+                                                Hôte :{' '}
+                                                <strong>{room.hostUsername}</strong>
                                             </p>
                                         </div>
 
                                         <button
                                             type="button"
-                                            onClick={() => startBattle(lvl)}
-                                            className="mt-5 w-full inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-gradient-to-r from-zinc-800 to-zinc-900 hover:from-[#ec1d24] hover:to-amber-600 hover:border-transparent py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white transition cursor-pointer"
+                                            onClick={() =>
+                                                void handleJoinPvpRoom(
+                                                    room.roomCode
+                                                )
+                                            }
+                                            className="rounded-lg bg-emerald-500 hover:bg-emerald-400 px-3 py-1.5 font-comic-display text-xs font-black uppercase text-slate-950 cursor-pointer"
                                         >
-                                            <Swords className="h-4 w-4" />
-                                            <span>Affronter ({info.title.split(' ')[0]})</span>
+                                            Défier
                                         </button>
                                     </div>
-                                );
-                            }
-                        )}
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                </section>
+
+                {/* ========================================================= */}
+                {/* 3. MODE ENTRAÎNEMENT VS BOT (3 NIVEAUX DE DIFFICULTÉ)      */}
+                {/* ========================================================= */}
+                <section className="space-y-4">
+                    <div>
+                        <h2 className="font-comic-display text-2xl font-black uppercase tracking-wide text-white flex items-center gap-2">
+                            <Bot className="h-6 w-6 text-sky-400" />
+                            <span>3. Entraînement vs Bot IA (3 Niveaux)</span>
+                        </h2>
+                        <p className="text-xs sm:text-sm text-zinc-400">
+                            Teste tes combos de lieux et tes Pouvoirs de Révélation face à
+                            l’IA S.H.I.E.L.D. (0 CR).
+                        </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        {(
+                            ['recruit', 'veteran', 'omega'] as AIDifficulty[]
+                        ).map((lvl) => {
+                            const info = AI_CONQUEST_LEVELS[lvl];
+                            return (
+                                <div
+                                    key={lvl}
+                                    className="flex flex-col justify-between rounded-2xl border border-white/15 bg-zinc-950/90 p-5 shadow-xl hover:border-white/30 transition"
+                                >
+                                    <div>
+                                        <span
+                                            className={`inline-block rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${info.badgeClass}`}
+                                        >
+                                            {info.codename}
+                                        </span>
+                                        <h3 className="mt-3 font-comic-display text-xl font-black uppercase text-white">
+                                            {info.title}
+                                        </h3>
+                                        <p className="mt-2 text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                                            {info.description}
+                                        </p>
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => startBotBattle(lvl)}
+                                        className="mt-5 w-full inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-zinc-900 hover:bg-[#ec1d24] hover:border-transparent py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white transition cursor-pointer"
+                                    >
+                                        <Swords className="h-4 w-4" />
+                                        <span>Lancer ({info.title})</span>
+                                    </button>
+                                </div>
+                            );
+                        })}
                     </div>
                 </section>
 
                 {/* ========================================================= */}
-                {/* 3. RÉFÉRENTIEL : MOTS-CLÉS SIGNATURES & ENTENTES DE PLATEAU */}
+                {/* 4. ENCYCLOPÉDIE : 11 LIEUX MARVEL & 5 POUVOIRS             */}
                 {/* ========================================================= */}
-                <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    {/* Mots-clés Signatures */}
-                    <div className="rounded-3xl border border-white/10 bg-zinc-950/90 p-6 space-y-4">
+                <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    {/* Pool des 11 Lieux Marvel */}
+                    <div className="lg:col-span-7 rounded-3xl border border-white/10 bg-zinc-950/90 p-6 space-y-4">
                         <div className="flex items-center gap-2">
-                            <BarChart3 className="h-5 w-5 text-amber-400" />
+                            <MapPin className="h-5 w-5 text-[#ec1d24]" />
                             <h2 className="font-comic-display text-xl font-black uppercase text-white">
-                                Conversion de Stats & Mots-clés Signatures
+                                Les {ALL_LOCATION_IDS.length} Lieux Marvel (3 tirés par match)
                             </h2>
                         </div>
-                        <p className="text-xs text-zinc-400">
-                            Chaque carte est convertie automatiquement en Coût d’Énergie (1 à
-                            9 selon l’OVR), ATK (1–10), PV (1–10) et hérite d’un Mot-clé selon
-                            sa statistique dominante :
-                        </p>
 
-                        <div className="space-y-2.5">
-                            {keywordOrder.map((kwKey) => {
-                                const meta = KEYWORD_METADATA[kwKey];
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {ALL_LOCATION_IDS.map((locId) => {
+                                const loc = MARVEL_LOCATIONS[locId];
                                 return (
                                     <div
-                                        key={kwKey}
-                                        className="flex items-start justify-between gap-3 rounded-xl border border-white/10 bg-zinc-900/70 p-3"
+                                        key={loc.id}
+                                        className={`rounded-xl border ${loc.borderClass} bg-zinc-900/75 p-3`}
                                     >
-                                        <div>
-                                            <div className="flex items-center gap-2">
-                                                <span
-                                                    className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${meta.badgeClass}`}
-                                                >
-                                                    {kwKey === 'rempart' && (
-                                                        <Shield className="h-3 w-3" />
-                                                    )}
-                                                    {kwKey === 'celerite' && (
-                                                        <Zap className="h-3 w-3" />
-                                                    )}
-                                                    {kwKey === 'deflagration' && (
-                                                        <Flame className="h-3 w-3" />
-                                                    )}
-                                                    {kwKey === 'stratege' && (
-                                                        <BookOpen className="h-3 w-3" />
-                                                    )}
-                                                    {kwKey === 'armure' && (
-                                                        <Shield className="h-3 w-3" />
-                                                    )}
-                                                    {meta.label}
-                                                </span>
-                                                <span className="font-mono text-[10px] text-zinc-400">
-                                                    Stat : {meta.dominantSource}
-                                                </span>
-                                            </div>
-                                            <p className="mt-1 text-xs text-zinc-300">
-                                                {meta.fullDesc}
-                                            </p>
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="font-comic-display text-sm font-black uppercase text-white">
+                                                {loc.name}
+                                            </span>
+                                            <span
+                                                className={`rounded border px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase ${loc.badgeClass}`}
+                                            >
+                                                {loc.shortBadge}
+                                            </span>
                                         </div>
+                                        <p className="mt-1 text-[11px] text-zinc-300 leading-snug">
+                                            {loc.ruleText}
+                                        </p>
                                     </div>
                                 );
                             })}
                         </div>
                     </div>
 
-                    {/* 7 Ententes Marvel de Plateau */}
-                    <div className="rounded-3xl border border-white/10 bg-zinc-950/90 p-6 space-y-4">
-                        <div className="flex items-center gap-2">
-                            <Sparkles className="h-5 w-5 text-purple-400" />
+                    {/* 5 Pouvoirs de Révélation + 7 Ententes */}
+                    <div className="lg:col-span-5 rounded-3xl border border-white/10 bg-zinc-950/90 p-6 space-y-5">
+                        <div className="space-y-2.5">
                             <h2 className="font-comic-display text-xl font-black uppercase text-white">
-                                Synergies Dynamiques de Plateau (7 Équipes)
+                                5 Pouvoirs de Révélation
                             </h2>
-                        </div>
-                        <p className="text-xs text-zinc-400">
-                            Dès que <strong>2+ membres d’une même équipe</strong> sont posés
-                            ensemble sur ton côté du plateau, ils gagnent un bonus d’aura
-                            dynamique (+ATK / +PV) tant qu’ils restent en vie :
-                        </p>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            {SYNERGY_DEFINITIONS.map((syn) => {
-                                const tier2 = syn.tiers[0];
-                                const tier3 = syn.tiers[1];
+                            {(
+                                Object.keys(
+                                    REVEAL_POWER_METADATA
+                                ) as RevealPowerId[]
+                            ).map((pid) => {
+                                const meta = REVEAL_POWER_METADATA[pid];
                                 return (
                                     <div
-                                        key={syn.id}
-                                        className="rounded-xl border border-white/10 bg-zinc-900/70 p-3"
+                                        key={pid}
+                                        className="rounded-xl border border-white/10 bg-zinc-900/75 p-2.5"
                                     >
-                                        <div className="flex items-center justify-between gap-1">
-                                            <span className="font-comic-display text-sm font-black uppercase text-white">
-                                                {syn.name}
+                                        <div className="flex items-center justify-between">
+                                            <span
+                                                className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[9px] font-bold uppercase ${meta.badgeClass}`}
+                                            >
+                                                <RevealPowerMiniIcon
+                                                    power={pid}
+                                                />
+                                                {meta.label}
                                             </span>
-                                            {tier2 && (
-                                                <span className="rounded border border-purple-400/40 bg-purple-950/70 px-1.5 py-0.5 font-mono text-[9px] font-bold text-purple-200">
-                                                    {tier2.minCount}+ en vie : +
-                                                    {tier2.atkBonus}/+{tier2.hpBonus}
-                                                </span>
-                                            )}
+                                            <span className="font-mono text-[9px] text-zinc-400">
+                                                {meta.dominantStatLabel}
+                                            </span>
                                         </div>
-                                        <p className="mt-1 text-[11px] text-zinc-400 leading-snug">
-                                            {syn.tagline}
+                                        <p className="mt-1 text-[11px] text-zinc-300">
+                                            {meta.fullDesc}
                                         </p>
-                                        {tier3 && (
-                                            <p className="mt-1 font-mono text-[10px] text-amber-300">
-                                                Palier {tier3.minCount}+ en vie : +
-                                                {tier3.atkBonus} ATK / +{tier3.hpBonus}{' '}
-                                                PV
-                                            </p>
-                                        )}
                                     </div>
                                 );
                             })}
+                        </div>
+
+                        <div className="space-y-2 border-t border-white/10 pt-4">
+                            <h3 className="font-comic-display text-base font-black uppercase text-amber-300 flex items-center gap-1.5">
+                                <Sparkles className="h-4 w-4" />
+                                <span>7 Ententes Marvel (+20 % sur un Lieu)</span>
+                            </h3>
+                            <div className="flex flex-wrap gap-1.5">
+                                {SYNERGY_DEFINITIONS.map((syn) => (
+                                    <span
+                                        key={syn.id}
+                                        className={`rounded-lg border px-2.5 py-1 font-mono text-[10px] font-bold ${syn.accentColor}`}
+                                    >
+                                        {syn.name}
+                                    </span>
+                                ))}
+                            </div>
                         </div>
                     </div>
                 </section>

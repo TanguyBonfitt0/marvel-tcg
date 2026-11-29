@@ -1,9 +1,10 @@
 import { MARVEL_CARD_BY_ID } from '@/lib/marvel-catalog';
-import { computeEnergyCurve } from '@/services/card-battle-stats';
+import { countSquadStats } from '@/services/conquest-engine';
 import { DEMO_SELF_ID, DEMO_SELF_USERNAME } from '@/lib/trade-helpers';
-import { ArenaDeck, MarvelCard } from '@/types/tcg';
+import { ArenaDeck, ConquestMatchState, MarvelCard } from '@/types/tcg';
 
-const DEMO_HS_DECKS_KEY = 'marvel_tcg_hs_arena_decks_v2';
+const DEMO_CONQUEST_SQUADS_KEY = 'marvel_tcg_conquest_squads_v3';
+const DEMO_CONQUEST_ROOMS_KEY = 'marvel_tcg_conquest_rooms_v3';
 
 export interface DemoOwnedCardEntry {
     cardId: number;
@@ -13,8 +14,8 @@ export interface DemoOwnedCardEntry {
 /**
  * Inventaire de démonstration hors-ligne aligné sur les 390 cartes officielles (IDs 1..390).
  */
-export const DEMO_HS_OWNED_INVENTORY: DemoOwnedCardEntry[] = [
-    // Good (Avengers, 4 Fantastiques, X-Men, Gardiens)
+export const DEMO_CONQUEST_OWNED_INVENTORY: DemoOwnedCardEntry[] = [
+    // Héros (Good : Avengers, 4 Fantastiques, X-Men, Gardiens)
     { cardId: 165, quantity: 2 }, // Hawkeye (#165)
     { cardId: 15, quantity: 2 }, // Ant-Man (#15)
     { cardId: 371, quantity: 2 }, // Wasp (#371)
@@ -35,7 +36,7 @@ export const DEMO_HS_OWNED_INVENTORY: DemoOwnedCardEntry[] = [
     { cardId: 325, quantity: 2 }, // Star-Lord (#325)
     { cardId: 281, quantity: 2 }, // Rocket Raccoon (#281)
     { cardId: 162, quantity: 1 }, // Groot (#162)
-    // Bad (Sinister Six, Symbiotes, Thunderbolts)
+    // Vilains (Bad : Sinister Six, Symbiotes, Cabal)
     { cardId: 365, quantity: 2 }, // Vulture (#365)
     { cardId: 202, quantity: 2 }, // Kraven the Hunter (#202)
     { cardId: 245, quantity: 2 }, // Mysterio (#245)
@@ -49,8 +50,7 @@ export const DEMO_HS_OWNED_INVENTORY: DemoOwnedCardEntry[] = [
     { cardId: 389, quantity: 1 }, // Knull (#389)
     { cardId: 73, quantity: 2 }, // Bullseye (#73)
     { cardId: 331, quantity: 2 }, // Taskmaster (#331)
-    // Neutral (Mercenaires & Entités)
-    { cardId: 54, quantity: 2 }, // Blackwulf (#54)
+    // Mercenaires Anti-Héros (Neutral — recrutables 0 à 2 par les deux camps)
     { cardId: 95, quantity: 2 }, // Copycat (#95)
     { cardId: 345, quantity: 2 }, // Toad (#345)
     { cardId: 286, quantity: 2 }, // Sandman (#286)
@@ -61,70 +61,104 @@ export const DEMO_HS_OWNED_INVENTORY: DemoOwnedCardEntry[] = [
     { cardId: 390, quantity: 1 }, // US Agent (#390)
 ];
 
-function createDefaultDemo12Decks(): ArenaDeck[] {
-    // 12 cartes : 10 Good (Avengers Originaux) + 2 Neutral (Deadpool x2)
-    const cardIds = [
-        165,
-        165, // 2× Hawkeye (#165)
-        15, // Ant-Man (#15)
-        371,
-        371, // 2× Wasp (#371)
-        50,
-        50, // 2× Black Widow (#50)
-        78, // Captain America (#78)
-        108,
-        108, // 2× Deadpool Neutral (#108)
-        185, // Iron Man (#185)
-        335, // Thor (#335)
-    ];
-
-    const cards = cardIds
+function createDefaultDemoSquads(): ArenaDeck[] {
+    // Escouade 1 : Camp Héros (5 Good Avengers + 1 Mercenaire Neutral Deadpool — 2 cartes 85+ OVR max)
+    const heroesIds = [165, 50, 78, 108, 185, 335];
+    const heroesCards = heroesIds
         .map((id) => MARVEL_CARD_BY_ID.get(id))
         .filter((c): c is MarvelCard => Boolean(c));
 
-    const curve = computeEnergyCurve(cards);
+    // Escouade 2 : Camp Vilains (5 Bad Sinister/Symbiotes + 1 Mercenaire Neutral Sandman)
+    const villainsIds = [365, 123, 116, 286, 355, 114];
+    const villainsCards = villainsIds
+        .map((id) => MARVEL_CARD_BY_ID.get(id))
+        .filter((c): c is MarvelCard => Boolean(c));
 
     return [
         {
-            id: 'demo-hs-avengers-12',
+            id: 'demo-squad-avengers-6',
             userId: DEMO_SELF_ID,
             username: DEMO_SELF_USERNAME,
-            name: 'Rassemblement Avengers',
+            name: 'Escouade Avengers',
             camp: 'good',
-            cardIds,
-            averageCost: curve.averageCost,
-            updatedAt: '2026-11-28T13:30:00.000Z',
+            cardIds: heroesIds,
+            averageOvr: countSquadStats(heroesCards).averageOvr,
+            updatedAt: '2026-11-29T01:10:00.000Z',
+        },
+        {
+            id: 'demo-squad-sinister-6',
+            userId: DEMO_SELF_ID,
+            username: DEMO_SELF_USERNAME,
+            name: 'Cabal Sinister',
+            camp: 'bad',
+            cardIds: villainsIds,
+            averageOvr: countSquadStats(villainsCards).averageOvr,
+            updatedAt: '2026-11-29T01:05:00.000Z',
         },
     ];
 }
 
 export function loadDemoArenaDecks(): ArenaDeck[] {
-    if (typeof window === 'undefined') return createDefaultDemo12Decks();
+    if (typeof window === 'undefined') return createDefaultDemoSquads();
     try {
-        const raw = window.localStorage.getItem(DEMO_HS_DECKS_KEY);
+        const raw = window.localStorage.getItem(DEMO_CONQUEST_SQUADS_KEY);
         if (!raw) {
-            const defaults = createDefaultDemo12Decks();
+            const defaults = createDefaultDemoSquads();
             window.localStorage.setItem(
-                DEMO_HS_DECKS_KEY,
+                DEMO_CONQUEST_SQUADS_KEY,
                 JSON.stringify(defaults)
             );
             return defaults;
         }
         const parsed = JSON.parse(raw) as ArenaDeck[];
         if (!Array.isArray(parsed) || parsed.length === 0) {
-            return createDefaultDemo12Decks();
+            return createDefaultDemoSquads();
         }
         return parsed;
     } catch {
-        return createDefaultDemo12Decks();
+        return createDefaultDemoSquads();
     }
 }
 
 export function saveDemoArenaDecks(decks: ArenaDeck[]): void {
     if (typeof window === 'undefined') return;
     try {
-        window.localStorage.setItem(DEMO_HS_DECKS_KEY, JSON.stringify(decks));
+        window.localStorage.setItem(
+            DEMO_CONQUEST_SQUADS_KEY,
+            JSON.stringify(decks)
+        );
     } catch {
         // Ignore storage quota errors
+    }
+}
+
+export function loadDemoConquestRoom(
+    roomCode: string
+): ConquestMatchState | null {
+    if (typeof window === 'undefined') return null;
+    try {
+        const raw = window.localStorage.getItem(DEMO_CONQUEST_ROOMS_KEY);
+        if (!raw) return null;
+        const map = JSON.parse(raw) as Record<string, ConquestMatchState>;
+        return map[roomCode.toUpperCase()] ?? null;
+    } catch {
+        return null;
+    }
+}
+
+export function saveDemoConquestRoom(match: ConquestMatchState): void {
+    if (typeof window === 'undefined') return;
+    try {
+        const raw = window.localStorage.getItem(DEMO_CONQUEST_ROOMS_KEY);
+        const map: Record<string, ConquestMatchState> = raw
+            ? (JSON.parse(raw) as Record<string, ConquestMatchState>)
+            : {};
+        map[match.roomCode.toUpperCase()] = match;
+        window.localStorage.setItem(
+            DEMO_CONQUEST_ROOMS_KEY,
+            JSON.stringify(map)
+        );
+    } catch {
+        // Ignore storage errors
     }
 }
