@@ -17,10 +17,27 @@ export async function POST(request: Request) {
     try {
         const body = await request.json().catch(() => ({}));
         const packType = body.packType as PackType;
+        const requestedCount =
+            body.packCount === undefined ? 1 : Number(body.packCount);
 
         if (!packType || !PACK_DEFINITIONS[packType]) {
             return NextResponse.json(
                 { error: 'Type de booster invalide.' },
+                { status: 400 }
+            );
+        }
+
+        const packCount = packType === 'free' ? requestedCount : 1;
+        if (
+            packType === 'free' &&
+            packCount !== 1 &&
+            packCount !== 5 &&
+            packCount !== 10
+        ) {
+            return NextResponse.json(
+                {
+                    error: 'Quantité de boosters gratuits invalide (choisis ×1, ×5 ou ×10).',
+                },
                 { status: 400 }
             );
         }
@@ -64,18 +81,36 @@ export async function POST(request: Request) {
 
         if (packType === 'free') {
             const nowMs = Date.now();
-            const consumed = consumeFreePackCharge(profile.last_free_pack, nowMs);
+            const consumed = consumeFreePackCharge(
+                profile.last_free_pack,
+                nowMs,
+                packCount
+            );
 
             if (!consumed) {
-                const stackState = getFreePackStackState(profile.last_free_pack, nowMs);
-                const totalSec = Math.ceil(stackState.nextChargeRemainingMs / 1000);
-                const mins = Math.floor(totalSec / 60);
-                const secs = totalSec % 60;
+                const stackState = getFreePackStackState(
+                    profile.last_free_pack,
+                    nowMs
+                );
+                if (stackState.available <= 0) {
+                    const totalSec = Math.ceil(
+                        stackState.nextChargeRemainingMs / 1000
+                    );
+                    const mins = Math.floor(totalSec / 60);
+                    const secs = totalSec % 60;
+                    return NextResponse.json(
+                        {
+                            error: `Réserve S.H.I.E.L.D. vide (0/${stackState.maxStack}). Prochain booster dans ${mins}m ${String(secs).padStart(2, '0')}s.`,
+                        },
+                        { status: 429 }
+                    );
+                }
+
                 return NextResponse.json(
                     {
-                        error: `Réserve S.H.I.E.L.D. vide (0/${stackState.maxStack}). Prochain booster dans ${mins}m ${String(secs).padStart(2, '0')}s.`,
+                        error: `Réserve S.H.I.E.L.D. insuffisante pour ouvrir ×${packCount} (${stackState.available}/${stackState.maxStack} disponible(s)).`,
                     },
-                    { status: 429 }
+                    { status: 400 }
                 );
             }
 
@@ -90,7 +125,7 @@ export async function POST(request: Request) {
             updatedCredits = profile.credits - packDef.cost;
         }
 
-        const drawnCards = drawCardsFromPool(poolCards, packDef);
+        const drawnCards = drawCardsFromPool(poolCards, packDef, packCount);
 
         // 5. Récupérer les cartes déjà possédées parmi celles tirées
         const uniqueCardIds = Array.from(new Set(drawnCards.map((c) => c.id)));
@@ -162,6 +197,7 @@ export async function POST(request: Request) {
 
         return NextResponse.json({
             packType,
+            packCount,
             cards: results,
             credits: updatedCredits,
             lastFreePack: updatedLastFreePack,

@@ -384,8 +384,11 @@ export function rollRarity(weights: Record<CardRarity, number>): CardRarity {
 
 export function drawCardsFromPool(
     allCards: MarvelCard[],
-    pack: PackDefinition
+    pack: PackDefinition,
+    packCount: number = 1
 ): MarvelCard[] {
+    const safePackCount = Math.max(1, Math.floor(packCount));
+    const totalCardsToDraw = pack.cardCount * safePackCount;
     const normalizedAll = allCards.map((c) => normalizeMarvelCard(c));
 
     const byRarity: Record<CardRarity, MarvelCard[]> = {
@@ -402,7 +405,7 @@ export function drawCardsFromPool(
 
     const drawn: MarvelCard[] = [];
 
-    for (let i = 0; i < pack.cardCount; i++) {
+    for (let i = 0; i < totalCardsToDraw; i++) {
         const targetRarity = rollRarity(pack.weights);
 
         // Sécurité si jamais un pool de rareté est vide
@@ -489,19 +492,22 @@ export function getFreePackStackState(
 }
 
 /**
- * Consomme 1 booster dans la réserve gratuite (en conservant la progression vers le suivant)
- * et retourne le nouvel ISO à enregistrer dans `profiles.last_free_pack`.
+ * Consomme `count` booster(s) (1, 5 ou 10) dans la réserve gratuite tout en conservant
+ * la progression exacte de recharge vers le suivant, et retourne le nouvel ISO `last_free_pack`.
  */
 export function consumeFreePackCharge(
     lastFreePackIso: string | null | undefined,
-    nowMs: number = Date.now()
+    nowMs: number = Date.now(),
+    count: number = 1
 ): { nextLastFreePackIso: string; stateAfter: FreePackStackState } | null {
+    const safeCount = Math.max(1, Math.floor(count));
     const current = getFreePackStackState(lastFreePackIso, nowMs);
-    if (current.available <= 0) {
+    if (current.available < safeCount) {
         return null;
     }
 
-    const nextAnchorMs = current.effectiveAnchorMs + current.rechargeMs;
+    const nextAnchorMs =
+        current.effectiveAnchorMs + safeCount * current.rechargeMs;
     const nextLastFreePackIso = new Date(nextAnchorMs).toISOString();
     const stateAfter = getFreePackStackState(nextLastFreePackIso, nowMs);
 

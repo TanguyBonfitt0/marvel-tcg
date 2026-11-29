@@ -50,6 +50,7 @@ export default function ShopPage() {
 
     const [openingPack, setOpeningPack] = useState<PackType | null>(null);
     const [ceremonyPack, setCeremonyPack] = useState<PackType | null>(null);
+    const [ceremonyPackCount, setCeremonyPackCount] = useState<number>(1);
     const [ceremonyDemo, setCeremonyDemo] = useState(false);
     const [ceremonySession, setCeremonySession] = useState(0);
     const [isCeremonyOpen, setIsCeremonyOpen] = useState(false);
@@ -196,7 +197,7 @@ export default function ShopPage() {
         return `${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
     }
 
-    async function handleOpenPack(packType: PackType) {
+    async function handleOpenPack(packType: PackType, packCount: number = 1) {
         setBannerMsg(null);
 
         if (!profile) {
@@ -204,8 +205,11 @@ export default function ShopPage() {
             return;
         }
 
+        const safeCount = packType === 'free' ? packCount : 1;
+
         setOpeningPack(packType);
         setCeremonyPack(packType);
+        setCeremonyPackCount(safeCount);
         setCeremonyDemo(false);
         setCeremonySession((s) => s + 1);
         setOpenedCards([]);
@@ -215,7 +219,7 @@ export default function ShopPage() {
             const res = await fetch('/api/open-pack', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ packType }),
+                body: JSON.stringify({ packType, packCount: safeCount }),
             });
 
             const data = await res.json();
@@ -258,10 +262,16 @@ export default function ShopPage() {
         }
     }
 
-    function handleDemoOpen(packType: PackType) {
+    function handleDemoOpen(packType: PackType, packCount: number = 1) {
         setBannerMsg(null);
+        const safeCount = packType === 'free' ? packCount : 1;
+
         if (packType === 'free') {
-            const consumed = consumeFreePackCharge(demoLastFreePack, Date.now());
+            const consumed = consumeFreePackCharge(
+                demoLastFreePack,
+                Date.now(),
+                safeCount
+            );
             if (!consumed) return;
             setDemoLastFreePack(consumed.nextLastFreePackIso);
             setNowMs(Date.now());
@@ -269,12 +279,15 @@ export default function ShopPage() {
         const def = PACK_DEFINITIONS[packType];
         const pool =
             liveCatalogCards.length > 0 ? liveCatalogCards : MARVEL_CATALOG;
-        const simulated = drawCardsFromPool(pool, def).map((card) => ({
-            card,
-            quantity: 1,
-            isNew: true,
-        }));
+        const simulated = drawCardsFromPool(pool, def, safeCount).map(
+            (card) => ({
+                card,
+                quantity: 1,
+                isNew: true,
+            })
+        );
         setCeremonyPack(packType);
+        setCeremonyPackCount(safeCount);
         setCeremonyDemo(true);
         setCeremonySession((s) => s + 1);
         setOpenedCards(simulated);
@@ -479,7 +492,10 @@ export default function ShopPage() {
                                     <h2 className="font-comic-display text-2xl font-black text-white">
                                         {ceremonyDemo
                                             ? 'Dernière Simulation de Tirage'
-                                            : 'Dernier Tirage Obtenu'}
+                                            : 'Dernier Tirage Obtenu'}{' '}
+                                        <span className="font-mono text-sm font-bold text-zinc-400">
+                                            ({openedCards.length} cartes)
+                                        </span>
                                     </h2>
                                 </div>
                                 <div className="flex items-center gap-4">
@@ -570,9 +586,26 @@ export default function ShopPage() {
                 isOpen={isCeremonyOpen}
                 sessionKey={ceremonySession}
                 packType={ceremonyPack}
+                packCount={ceremonyPackCount}
                 cards={openedCards}
                 isDemo={ceremonyDemo}
                 isLoadingCards={openingPack !== null}
+                availableFreePacks={
+                    ceremonyPack === 'free'
+                        ? freeStackState.available
+                        : undefined
+                }
+                onOpenFreeBatch={
+                    ceremonyPack === 'free'
+                        ? (cnt) => {
+                              if (ceremonyDemo) {
+                                  handleDemoOpen('free', cnt);
+                              } else {
+                                  void handleOpenPack('free', cnt);
+                              }
+                          }
+                        : undefined
+                }
                 canOpenAnother={
                     ceremonyPack === 'free'
                         ? freeStackState.available > 0
@@ -596,9 +629,9 @@ export default function ShopPage() {
                     ceremonyPack
                         ? () => {
                               if (ceremonyDemo) {
-                                  handleDemoOpen(ceremonyPack);
+                                  handleDemoOpen(ceremonyPack, 1);
                               } else {
-                                  void handleOpenPack(ceremonyPack);
+                                  void handleOpenPack(ceremonyPack, 1);
                               }
                           }
                         : undefined

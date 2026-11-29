@@ -389,8 +389,8 @@ interface BoosterPackCardProps {
     notEnoughCredits: boolean;
     isBusy: boolean;
     isOpeningThis: boolean;
-    onOpenPack: (packType: PackType) => void;
-    onDemoOpen?: (packType: PackType) => void;
+    onOpenPack: (packType: PackType, packCount?: number) => void;
+    onDemoOpen?: (packType: PackType, packCount?: number) => void;
 }
 
 export function BoosterPackCard({
@@ -411,6 +411,12 @@ export function BoosterPackCard({
     const isFree = packType === 'free';
 
     const canTriggerPrimary = !isBusy && !isCoolingDown && !notEnoughCredits;
+    const canOpenFive = Boolean(
+        isFree && freeStack && !isBusy && freeStack.available >= 5
+    );
+    const canOpenTen = Boolean(
+        isFree && freeStack && !isBusy && freeStack.available >= 10
+    );
 
     return (
         <article className="group relative flex flex-col justify-between items-center rounded-2xl border border-white/[0.08] surface-vault px-5 pb-6 pt-7 transition-transform duration-300 hover:-translate-y-1">
@@ -473,7 +479,7 @@ export function BoosterPackCard({
                             flipped={flipped}
                             onClickPack={() => {
                                 if (canTriggerPrimary) {
-                                    onOpenPack(packType);
+                                    onOpenPack(packType, 1);
                                 } else {
                                     setFlipped((f) => !f);
                                 }
@@ -591,7 +597,7 @@ export function BoosterPackCard({
                     id={`open-pack-btn-${packType}`}
                     type="button"
                     disabled={isBusy || isCoolingDown || notEnoughCredits}
-                    onClick={() => onOpenPack(packType)}
+                    onClick={() => onOpenPack(packType, 1)}
                     className={`w-full flex items-center justify-center gap-2 rounded-xl py-3.5 px-4 font-comic-display text-base font-black tracking-wider shadow-lg transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${vis.ctaGradient} ${vis.ctaText}`}
                 >
                     {isOpeningThis ? (
@@ -614,7 +620,7 @@ export function BoosterPackCard({
                             <span>
                                 {isLoggedIn
                                     ? isFree && freeStack
-                                        ? `Déchirer un booster (${freeStack.available}/${freeStack.maxStack})`
+                                        ? `Déchirer ×1 (${freeStack.available}/${freeStack.maxStack})`
                                         : 'Déchirer le booster'
                                     : 'Se connecter pour ouvrir'}
                             </span>
@@ -622,22 +628,97 @@ export function BoosterPackCard({
                     )}
                 </button>
 
+                {/* Ouverture groupée ×5 (25 cartes) et ×10 (50 cartes) pour les Boosters Gratuits S.H.I.E.L.D. */}
+                {isLoggedIn && isFree && freeStack && (
+                    <div className="grid grid-cols-2 gap-2">
+                        <button
+                            id="open-pack-btn-free-x5"
+                            type="button"
+                            disabled={!canOpenFive}
+                            onClick={() => onOpenPack('free', 5)}
+                            title={
+                                freeStack.available >= 5
+                                    ? 'Ouvrir 5 boosters d’un coup (25 cartes)'
+                                    : `Il faut au moins 5 boosters en réserve (${freeStack.available}/5)`
+                            }
+                            className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 font-comic-display text-xs sm:text-sm font-black tracking-wider transition ${
+                                canOpenFive
+                                    ? 'border-sky-400/60 bg-sky-500/20 hover:bg-sky-500/35 text-sky-100 shadow-[0_0_16px_rgba(14,165,233,0.25)] cursor-pointer'
+                                    : 'border-white/[0.07] bg-black/35 text-zinc-500 cursor-not-allowed'
+                            }`}
+                        >
+                            <Zap className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                            <span>
+                                {freeStack.available >= 5
+                                    ? 'Ouvrir ×5 (25c)'
+                                    : `×5 (${freeStack.available}/5)`}
+                            </span>
+                        </button>
+
+                        <button
+                            id="open-pack-btn-free-x10"
+                            type="button"
+                            disabled={!canOpenTen}
+                            onClick={() => onOpenPack('free', 10)}
+                            title={
+                                freeStack.available >= 10
+                                    ? 'Ouvrir les 10 boosters d’un coup (50 cartes !)'
+                                    : `Il faut la réserve pleine 10/10 (${freeStack.available}/10)`
+                            }
+                            className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 font-comic-display text-xs sm:text-sm font-black tracking-wider transition ${
+                                canOpenTen
+                                    ? 'border-amber-300/75 bg-gradient-to-r from-sky-500/30 via-cyan-400/25 to-amber-400/30 hover:brightness-115 text-amber-200 shadow-[0_0_20px_rgba(56,189,248,0.35)] cursor-pointer'
+                                    : 'border-white/[0.07] bg-black/35 text-zinc-500 cursor-not-allowed'
+                            }`}
+                        >
+                            <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                            <span>
+                                {freeStack.available >= 10
+                                    ? 'Ouvrir ×10 (50c)'
+                                    : `×10 (${freeStack.available}/10)`}
+                            </span>
+                        </button>
+                    </div>
+                )}
+
                 {/* Mode Aperçu immédiat pour les visiteurs non connectés */}
                 {!isLoggedIn && onDemoOpen && (
-                    <button
-                        id={`demo-pack-btn-${packType}`}
-                        type="button"
-                        disabled={isBusy || (isFree && isCoolingDown)}
-                        onClick={() => onDemoOpen(packType)}
-                        className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] disabled:opacity-45 py-2 text-xs font-semibold text-zinc-300 hover:text-white transition cursor-pointer"
-                    >
-                        <Eye className="w-3.5 h-3.5 text-amber-400" />
-                        <span>
-                            {isFree && freeStack
-                                ? `Simuler l'ouverture (${freeStack.available}/${freeStack.maxStack})`
-                                : "Simuler l'ouverture (Aperçu gratuit)"}
-                        </span>
-                    </button>
+                    isFree && freeStack ? (
+                        <div className="grid grid-cols-3 gap-1.5">
+                            {([1, 5, 10] as const).map((cnt) => {
+                                const canSim =
+                                    !isBusy && freeStack.available >= cnt;
+                                return (
+                                    <button
+                                        key={cnt}
+                                        id={
+                                            cnt === 1
+                                                ? 'demo-pack-btn-free'
+                                                : `demo-pack-btn-free-x${cnt}`
+                                        }
+                                        type="button"
+                                        disabled={!canSim}
+                                        onClick={() => onDemoOpen('free', cnt)}
+                                        className="flex items-center justify-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] disabled:opacity-40 py-2 text-[11px] font-semibold text-zinc-300 hover:text-white transition cursor-pointer disabled:cursor-not-allowed"
+                                    >
+                                        <Eye className="w-3 h-3 text-amber-400 shrink-0" />
+                                        <span>Simuler ×{cnt}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    ) : (
+                        <button
+                            id={`demo-pack-btn-${packType}`}
+                            type="button"
+                            disabled={isBusy || (isFree && isCoolingDown)}
+                            onClick={() => onDemoOpen(packType, 1)}
+                            className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] disabled:opacity-45 py-2 text-xs font-semibold text-zinc-300 hover:text-white transition cursor-pointer"
+                        >
+                            <Eye className="w-3.5 h-3.5 text-amber-400" />
+                            <span>Simuler l&apos;ouverture (Aperçu gratuit)</span>
+                        </button>
+                    )
                 )}
             </div>
         </article>

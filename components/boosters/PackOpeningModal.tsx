@@ -15,18 +15,30 @@ import {
 } from '@/services/tcg-config';
 import { FoilBoosterVisual } from '@/components/boosters/BoosterPack3D';
 import { MarvelCard } from '@/components/cards/MarvelCard';
-import { CheckCircle2, Crown, Eye, Scissors, Sparkles, X, Zap } from 'lucide-react';
+import {
+    ArrowUpDown,
+    CheckCircle2,
+    Crown,
+    Eye,
+    Scissors,
+    Sparkles,
+    X,
+    Zap,
+} from 'lucide-react';
 
 interface PackOpeningModalProps {
     isOpen: boolean;
     sessionKey?: number;
     packType: PackType | null;
+    packCount?: number;
     cards: OpenedCardResult[];
     isDemo?: boolean;
     isLoadingCards: boolean;
     canOpenAnother?: boolean;
     openAnotherLabel?: string;
     onOpenAnother?: () => void;
+    availableFreePacks?: number;
+    onOpenFreeBatch?: (count: number) => void;
     onClose: () => void;
     onInspectCard?: (card: MarvelCardType, quantity: number) => void;
 }
@@ -299,20 +311,26 @@ function HighRaritySpotlightOverlay({
 
 function PackOpeningCeremonyInner({
     packType,
+    packCount = 1,
     cards,
     isDemo = false,
     canOpenAnother = false,
     openAnotherLabel,
     onOpenAnother,
+    availableFreePacks,
+    onOpenFreeBatch,
     onClose,
     onInspectCard,
 }: {
     packType: PackType;
+    packCount?: number;
     cards: OpenedCardResult[];
     isDemo?: boolean;
     canOpenAnother?: boolean;
     openAnotherLabel?: string;
     onOpenAnother?: () => void;
+    availableFreePacks?: number;
+    onOpenFreeBatch?: (count: number) => void;
     onClose: () => void;
     onInspectCard?: (card: MarvelCardType, quantity: number) => void;
 }) {
@@ -326,9 +344,12 @@ function PackOpeningCeremonyInner({
     const [spotlightItem, setSpotlightItem] = useState<OpenedCardResult | null>(
         null
     );
+    const [sortByRarity, setSortByRarity] = useState<boolean>(false);
 
     const def = PACK_DEFINITIONS[packType];
     const vis = PACK_VISUALS[packType];
+    const safePackCount = Math.max(1, packCount);
+    const expectedCardsCount = def.cardCount * safePackCount;
 
     const highestRarity: CardRarity = useMemo(() => {
         if (!cards.length) {
@@ -341,6 +362,20 @@ function PackOpeningCeremonyInner({
                 : best;
         }, 'common');
     }, [cards, packType]);
+
+    const rarityCounts = useMemo(() => {
+        const counts: Record<CardRarity, number> = {
+            mythic: 0,
+            legendary: 0,
+            epic: 0,
+            rare: 0,
+            common: 0,
+        };
+        for (const it of cards) {
+            counts[it.card.rarity] = (counts[it.card.rarity] || 0) + 1;
+        }
+        return counts;
+    }, [cards]);
 
     /* Si le joueur a cliqué sur un dos de carte quelques millisecondes avant la réponse API, on retourne dès réception */
     useEffect(() => {
@@ -376,10 +411,27 @@ function PackOpeningCeremonyInner({
         }
     }, [cards, queuedIndices]);
 
-    const totalSlots = cards.length > 0 ? cards.length : def.cardCount;
+    const totalSlots = cards.length > 0 ? cards.length : expectedCardsCount;
     const allRevealed =
         cards.length > 0 && revealedIndices.size === cards.length;
     const newCardsCount = cards.filter((c) => c.isNew).length;
+
+    const displayedIndices = useMemo(() => {
+        const base = Array.from({ length: totalSlots }, (_, i) => i);
+        if (!sortByRarity || !allRevealed || cards.length === 0) {
+            return base;
+        }
+        return [...base].sort((a, b) => {
+            const ca = cards[a]?.card;
+            const cb = cards[b]?.card;
+            if (!ca || !cb) return a - b;
+            const rDiff =
+                RARITY_METADATA[cb.rarity].rank -
+                RARITY_METADATA[ca.rarity].rank;
+            if (rDiff !== 0) return rDiff;
+            return Number(Boolean(cards[b]?.isNew)) - Number(Boolean(cards[a]?.isNew));
+        });
+    }, [totalSlots, sortByRarity, allRevealed, cards]);
 
     /* Ouverture 100% INSTANTANÉE au clic — aucune attente serveur bloquante */
     function handleTearPack() {
@@ -432,6 +484,7 @@ function PackOpeningCeremonyInner({
                     RARITY_METADATA[a.card.rarity].rank
             )[0];
 
+        const stepMs = cards.length > 15 ? 22 : cards.length > 5 ? 45 : 110;
         cards.forEach((_, idx) => {
             setTimeout(() => {
                 setRevealedIndices((prev) => {
@@ -439,7 +492,7 @@ function PackOpeningCeremonyInner({
                     next.add(idx);
                     return next;
                 });
-            }, idx * 110);
+            }, idx * stepMs);
         });
 
         if (unrevealedHigh) {
@@ -481,10 +534,16 @@ function PackOpeningCeremonyInner({
                             MARVEL
                         </span>
                         <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                                 <h2 className="font-comic-display text-xl sm:text-2xl font-black text-white">
                                     {def.name}
                                 </h2>
+                                {safePackCount > 1 && (
+                                    <span className="rounded border border-sky-400/60 bg-sky-500/20 px-2 py-0.5 font-comic-display text-xs font-black tracking-wider text-sky-200">
+                                        PACK ×{safePackCount} •{' '}
+                                        {expectedCardsCount} CARTES
+                                    </span>
+                                )}
                                 {isDemo && (
                                     <span className="rounded border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-amber-300">
                                         Simulation Aperçu
@@ -494,7 +553,9 @@ function PackOpeningCeremonyInner({
                             <p className="font-mono text-[11px] text-zinc-400">
                                 {stage === 'cards'
                                     ? `${revealedIndices.size} / ${totalSlots} cartes révélées`
-                                    : 'Clique sur le sachet pour déchirer immédiatement'}
+                                    : safePackCount > 1
+                                      ? `Clique sur la pile de ${safePackCount} sachets pour tout déchirer d’un coup`
+                                      : 'Clique sur le sachet pour déchirer immédiatement'}
                             </p>
                         </div>
                     </div>
@@ -585,6 +646,18 @@ function PackOpeningCeremonyInner({
                                 }
                                 className="relative"
                             >
+                                {/* Éventail de sachets en arrière-plan pour les ouvertures ×5 et ×10 */}
+                                {safePackCount > 1 && stage === 'sealed' && (
+                                    <>
+                                        <div className="pointer-events-none absolute inset-0 -translate-x-6 translate-y-2 -rotate-6 rounded-xl border border-sky-400/35 bg-gradient-to-b from-sky-900/50 to-slate-950/85 opacity-80 shadow-2xl" />
+                                        <div className="pointer-events-none absolute inset-0 translate-x-6 translate-y-2 rotate-6 rounded-xl border border-sky-400/35 bg-gradient-to-b from-sky-900/50 to-slate-950/85 opacity-80 shadow-2xl" />
+                                        <div className="pointer-events-none absolute -bottom-3 left-1/2 z-40 -translate-x-1/2 -skew-x-6 whitespace-nowrap rounded border-2 border-black bg-amber-300 px-3 py-0.5 font-comic-display text-xs font-black uppercase tracking-wider text-slate-950 shadow-[3px_3px_0_#000]">
+                                            LOT ×{safePackCount} •{' '}
+                                            {expectedCardsCount} CARTES
+                                        </div>
+                                    </>
+                                )}
+
                                 {stage === 'sealed' && (
                                     <div
                                         onClick={handleTearPack}
@@ -618,7 +691,11 @@ function PackOpeningCeremonyInner({
                                     className={`inline-flex items-center gap-2.5 rounded-xl px-7 py-3.5 font-comic-display text-lg font-black tracking-wider shadow-2xl transition cursor-pointer ${vis.ctaGradient} ${vis.ctaText}`}
                                 >
                                     <Scissors className="w-5 h-5" />
-                                    <span>Déchirer la soudure du booster</span>
+                                    <span>
+                                        {safePackCount > 1
+                                            ? `Déchirer les ${safePackCount} boosters (${expectedCardsCount} cartes)`
+                                            : 'Déchirer la soudure du booster'}
+                                    </span>
                                 </button>
                                 <p className="font-mono text-[11px] text-zinc-400">
                                     Astuce : clique directement sur le sachet pour
@@ -630,10 +707,10 @@ function PackOpeningCeremonyInner({
                 ) : (
                     <div className="my-auto py-6 space-y-6">
                         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/50 px-4 py-3">
-                            <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
+                            <div className="flex flex-wrap items-center gap-2.5 text-xs sm:text-sm">
                                 <span className="font-semibold text-zinc-200">
                                     {allRevealed
-                                        ? 'Tirage complet révélé !'
+                                        ? `Tirage complet révélé (${cards.length} cartes) !`
                                         : 'Clique sur chaque carte Marvel pour la retourner'}
                                 </span>
                                 {allRevealed && newCardsCount > 0 && !isDemo && (
@@ -642,9 +719,37 @@ function PackOpeningCeremonyInner({
                                         {newCardsCount} nouvelle(s) dans l&apos;album
                                     </span>
                                 )}
+                                {allRevealed && cards.length > 5 && (
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        {(
+                                            [
+                                                'mythic',
+                                                'legendary',
+                                                'epic',
+                                                'rare',
+                                                'common',
+                                            ] as CardRarity[]
+                                        ).map((r) => {
+                                            const cnt = rarityCounts[r];
+                                            if (!cnt) return null;
+                                            const m = RARITY_METADATA[r];
+                                            return (
+                                                <span
+                                                    key={r}
+                                                    className={`inline-flex items-center gap-1 rounded border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] font-bold ${m.colorText}`}
+                                                >
+                                                    <span
+                                                        className={`h-2 w-2 rounded-full ${m.dotColor}`}
+                                                    />
+                                                    {cnt} {m.label}
+                                                </span>
+                                            );
+                                        })}
+                                    </div>
+                                )}
                             </div>
 
-                            <div className="flex items-center gap-2.5">
+                            <div className="flex flex-wrap items-center gap-2">
                                 {!allRevealed && (
                                     <button
                                         id="reveal-all-cards-btn"
@@ -653,22 +758,93 @@ function PackOpeningCeremonyInner({
                                         className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 px-4 py-2 font-comic-display text-sm font-black tracking-wider text-zinc-950 transition cursor-pointer"
                                     >
                                         <Eye className="w-4 h-4" />
-                                        <span>Tout révéler</span>
-                                    </button>
-                                )}
-                                {allRevealed && canOpenAnother && onOpenAnother && (
-                                    <button
-                                        id="open-another-pack-btn"
-                                        type="button"
-                                        onClick={onOpenAnother}
-                                        className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 font-comic-display text-sm font-black tracking-wider shadow transition cursor-pointer ${vis.ctaGradient} ${vis.ctaText}`}
-                                    >
-                                        <Scissors className="w-4 h-4" />
                                         <span>
-                                            {openAnotherLabel || 'Déchirer un autre'}
+                                            {totalSlots > 5
+                                                ? `Tout révéler (${totalSlots})`
+                                                : 'Tout révéler'}
                                         </span>
                                     </button>
                                 )}
+
+                                {allRevealed && cards.length > 5 && (
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setSortByRarity((prev) => !prev)
+                                        }
+                                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 font-mono text-xs font-bold transition cursor-pointer ${
+                                            sortByRarity
+                                                ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
+                                                : 'border-white/15 bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200'
+                                        }`}
+                                    >
+                                        <ArrowUpDown className="w-3.5 h-3.5" />
+                                        <span>
+                                            {sortByRarity
+                                                ? 'Tri : Rareté ★'
+                                                : 'Trier par rareté'}
+                                        </span>
+                                    </button>
+                                )}
+
+                                {allRevealed &&
+                                    packType === 'free' &&
+                                    typeof availableFreePacks === 'number' &&
+                                    onOpenFreeBatch ? (
+                                    <>
+                                        {availableFreePacks >= 1 && (
+                                            <button
+                                                id="open-another-pack-btn"
+                                                type="button"
+                                                onClick={() => onOpenFreeBatch(1)}
+                                                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-comic-display text-sm font-black tracking-wider shadow transition cursor-pointer ${vis.ctaGradient} ${vis.ctaText}`}
+                                            >
+                                                <Scissors className="w-4 h-4" />
+                                                <span>
+                                                    ×1 ({availableFreePacks}/10)
+                                                </span>
+                                            </button>
+                                        )}
+                                        {availableFreePacks >= 5 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => onOpenFreeBatch(5)}
+                                                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/60 bg-sky-500/25 hover:bg-sky-500/40 px-3.5 py-2 font-comic-display text-sm font-black tracking-wider text-sky-100 shadow transition cursor-pointer"
+                                            >
+                                                <Zap className="w-4 h-4 text-sky-300" />
+                                                <span>×5 (25c)</span>
+                                            </button>
+                                        )}
+                                        {availableFreePacks >= 10 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => onOpenFreeBatch(10)}
+                                                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300/75 bg-amber-400/25 hover:bg-amber-400/35 px-3.5 py-2 font-comic-display text-sm font-black tracking-wider text-amber-200 shadow transition cursor-pointer"
+                                            >
+                                                <Sparkles className="w-4 h-4 text-amber-300" />
+                                                <span>×10 (50c)</span>
+                                            </button>
+                                        )}
+                                    </>
+                                ) : (
+                                    allRevealed &&
+                                    canOpenAnother &&
+                                    onOpenAnother && (
+                                        <button
+                                            id="open-another-pack-btn"
+                                            type="button"
+                                            onClick={onOpenAnother}
+                                            className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 font-comic-display text-sm font-black tracking-wider shadow transition cursor-pointer ${vis.ctaGradient} ${vis.ctaText}`}
+                                        >
+                                            <Scissors className="w-4 h-4" />
+                                            <span>
+                                                {openAnotherLabel ||
+                                                    'Déchirer un autre'}
+                                            </span>
+                                        </button>
+                                    )
+                                )}
+
                                 {allRevealed && (
                                     <button
                                         id="finish-opening-btn"
@@ -683,13 +859,17 @@ function PackOpeningCeremonyInner({
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-5">
-                            {Array.from({ length: totalSlots }).map((_, idx) => {
+                            {displayedIndices.map((idx, renderPos) => {
                                 const item = cards[idx];
                                 const isRevealed =
                                     Boolean(item) && revealedIndices.has(idx);
                                 const rarity: CardRarity = item
                                     ? item.card.rarity
                                     : 'common';
+                                const entryDelay = Math.min(
+                                    renderPos * (totalSlots > 5 ? 0.016 : 0.06),
+                                    0.7
+                                );
 
                                 return (
                                     <motion.div
@@ -701,7 +881,7 @@ function PackOpeningCeremonyInner({
                                         }}
                                         animate={{ opacity: 1, y: 0, scale: 1 }}
                                         transition={{
-                                            delay: idx * 0.06,
+                                            delay: entryDelay,
                                             type: 'spring',
                                             stiffness: 240,
                                             damping: 20,
@@ -778,11 +958,14 @@ export function PackOpeningModal({
     isOpen,
     sessionKey = 0,
     packType,
+    packCount = 1,
     cards,
     isDemo = false,
     canOpenAnother = false,
     openAnotherLabel,
     onOpenAnother,
+    availableFreePacks,
+    onOpenFreeBatch,
     onClose,
     onInspectCard,
 }: PackOpeningModalProps) {
@@ -790,13 +973,16 @@ export function PackOpeningModal({
         <AnimatePresence>
             {isOpen && packType && (
                 <PackOpeningCeremonyInner
-                    key={`${packType}-${sessionKey}`}
+                    key={`${packType}-${packCount}-${sessionKey}`}
                     packType={packType}
+                    packCount={packCount}
                     cards={cards}
                     isDemo={isDemo}
                     canOpenAnother={canOpenAnother}
                     openAnotherLabel={openAnotherLabel}
                     onOpenAnother={onOpenAnother}
+                    availableFreePacks={availableFreePacks}
+                    onOpenFreeBatch={onOpenFreeBatch}
                     onClose={onClose}
                     onInspectCard={onInspectCard}
                 />
