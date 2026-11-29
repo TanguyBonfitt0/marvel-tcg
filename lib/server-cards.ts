@@ -1,9 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+    LEGACY_DUPLICATE_ID_TO_CANONICAL,
     MAX_OFFICIAL_CARD_ID,
     remapDuplicateCardId,
 } from '@/lib/legacy-card-map';
-import { MARVEL_CATALOG, resolveMarvelCardImage } from '@/lib/marvel-catalog';
+import {
+    MARVEL_CATALOG,
+    normalizeMarvelCard,
+} from '@/lib/marvel-catalog';
 import {
     createAdminSupabaseClient,
     hasServiceRoleKey,
@@ -25,6 +29,39 @@ function normText(val: string | null | undefined): string {
     return (val || '').trim().toLowerCase();
 }
 
+/**
+ * Détecte exclusivement un ancien doublon accidentel issu du dump SuperheroAPI (391..728).
+ * Ne matche JAMAIS une carte créée ou ajoutée à la main par l'utilisateur après #390 (#391, #392, etc.).
+ */
+export function detectLegacySuperheroDuplicateCanonId(
+    card: Partial<MarvelCard> & { id: number },
+    canonicalById: ReadonlyMap<number, MarvelCard>
+): number | null {
+    if (card.id <= MAX_OFFICIAL_CARD_ID) return null;
+
+    const expectedCanonId = LEGACY_DUPLICATE_ID_TO_CANONICAL[card.id];
+    if (!expectedCanonId) return null;
+
+    const canon = canonicalById.get(expectedCanonId);
+    if (!canon) return null;
+
+    const rawImg = normText(card.image_url);
+    const isOldSuperheroDump =
+        rawImg.includes('akabab/superhero-api') ||
+        rawImg.includes('superherodb.com');
+
+    if (!isOldSuperheroDump) return null;
+
+    if (
+        normText(card.name) === normText(canon.name) &&
+        normText(card.full_name) === normText(canon.full_name)
+    ) {
+        return canon.id;
+    }
+
+    return null;
+}
+
 async function fetchAllCardRows(db: SupabaseClient): Promise<MarvelCard[]> {
     const allCards: MarvelCard[] = [];
     const pageSize = 1000;
@@ -42,8 +79,12 @@ async function fetchAllCardRows(db: SupabaseClient): Promise<MarvelCard[]> {
             break;
         }
 
-        const batch = (data as MarvelCard[]) || [];
-        allCards.push(...batch);
+        const batch = (data as Array<Partial<MarvelCard> & { id: number }>) || [];
+        for (const row of batch) {
+            if (row && row.id !== undefined && row.id !== null) {
+                allCards.push(normalizeMarvelCard(row));
+            }
+        }
         if (batch.length < pageSize) break;
         offset += pageSize;
     }
@@ -58,7 +99,7 @@ interface RawDuplicateUserCard {
     quantity: number;
 }
 
-async function fetchDuplicateUserCards(
+async function fetchUserCardsAbove390(
     admin: SupabaseClient
 ): Promise<RawDuplicateUserCard[]> {
     const rows: RawDuplicateUserCard[] = [];
@@ -88,9 +129,9 @@ async function fetchDuplicateUserCards(
 }
 
 /**
- * Transfère sans aucune perte toutes les cartes obtenues sur un ID doublon (> 390, ex: 709 Watcher)
- * vers leur vraie carte officielle Supabase (1..390, ex: 372 Watcher), met à jour les échanges et decks,
- * puis supprime définitivement les cartes doublons (> 390) de `public.cards`.
+ * Transfère sans aucune perte les éventuelles anciennes trouvailles orphelines (ex: 709 Watcher -> 372 Watcher)
+ * tout en préservant à 100 % toutes les cartes ajoutées à la main après #390 (#391, #392, etc.)
+ * ainsi que les exemplaires que les joueurs ont packés dans les boosters !
  */
 export async function repairDuplicateCardsInSupabase(
     adminClient?: SupabaseClient
@@ -113,19 +154,68 @@ export async function repairDuplicateCardsInSupabase(
 
     activeRepairPromise = (async (): Promise<DuplicateRepairSummary> => {
         try {
-            const [allCards, dupUserCards] = await Promise.all([
-                fetchAllCardRows(admin),
-                fetchDuplicateUserCards(admin),
-            ]);
+            // Lire les lignes brutes (avant réécriture d'image_url) pour détecter d'éventuels anciens doublons akabab
+            const { data: rawCheckRows } = await admin
+                .from('cards')
+                .select('*')
+                .order('id', { ascending: true })
+                .range(0, 4999);
 
-            const canonicalCards = allCards.filter(
-                (c) => c.id >= 1 && c.id <= MAX_OFFICIAL_CARD_ID
-            );
-            const duplicateCards = allCards.filter(
-                (c) => c.id > MAX_OFFICIAL_CARD_ID
+            const rawCards =
+                (rawCheckRows as Array<Partial<MarvelCard> & { id: number }>) ||
+                [];
+            const allCards = rawCards.map((r) => normalizeMarvelCard(r));
+
+            const canonicalById = new Map<number, MarvelCard>();
+            for (const c of allCards) {
+                if (c.id >= 1 && c.id <= MAX_OFFICIAL_CARD_ID) {
+                    canonicalById.set(c.id, c);
+                }
+            }
+
+            if (canonicalById.size === 0) {
+                return {
+                    repaired: false,
+                    transferredUserRows: 0,
+                    deletedDuplicateCards: 0,
+                    remappedTrades: 0,
+                    remappedDecks: 0,
+                };
+            }
+
+            // Identifier uniquement les vrais anciens doublons SuperheroAPI (jamais les cartes perso #391+)
+            const dupToCanonical = new Map<number, number>();
+            for (const raw of rawCards) {
+                const id = Number(raw.id);
+                if (id <= MAX_OFFICIAL_CARD_ID) continue;
+                const canonId = detectLegacySuperheroDuplicateCanonId(
+                    { ...raw, id },
+                    canonicalById
+                );
+                if (canonId !== null) {
+                    dupToCanonical.set(id, canonId);
+                }
+            }
+
+            // Ensemble de TOUTES les vraies cartes valides de `public.cards` (1..390 + toutes les cartes perso #391+)
+            const validCardIds = new Set<number>();
+            for (const c of allCards) {
+                if (!dupToCanonical.has(c.id)) {
+                    validCardIds.add(c.id);
+                }
+            }
+
+            const userCardsAbove390 = await fetchUserCardsAbove390(admin);
+
+            // Filtrer uniquement les lignes user_cards qui pointent vers un ancien doublon supprimé/confirmé
+            // (les vraies cartes #391+ présentes dans `validCardIds` sont 100 % conservées !)
+            const orphanOrDupUserCards = userCardsAbove390.filter(
+                (row) =>
+                    dupToCanonical.has(row.card_id) ||
+                    !validCardIds.has(row.card_id)
             );
 
-            if (duplicateCards.length === 0 && dupUserCards.length === 0) {
+            if (dupToCanonical.size === 0 && orphanOrDupUserCards.length === 0) {
                 verifiedCleanInProcess = true;
                 return {
                     repaired: true,
@@ -136,72 +226,25 @@ export async function repairDuplicateCardsInSupabase(
                 };
             }
 
-            // Garde-fou absolu : ne rien supprimer si les 390 cartes canoniques ne sont pas présentes
-            if (canonicalCards.length === 0) {
-                return {
-                    repaired: false,
-                    transferredUserRows: 0,
-                    deletedDuplicateCards: 0,
-                    remappedTrades: 0,
-                    remappedDecks: 0,
-                };
-            }
-
-            const canonicalById = new Map<number, MarvelCard>();
-            const canonicalByNameAndFull = new Map<string, MarvelCard>();
-            const canonicalByImage = new Map<string, MarvelCard>();
-
-            for (const canon of canonicalCards) {
-                canonicalById.set(canon.id, canon);
-                const nfKey = `${normText(canon.name)}||${normText(canon.full_name)}`;
-                if (!canonicalByNameAndFull.has(nfKey)) {
-                    canonicalByNameAndFull.set(nfKey, canon);
-                }
-                const imgKey = normText(canon.image_url);
-                if (imgKey && !canonicalByImage.has(imgKey)) {
-                    canonicalByImage.set(imgKey, canon);
-                }
-            }
-
-            // Construire la table de transfert dupId (> 390) -> canonicalId (1..390)
-            // Uniquement sur (name + full_name) identiques ou image_url identique,
-            // pour permettre des variantes comme "Captain America" (Sam Wilson) vs (Steve Rogers).
-            const dupToCanonical = new Map<number, number>();
-
-            for (const dup of duplicateCards) {
-                const nfKey = `${normText(dup.name)}||${normText(dup.full_name)}`;
-                const imgKey = normText(dup.image_url);
-
-                const matched =
-                    canonicalByNameAndFull.get(nfKey) ||
-                    (imgKey ? canonicalByImage.get(imgKey) : undefined);
-
-                if (matched) {
-                    dupToCanonical.set(dup.id, matched.id);
-                }
-            }
-
-            // 1. Transférer toutes les trouvailles des joueurs (`user_cards` avec card_id > 390)
             let transferredUserRows = 0;
             let unmigratedDupRows = 0;
 
-            if (dupUserCards.length > 0) {
-                // Grouper par user_id -> canonicalId -> { addQty, sourceRowIds }
+            if (orphanOrDupUserCards.length > 0) {
                 const perUserTransfers = new Map<
                     string,
                     Map<number, { addQty: number; sourceRowIds: string[] }>
                 >();
 
-                for (const row of dupUserCards) {
+                for (const row of orphanOrDupUserCards) {
                     const targetCanonId =
                         dupToCanonical.get(row.card_id) ??
-                        remapDuplicateCardId(row.card_id);
+                        remapDuplicateCardId(row.card_id, validCardIds);
 
                     if (
-                        targetCanonId > MAX_OFFICIAL_CARD_ID ||
+                        targetCanonId === row.card_id ||
                         !canonicalById.has(targetCanonId)
                     ) {
-                        unmigratedDupRows += 1;
+                        // Carte inconnue non mappable : on ne la supprime jamais par sécurité
                         continue;
                     }
 
@@ -282,10 +325,6 @@ export async function repairDuplicateCardsInSupabase(
                                 verifiedDupRowIdsToDelete.push(...sourceRowIds);
                                 transferredUserRows += sourceRowIds.length;
                             } else {
-                                console.error(
-                                    `Erreur fusion user_cards (${userId}, ${canonId}):`,
-                                    updErr
-                                );
                                 unmigratedDupRows += sourceRowIds.length;
                             }
                         } else {
@@ -302,17 +341,12 @@ export async function repairDuplicateCardsInSupabase(
                                 verifiedDupRowIdsToDelete.push(...sourceRowIds);
                                 transferredUserRows += sourceRowIds.length;
                             } else {
-                                console.error(
-                                    `Erreur insertion transfert user_cards (${userId}, ${canonId}):`,
-                                    insErr
-                                );
                                 unmigratedDupRows += sourceRowIds.length;
                             }
                         }
                     }
                 }
 
-                // Supprimer uniquement les lignes `user_cards > 390` dont le transfert a réussi
                 for (
                     let i = 0;
                     i < verifiedDupRowIdsToDelete.length;
@@ -326,7 +360,7 @@ export async function repairDuplicateCardsInSupabase(
                 }
             }
 
-            // 2. Mettre à jour les offres d'échange (`trade_offers`) contenant des IDs > 390
+            // Mettre à jour uniquement les anciens IDs orphelins dans `trade_offers` (sans toucher aux cartes #391+ valides)
             let remappedTrades = 0;
             const { data: tradesData } = await admin
                 .from('trade_offers')
@@ -346,21 +380,22 @@ export async function repairDuplicateCardsInSupabase(
                         ? trade.requested_card_ids.map(Number)
                         : [];
 
-                    const hasOldId =
-                        offered.some((id) => id > MAX_OFFICIAL_CARD_ID) ||
-                        requested.some((id) => id > MAX_OFFICIAL_CARD_ID);
+                    const nextOffered = offered.map(
+                        (id) =>
+                            dupToCanonical.get(id) ??
+                            remapDuplicateCardId(id, validCardIds)
+                    );
+                    const nextRequested = requested.map(
+                        (id) =>
+                            dupToCanonical.get(id) ??
+                            remapDuplicateCardId(id, validCardIds)
+                    );
 
-                    if (hasOldId) {
-                        const nextOffered = offered.map(
-                            (id) =>
-                                dupToCanonical.get(id) ??
-                                remapDuplicateCardId(id)
-                        );
-                        const nextRequested = requested.map(
-                            (id) =>
-                                dupToCanonical.get(id) ??
-                                remapDuplicateCardId(id)
-                        );
+                    const changed =
+                        nextOffered.some((id, idx) => id !== offered[idx]) ||
+                        nextRequested.some((id, idx) => id !== requested[idx]);
+
+                    if (changed) {
                         const { error: tErr } = await admin
                             .from('trade_offers')
                             .update({
@@ -373,7 +408,7 @@ export async function repairDuplicateCardsInSupabase(
                 }
             }
 
-            // 3. Mettre à jour les decks d'arène (`arena_decks`) contenant des IDs > 390
+            // Mettre à jour uniquement les anciens IDs orphelins dans `arena_decks` (sans toucher aux cartes #391+ valides)
             let remappedDecks = 0;
             const { data: decksData } = await admin
                 .from('arena_decks')
@@ -385,12 +420,12 @@ export async function repairDuplicateCardsInSupabase(
                     const cardIds: number[] = Array.isArray(deck.card_ids)
                         ? deck.card_ids.map(Number)
                         : [];
-                    if (cardIds.some((id) => id > MAX_OFFICIAL_CARD_ID)) {
-                        const nextCardIds = cardIds.map(
-                            (id) =>
-                                dupToCanonical.get(id) ??
-                                remapDuplicateCardId(id)
-                        );
+                    const nextCardIds = cardIds.map(
+                        (id) =>
+                            dupToCanonical.get(id) ??
+                            remapDuplicateCardId(id, validCardIds)
+                    );
+                    if (nextCardIds.some((id, idx) => id !== cardIds[idx])) {
                         const { error: dErr } = await admin
                             .from('arena_decks')
                             .update({ card_ids: nextCardIds })
@@ -400,12 +435,10 @@ export async function repairDuplicateCardsInSupabase(
                 }
             }
 
-            // 4. Supprimer uniquement les cartes confirmées comme doublons (jamais une nouvelle carte perso #391+)
-            const confirmedDuplicateIds = Array.from(dupToCanonical.keys()).filter(
-                (dupId) => duplicateCards.some((c) => c.id === dupId)
-            );
-
+            // Supprimer uniquement les anciens doublons SuperheroAPI confirmés (jamais une carte perso #391+)
+            const confirmedDuplicateIds = Array.from(dupToCanonical.keys());
             let deletedDuplicateCards = 0;
+
             if (confirmedDuplicateIds.length > 0 && unmigratedDupRows === 0) {
                 for (let i = 0; i < confirmedDuplicateIds.length; i += 200) {
                     const idBatch = confirmedDuplicateIds.slice(i, i + 200);
@@ -416,11 +449,6 @@ export async function repairDuplicateCardsInSupabase(
 
                     if (!delCardsErr) {
                         deletedDuplicateCards += idBatch.length;
-                    } else {
-                        console.error(
-                            'Erreur suppression doublons cards:',
-                            delCardsErr
-                        );
                     }
                 }
                 if (deletedDuplicateCards === confirmedDuplicateIds.length) {
@@ -449,9 +477,9 @@ export async function repairDuplicateCardsInSupabase(
 }
 
 /**
- * Charge l'intégralité des cartes réelles depuis Supabase `public.cards`
- * (les 390 cartes de base + toute nouvelle carte ajoutée manuellement en base #391, #392, etc.),
- * après avoir automatiquement transféré et supprimé les anciens doublons SuperheroAPI.
+ * Charge l'intégralité des vraies cartes depuis Supabase `public.cards`
+ * (les 390 cartes de base + toutes les cartes ajoutées à la main après #390 : #391, #392, etc.),
+ * en utilisant à 100 % les noms, raretés, alignements, images et stats de la base de données.
  */
 export async function fetchLiveCatalogCards(
     db: SupabaseClient
@@ -463,12 +491,7 @@ export async function fetchLiveCatalogCards(
         await repairDuplicateCardsInSupabase();
     }
 
-    const rawAll = await fetchAllCardRows(db);
-
-    const liveCards = rawAll.map((raw) => ({
-        ...raw,
-        image_url: resolveMarvelCardImage(raw.id, raw.image_url),
-    }));
+    const liveCards = await fetchAllCardRows(db);
 
     const finalCards = liveCards.length > 0 ? liveCards : MARVEL_CATALOG;
     const cardMap = new Map<number, MarvelCard>(

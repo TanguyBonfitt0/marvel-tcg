@@ -126,6 +126,7 @@ export default function ConquestArenaHubPage() {
                         ? deckData.catalogCards
                         : MARVEL_CATALOG;
                 setCatalogCards(liveCatalog);
+                const liveMap = new Map(liveCatalog.map((c) => [c.id, c]));
 
                 let userDecks: ArenaDeck[] = Array.isArray(deckData.decks)
                     ? deckData.decks
@@ -142,8 +143,10 @@ export default function ConquestArenaHubPage() {
                     const source =
                         ownedCards.length >= SQUAD_SIZE
                             ? ownedCards
-                            : DEMO_CONQUEST_OWNED_INVENTORY.map((i) =>
-                                  MARVEL_CARD_BY_ID.get(i.cardId)
+                            : DEMO_CONQUEST_OWNED_INVENTORY.map(
+                                  (i) =>
+                                      liveMap.get(i.cardId) ||
+                                      MARVEL_CARD_BY_ID.get(i.cardId)
                               ).filter((c): c is MarvelCard => Boolean(c));
 
                     for (const cKey of ['good', 'bad'] as PlayableCamp[]) {

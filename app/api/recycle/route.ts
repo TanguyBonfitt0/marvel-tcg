@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server';
+import { normalizeCardRarity } from '@/lib/marvel-catalog';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import {
+    createAdminSupabaseClient,
+    hasServiceRoleKey,
+} from '@/lib/supabase/admin';
 import { repairDuplicateCardsInSupabase } from '@/lib/server-cards';
 import { RECYCLE_VALUES } from '@/services/tcg-config';
-import { CardRarity } from '@/types/tcg';
 
 export async function POST(request: Request) {
     try {
@@ -21,8 +24,12 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'Non authentifié.' }, { status: 401 });
         }
 
-        const admin = createAdminSupabaseClient();
-        await repairDuplicateCardsInSupabase(admin);
+        const admin = hasServiceRoleKey()
+            ? createAdminSupabaseClient()
+            : supabase;
+        if (hasServiceRoleKey()) {
+            await repairDuplicateCardsInSupabase(admin);
+        }
 
         const { data: profile } = await admin
             .from('profiles')
@@ -34,7 +41,7 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'Profil introuvable.' }, { status: 404 });
         }
 
-        // Récupérer l'inventaire avec la rareté des cartes
+        // Récupérer l'inventaire avec la rareté réelle des cartes en BDD
         const { data: userCards, error: invError } = await admin
             .from('user_cards')
             .select('id, card_id, quantity, card:cards(rarity)')
@@ -59,7 +66,7 @@ export async function POST(request: Request) {
             }
 
             const cardData = Array.isArray(target.card) ? target.card[0] : target.card;
-            const rarity = (cardData?.rarity || 'common') as CardRarity;
+            const rarity = normalizeCardRarity(cardData?.rarity);
             earnedCredits = RECYCLE_VALUES[rarity];
             recycledCount = 1;
 
@@ -73,7 +80,7 @@ export async function POST(request: Request) {
                 if (duplicates <= 0) continue;
 
                 const cardData = Array.isArray(row.card) ? row.card[0] : row.card;
-                const rarity = (cardData?.rarity || 'common') as CardRarity;
+                const rarity = normalizeCardRarity(cardData?.rarity);
 
                 earnedCredits += duplicates * RECYCLE_VALUES[rarity];
                 recycledCount += duplicates;

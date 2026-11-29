@@ -9,7 +9,12 @@ import {
     useSpring,
 } from 'framer-motion';
 import { CardRarity, MarvelCard as MarvelCardType } from '@/types/tcg';
-import { MARVEL_IMAGE_BY_ID, resolveMarvelCardImage } from '@/lib/marvel-catalog';
+import {
+    MARVEL_IMAGE_BY_ID,
+    normalizeCardAlignment,
+    normalizeCardRarity,
+    resolveMarvelCardImage,
+} from '@/lib/marvel-catalog';
 import { RECYCLE_VALUES } from '@/services/tcg-config';
 import { Coins, Crown, Diamond, Lock, Recycle, Sparkles, Swords } from 'lucide-react';
 
@@ -147,10 +152,13 @@ export function MarvelCard({
     const sheenBackground = useMotionTemplate`radial-gradient(circle at ${sheenX}% ${sheenY}%, rgba(255,255,255,0.65), rgba(255,255,255,0.16) 28%, transparent 62%)`;
     const prismaticCursorGlare = useMotionTemplate`linear-gradient(${foilAngle}deg, transparent 12%, rgba(255,70,150,0.34) 32%, rgba(254,240,138,0.44) 46%, rgba(56,189,248,0.38) 60%, rgba(192,132,252,0.36) 74%, transparent 90%)`;
 
-    const theme = CARD_RARITY_THEME[card.rarity];
+    const normalizedRarity = normalizeCardRarity(card.rarity, card);
+    const normalizedAlignment = normalizeCardAlignment(card.alignment);
+
+    const theme = CARD_RARITY_THEME[normalizedRarity];
     const avgPower = computeCardOvr(card);
     const serialNumber = `#${String(card.id).padStart(3, '0')}`;
-    const recycleGain = RECYCLE_VALUES[card.rarity];
+    const recycleGain = RECYCLE_VALUES[normalizedRarity];
     const primarySrc = getCardImageSrc(card.image_url, card.id);
     const catalogBackupSrc = MARVEL_IMAGE_BY_ID.get(card.id) || '';
     const imgSrc = useCatalogFallback ? catalogBackupSrc : primarySrc;
@@ -194,9 +202,9 @@ export function MarvelCard({
     ];
 
     const alignmentLabel =
-        card.alignment === 'good'
+        normalizedAlignment === 'good'
             ? 'Héros'
-            : card.alignment === 'bad'
+            : normalizedAlignment === 'bad'
               ? 'Vilain'
               : 'Anti-Héros';
 
@@ -240,7 +248,7 @@ export function MarvelCard({
     /* =========================================================================
        DESIGN 1 : MYTHIQUE — VÉRITABLE COUVERTURE MARVEL COMICS #1 HOLOGRAPHIQUE
        ========================================================================= */
-    if (card.rarity === 'mythic') {
+    if (normalizedRarity === 'mythic') {
         return (
             <div style={{ perspective: 1100 }} className="relative select-none">
                 <motion.div
@@ -422,7 +430,7 @@ export function MarvelCard({
     /* =========================================================================
        DESIGN 2 : LÉGENDAIRE — SHOWCASE FULL-ART OR ASGARDIEN HOLOGRAPHIQUE
        ========================================================================= */
-    if (card.rarity === 'legendary') {
+    if (normalizedRarity === 'legendary') {
         return (
             <div style={{ perspective: 1100 }} className="relative select-none">
                 <motion.div
@@ -596,7 +604,7 @@ export function MarvelCard({
     /* =========================================================================
        DESIGN 3 : COMMUNE, RARE & ÉPIQUE (ÉPIQUE EN VIOLET AMÉLIORÉ + RUNES FOIL)
        ========================================================================= */
-    const isEpic = card.rarity === 'epic';
+    const isEpic = normalizedRarity === 'epic';
 
     return (
         <div style={{ perspective: 1000 }} className="relative select-none">
@@ -640,7 +648,7 @@ export function MarvelCard({
                         }}
                         className="pointer-events-none absolute inset-0 z-30 mix-blend-screen"
                     />
-                    {card.rarity !== 'common' && (
+                    {normalizedRarity !== 'common' && (
                         <motion.div
                             style={{
                                 background: prismaticCursorGlare,

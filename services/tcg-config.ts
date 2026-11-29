@@ -1,3 +1,4 @@
+import { normalizeMarvelCard } from '@/lib/marvel-catalog';
 import { CardRarity, MarvelCard, PackType } from '@/types/tcg';
 
 export interface PackDefinition {
@@ -385,6 +386,8 @@ export function drawCardsFromPool(
     allCards: MarvelCard[],
     pack: PackDefinition
 ): MarvelCard[] {
+    const normalizedAll = allCards.map((c) => normalizeMarvelCard(c));
+
     const byRarity: Record<CardRarity, MarvelCard[]> = {
         common: [],
         rare: [],
@@ -393,7 +396,7 @@ export function drawCardsFromPool(
         mythic: [],
     };
 
-    for (const card of allCards) {
+    for (const card of normalizedAll) {
         byRarity[card.rarity]?.push(card);
     }
 
@@ -405,7 +408,7 @@ export function drawCardsFromPool(
         // Sécurité si jamais un pool de rareté est vide
         let pool = byRarity[targetRarity];
         if (!pool || pool.length === 0) {
-            pool = allCards;
+            pool = normalizedAll;
         }
 
         const chosen = pool[Math.floor(Math.random() * pool.length)];

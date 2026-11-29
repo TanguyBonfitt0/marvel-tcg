@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import {
+    createAdminSupabaseClient,
+    hasServiceRoleKey,
+} from '@/lib/supabase/admin';
 import { fetchLiveCatalogCards } from '@/lib/server-cards';
 import {
     consumeFreePackCharge,
@@ -36,10 +39,12 @@ export async function POST(request: Request) {
             );
         }
 
-        const admin = createAdminSupabaseClient();
+        const admin = hasServiceRoleKey()
+            ? createAdminSupabaseClient()
+            : supabase;
         const packDef = PACK_DEFINITIONS[packType];
 
-        // 2. Récupérer le profil du joueur et les 390 cartes officielles Supabase (en nettoyant tout doublon > 390 éventuel)
+        // 2. Récupérer le profil du joueur et TOUTES les cartes de Supabase (1..390 + toutes les cartes ajoutées #391+)
         const [{ data: profile, error: profileError }, { cards: poolCards }] =
             await Promise.all([
                 admin.from('profiles').select('*').eq('id', user.id).single(),

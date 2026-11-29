@@ -68,18 +68,21 @@ export function getPlayerShieldRank(uniqueCount: number): ShieldRankInfo {
     };
 }
 
-export function countCardOccurrences(cardIds: number[]): Map<number, number> {
+export function countCardOccurrences(
+    cardIds: number[],
+    validCardMap?: ReadonlyMap<number, MarvelCard>
+): Map<number, number> {
     const counts = new Map<number, number>();
     for (const id of cardIds) {
-        const canonId = remapDuplicateCardId(id);
+        const canonId = remapDuplicateCardId(id, validCardMap);
         counts.set(canonId, (counts.get(canonId) || 0) + 1);
     }
     return counts;
 }
 
 /**
- * Regroupe et déduplique proprement les entrées d'inventaire par `cardId` officiel (1..390),
- * en fusionnant également d'éventuels anciens IDs doublons (> 390 -> 1..390).
+ * Regroupe et déduplique proprement les entrées d'inventaire par `cardId` réel de Supabase
+ * (1..390 + toutes les cartes ajoutées manuellement #391+), tout en récupérant d'éventuels anciens IDs orphelins.
  */
 export function deduplicateInventoryItems(
     items: PublicPlayerInventoryItem[],
@@ -88,10 +91,7 @@ export function deduplicateInventoryItems(
     const byCard = new Map<number, number>();
     for (const item of items) {
         if (!item || item.quantity <= 0) continue;
-        const resolvedId =
-            validCardMap && validCardMap.has(item.cardId)
-                ? item.cardId
-                : remapDuplicateCardId(item.cardId);
+        const resolvedId = remapDuplicateCardId(item.cardId, validCardMap);
         if (validCardMap && !validCardMap.has(resolvedId)) continue;
         byCard.set(
             resolvedId,
@@ -112,19 +112,22 @@ export function enrichTradeOffer(
 ): EnrichedTradeOffer {
     const offeredCards: MarvelCard[] = offer.offeredCardIds
         .map((rawId) => {
-            const id = remapDuplicateCardId(rawId);
+            const id = remapDuplicateCardId(rawId, cardLookupMap);
             return cardLookupMap.get(id) ?? MARVEL_CARD_BY_ID.get(id);
         })
         .filter((c): c is MarvelCard => Boolean(c));
 
     const requestedCards: MarvelCard[] = offer.requestedCardIds
         .map((rawId) => {
-            const id = remapDuplicateCardId(rawId);
+            const id = remapDuplicateCardId(rawId, cardLookupMap);
             return cardLookupMap.get(id) ?? MARVEL_CARD_BY_ID.get(id);
         })
         .filter((c): c is MarvelCard => Boolean(c));
 
-    const reqCounts = countCardOccurrences(offer.requestedCardIds);
+    const reqCounts = countCardOccurrences(
+        offer.requestedCardIds,
+        cardLookupMap
+    );
     const missingRequestedCardIdsForViewer: number[] = [];
 
     for (const [cardId, neededQty] of reqCounts.entries()) {

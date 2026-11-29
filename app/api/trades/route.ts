@@ -78,6 +78,8 @@ export async function GET(request: NextRequest) {
         const viewerId = user?.id ?? null;
 
         if (!hasServiceRoleKey()) {
+            const { cards: fallbackLiveCards } =
+                await fetchLiveCatalogCards(supabase);
             return NextResponse.json(
                 {
                     configured: true,
@@ -85,7 +87,7 @@ export async function GET(request: NextRequest) {
                     pendingTrades: [],
                     historyTrades: [],
                     incomingPendingCount: 0,
-                    catalogCards: [],
+                    catalogCards: fallbackLiveCards,
                     viewerId,
                     viewerProfile: null,
                     viewerInventory: [],

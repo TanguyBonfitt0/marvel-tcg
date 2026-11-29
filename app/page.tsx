@@ -11,10 +11,11 @@ import { MarvelCard } from '@/components/cards/MarvelCard';
 import { CardDetailModal } from '@/components/cards/CardDetailModal';
 import { BoosterPackCard } from '@/components/boosters/BoosterPack3D';
 import { PackOpeningModal } from '@/components/boosters/PackOpeningModal';
-import { MAX_OFFICIAL_CARD_ID } from '@/lib/legacy-card-map';
+import { remapDuplicateCardId } from '@/lib/legacy-card-map';
 import {
     MARVEL_CATALOG,
     MARVEL_CATALOG_COUNT,
+    normalizeMarvelCard,
 } from '@/lib/marvel-catalog';
 import {
     consumeFreePackCharge,
@@ -38,6 +39,9 @@ export default function ShopPage() {
     const supabaseReady = isSupabaseConfigured();
 
     const [profile, setProfile] = useState<PlayerProfile | null>(null);
+    const [liveCatalogCards, setLiveCatalogCards] = useState<MarvelCardType[]>(
+        () => MARVEL_CATALOG
+    );
     const [totalCatalogCount, setTotalCatalogCount] = useState<number>(() =>
         supabaseReady ? 0 : MARVEL_CATALOG_COUNT
     );
@@ -73,21 +77,54 @@ export default function ShopPage() {
 
         async function fetchInitial() {
             try {
-                const { count: liveCatalogCount } = await supabase
-                    .from('cards')
-                    .select('*', { count: 'exact', head: true });
-                if (cancelled) return;
+                let loadedCards: MarvelCardType[] = [];
 
-                if ((liveCatalogCount ?? 0) === 0) {
-                    await fetch('/api/sync-catalog', { method: 'POST' }).catch(
-                        () => undefined
-                    );
+                const apiRes = await fetch('/api/cards', {
+                    cache: 'no-store',
+                }).catch(() => null);
+
+                if (apiRes && apiRes.ok) {
+                    const apiData = (await apiRes.json()) as {
+                        cards?: MarvelCardType[];
+                    };
+                    if (Array.isArray(apiData.cards) && apiData.cards.length > 0) {
+                        loadedCards = apiData.cards.map((c) =>
+                            normalizeMarvelCard(c)
+                        );
+                    }
                 }
 
-                setTotalCatalogCount(
-                    liveCatalogCount && liveCatalogCount > 0
-                        ? liveCatalogCount
-                        : MAX_OFFICIAL_CARD_ID
+                if (loadedCards.length === 0) {
+                    const { data: directCards } = await supabase
+                        .from('cards')
+                        .select('*')
+                        .order('id', { ascending: true })
+                        .range(0, 4999);
+
+                    if (directCards && directCards.length > 0) {
+                        loadedCards = (directCards as MarvelCardType[]).map(
+                            (c) => normalizeMarvelCard(c)
+                        );
+                    } else {
+                        await fetch('/api/sync-catalog', {
+                            method: 'POST',
+                        }).catch(() => undefined);
+                    }
+                }
+
+                if (cancelled) return;
+
+                if (loadedCards.length > 0) {
+                    setLiveCatalogCards(loadedCards);
+                    setTotalCatalogCount(loadedCards.length);
+                } else {
+                    setTotalCatalogCount(MARVEL_CATALOG_COUNT);
+                }
+
+                const validCardIds = new Set(
+                    (loadedCards.length > 0 ? loadedCards : MARVEL_CATALOG).map(
+                        (c) => c.id
+                    )
                 );
 
                 const {
@@ -118,9 +155,16 @@ export default function ShopPage() {
                     .range(0, 4999);
 
                 if (!cancelled) {
-                    const uniqueIds = new Set(
-                        (ownedRows || []).map((r) => r.card_id)
-                    );
+                    const uniqueIds = new Set<number>();
+                    for (const r of ownedRows || []) {
+                        const resolvedId = remapDuplicateCardId(
+                            r.card_id,
+                            validCardIds
+                        );
+                        if (validCardIds.has(resolvedId)) {
+                            uniqueIds.add(resolvedId);
+                        }
+                    }
                     setOwnedUniqueCount(uniqueIds.size);
                 }
             } catch {
@@ -184,7 +228,10 @@ export default function ShopPage() {
                 return;
             }
 
-            const pulled = data.cards as OpenedCardResult[];
+            const pulled = (data.cards as OpenedCardResult[]).map((entry) => ({
+                ...entry,
+                card: normalizeMarvelCard(entry.card),
+            }));
             setOpenedCards(pulled);
             setProfile((prev) =>
                 prev
@@ -220,13 +267,13 @@ export default function ShopPage() {
             setNowMs(Date.now());
         }
         const def = PACK_DEFINITIONS[packType];
-        const simulated = drawCardsFromPool(MARVEL_CATALOG, def).map(
-            (card) => ({
-                card,
-                quantity: 1,
-                isNew: true,
-            })
-        );
+        const pool =
+            liveCatalogCards.length > 0 ? liveCatalogCards : MARVEL_CATALOG;
+        const simulated = drawCardsFromPool(pool, def).map((card) => ({
+            card,
+            quantity: 1,
+            isNew: true,
+        }));
         setCeremonyPack(packType);
         setCeremonyDemo(true);
         setCeremonySession((s) => s + 1);

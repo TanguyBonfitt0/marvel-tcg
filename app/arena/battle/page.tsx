@@ -91,6 +91,53 @@ function resolveSquadCards(
     return out;
 }
 
+function hydrateMatchWithLiveCatalog(
+    m: ConquestMatchState,
+    cardMap: ReadonlyMap<number, MarvelCard>
+): ConquestMatchState {
+    if (cardMap.size === 0) return m;
+    const refreshCard = (c: MarvelCard): MarvelCard => cardMap.get(c.id) ?? c;
+
+    return {
+        ...m,
+        playerA: {
+            ...m.playerA,
+            hand: m.playerA.hand.map((hc) => ({
+                ...hc,
+                card: refreshCard(hc.card),
+            })),
+            staged: m.playerA.staged.map((st) => ({
+                ...st,
+                card: refreshCard(st.card),
+            })),
+        },
+        playerB: m.playerB
+            ? {
+                  ...m.playerB,
+                  hand: m.playerB.hand.map((hc) => ({
+                      ...hc,
+                      card: refreshCard(hc.card),
+                  })),
+                  staged: m.playerB.staged.map((st) => ({
+                      ...st,
+                      card: refreshCard(st.card),
+                  })),
+              }
+            : null,
+        locations: m.locations.map((loc) => ({
+            ...loc,
+            playerACards: loc.playerACards.map((bc) => ({
+                ...bc,
+                card: refreshCard(bc.card),
+            })),
+            playerBCards: loc.playerBCards.map((bc) => ({
+                ...bc,
+                card: refreshCard(bc.card),
+            })),
+        })) as ConquestMatchState['locations'],
+    };
+}
+
 function buildFallbackSquad(
     ownedCards: MarvelCard[],
     catalogCards: MarvelCard[],
@@ -350,7 +397,12 @@ function ConquestBattleContent() {
                             const joinData = await joinRes.json();
                             if (!cancelled && joinRes.ok && joinData.match) {
                                 setViewerSide(joinData.viewerSide || 'playerB');
-                                setMatch(joinData.match as ConquestMatchState);
+                                setMatch(
+                                    hydrateMatchWithLiveCatalog(
+                                        joinData.match as ConquestMatchState,
+                                        liveMap
+                                    )
+                                );
                                 setLoading(false);
                                 return;
                             }
@@ -359,7 +411,12 @@ function ConquestBattleContent() {
                         setViewerSide(roomData.viewerSide || 'playerA');
                         lastSeenResolvedRef.current =
                             roomData.match.lastResolvedTurn || 0;
-                        setMatch(roomData.match as ConquestMatchState);
+                        setMatch(
+                            hydrateMatchWithLiveCatalog(
+                                roomData.match as ConquestMatchState,
+                                liveMap
+                            )
+                        );
                         setLoading(false);
                         return;
                     }
@@ -403,7 +460,10 @@ function ConquestBattleContent() {
             const data = await res.json();
             if (!data.match) return;
 
-            const nextMatch = data.match as ConquestMatchState;
+            const nextMatch = hydrateMatchWithLiveCatalog(
+                data.match as ConquestMatchState,
+                cardMap
+            );
             if (data.viewerSide) {
                 setViewerSide(data.viewerSide as MatchSideKey);
             }
@@ -448,7 +508,14 @@ function ConquestBattleContent() {
         } catch {
             // Ignorer les micro-coupures réseau
         }
-    }, [supabaseReady, isPvpMode, roomParam, viewerSide, flashRevealBanner]);
+    }, [
+        supabaseReady,
+        isPvpMode,
+        roomParam,
+        viewerSide,
+        cardMap,
+        flashRevealBanner,
+    ]);
 
     useEffect(() => {
         if (!supabaseReady || !isPvpMode || !roomParam) return;

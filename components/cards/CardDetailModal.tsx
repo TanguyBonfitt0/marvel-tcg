@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { normalizeCardRarity } from '@/lib/marvel-catalog';
 import { MarvelCard as MarvelCardType } from '@/types/tcg';
 import { MarvelCard, CARD_RARITY_THEME, computeCardOvr } from '@/components/cards/MarvelCard';
 import { RECYCLE_VALUES } from '@/services/tcg-config';
@@ -24,9 +25,10 @@ export function CardDetailModal({
 }: CardDetailModalProps) {
     if (!card) return null;
 
-    const theme = CARD_RARITY_THEME[card.rarity];
+    const rarity = normalizeCardRarity(card.rarity, card);
+    const theme = CARD_RARITY_THEME[rarity];
     const ovr = computeCardOvr(card);
-    const recycleValue = RECYCLE_VALUES[card.rarity];
+    const recycleValue = RECYCLE_VALUES[rarity];
 
     const detailedStats = [
         { label: 'Intelligence Tactique', code: 'INT', value: card.intelligence },

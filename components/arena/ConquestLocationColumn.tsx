@@ -3,7 +3,10 @@
 import React from 'react';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
-import { resolveMarvelCardImage } from '@/lib/marvel-catalog';
+import {
+    normalizeCardRarity,
+    resolveMarvelCardImage,
+} from '@/lib/marvel-catalog';
 import { CARD_RARITY_THEME } from '@/components/cards/MarvelCard';
 import {
     MARVEL_LOCATIONS,
@@ -89,7 +92,8 @@ export function ConquestHandCardTile({
     const { card, ovr, revealPower } = handCard;
     const img = resolveMarvelCardImage(card.id, card.image_url);
     const pwMeta = REVEAL_POWER_METADATA[revealPower];
-    const rarityTheme = CARD_RARITY_THEME[card.rarity];
+    const normalizedRarity = normalizeCardRarity(card.rarity, card);
+    const rarityTheme = CARD_RARITY_THEME[normalizedRarity];
     const synIds = getCardSynergyIds(card);
     const canInteract = fitsTurnBudget && !isLockedTurn;
 
@@ -111,7 +115,7 @@ export function ConquestHandCardTile({
                 isSelected
                     ? 'border-amber-300 ring-4 ring-amber-400/80 shadow-[0_0_30px_rgba(251,191,36,0.85)] -translate-y-2 cursor-pointer'
                     : canInteract
-                    ? `${RARITY_FRAME_BORDER[card.rarity]} hover:border-emerald-300 cursor-grab active:cursor-grabbing`
+                    ? `${RARITY_FRAME_BORDER[normalizedRarity]} hover:border-emerald-300 cursor-grab active:cursor-grabbing`
                     : 'border-white/15 opacity-50 grayscale-[35%] cursor-not-allowed'
             }`}
         >
@@ -214,6 +218,10 @@ function RevealedLocationCardSlot({
         boardCard.card.image_url
     );
     const pwMeta = REVEAL_POWER_METADATA[boardCard.revealPower];
+    const slotRarity = normalizeCardRarity(
+        boardCard.card.rarity,
+        boardCard.card
+    );
     const powerDelta = boardCard.effectivePower - boardCard.ovr;
     const isBuffed = powerDelta > 0;
     const isDebuffed = powerDelta < 0;
@@ -236,7 +244,7 @@ function RevealedLocationCardSlot({
             className={`group relative h-[56px] sm:h-[60px] w-full overflow-hidden rounded-xl border-2 bg-zinc-950 shadow-[0_6px_16px_rgba(0,0,0,0.85)] hover:scale-[1.03] transition cursor-pointer ${
                 justRevealed
                     ? 'border-amber-300 ring-2 ring-amber-300/60'
-                    : RARITY_FRAME_BORDER[boardCard.card.rarity]
+                    : RARITY_FRAME_BORDER[slotRarity]
             }`}
         >
             <Image

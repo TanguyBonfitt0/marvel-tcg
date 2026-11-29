@@ -7,13 +7,10 @@ import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { Navbar } from '@/components/ui/Navbar';
 import { MarvelCard, computeCardOvr } from '@/components/cards/MarvelCard';
 import { CardDetailModal } from '@/components/cards/CardDetailModal';
-import {
-    MAX_OFFICIAL_CARD_ID,
-    remapDuplicateCardId,
-} from '@/lib/legacy-card-map';
+import { remapDuplicateCardId } from '@/lib/legacy-card-map';
 import {
     MARVEL_CATALOG,
-    resolveMarvelCardImage,
+    normalizeMarvelCard,
 } from '@/lib/marvel-catalog';
 import {
     RARITY_METADATA,
@@ -50,7 +47,7 @@ export default function CollectionPage() {
                   [316, 1], // Spider-Man Peter Parker (#316)
                   [317, 1], // Spider-Man Miguel O'Hara 2099 (#317)
                   [318, 1], // Spider-Man Miles Morales (#318)
-                  [388, 1], // God Doom (#388)
+                  [388, 1], // God Emperor Doom (#388)
                   [390, 1], // US Agent (#390)
               ])
     );
@@ -77,13 +74,11 @@ export default function CollectionPage() {
                 return;
             }
 
-            const [{ data: cardsData }, { data: prof }, { data: initialInv }] =
+            const [apiRes, { data: prof }, { data: initialInv }] =
                 await Promise.all([
-                    supabase
-                        .from('cards')
-                        .select('*')
-                        .order('id', { ascending: true })
-                        .range(0, 4999),
+                    fetch('/api/cards', { cache: 'no-store' }).catch(
+                        () => null
+                    ),
                     supabase
                         .from('profiles')
                         .select('*')
@@ -99,71 +94,53 @@ export default function CollectionPage() {
 
             if (prof) setProfile(prof as PlayerProfile);
 
-            let rawAllCards = (cardsData as MarvelCardType[]) || [];
-            let invRows = initialInv || [];
-
-            const canonicalKeys = new Set(
-                rawAllCards
-                    .filter((c) => c.id <= MAX_OFFICIAL_CARD_ID)
-                    .map(
-                        (c) =>
-                            `${c.name.trim().toLowerCase()}||${(c.full_name || '').trim().toLowerCase()}`
-                    )
-            );
-
-            const hasConfirmedDuplicateAbove390 =
-                rawAllCards.length === 0 ||
-                rawAllCards.some(
-                    (c) =>
-                        c.id > MAX_OFFICIAL_CARD_ID &&
-                        canonicalKeys.has(
-                            `${c.name.trim().toLowerCase()}||${(c.full_name || '').trim().toLowerCase()}`
-                        )
-                );
-
-            if (hasConfirmedDuplicateAbove390) {
-                // Transfère automatiquement les vrais doublons (> 390 -> 1..390) sans jamais toucher aux nouvelles cartes perso (#391+)
-                await fetch('/api/sync-catalog', { method: 'POST' }).catch(
-                    () => undefined
-                );
-
-                const [{ data: cleanedCards }, { data: cleanedInv }] =
-                    await Promise.all([
-                        supabase
-                            .from('cards')
-                            .select('*')
-                            .order('id', { ascending: true })
-                            .range(0, 4999),
-                        supabase
-                            .from('user_cards')
-                            .select('card_id, quantity')
-                            .eq('user_id', user.id)
-                            .gt('quantity', 0)
-                            .range(0, 4999),
-                    ]);
-
-                if (cleanedCards) {
-                    rawAllCards = cleanedCards as MarvelCardType[];
-                }
-                if (cleanedInv) {
-                    invRows = cleanedInv;
+            let liveCards: MarvelCardType[] = [];
+            if (apiRes && apiRes.ok) {
+                const apiJson = (await apiRes.json()) as {
+                    cards?: MarvelCardType[];
+                };
+                if (Array.isArray(apiJson.cards) && apiJson.cards.length > 0) {
+                    liveCards = apiJson.cards.map((c) => normalizeMarvelCard(c));
                 }
             }
 
-            const liveCards = rawAllCards.map((c) => ({
-                ...c,
-                image_url: resolveMarvelCardImage(c.id, c.image_url),
-            }));
+            if (liveCards.length === 0) {
+                const { data: cardsData } = await supabase
+                    .from('cards')
+                    .select('*')
+                    .order('id', { ascending: true })
+                    .range(0, 4999);
+
+                if (cardsData && cardsData.length > 0) {
+                    liveCards = (cardsData as MarvelCardType[]).map((c) =>
+                        normalizeMarvelCard(c)
+                    );
+                } else {
+                    await fetch('/api/sync-catalog', {
+                        method: 'POST',
+                    }).catch(() => undefined);
+
+                    const { data: syncedCards } = await supabase
+                        .from('cards')
+                        .select('*')
+                        .order('id', { ascending: true })
+                        .range(0, 4999);
+
+                    if (syncedCards) {
+                        liveCards = (syncedCards as MarvelCardType[]).map((c) =>
+                            normalizeMarvelCard(c)
+                        );
+                    }
+                }
+            }
 
             setAllCards(liveCards);
             const validIds = new Set(liveCards.map((c) => c.id));
 
             const map = new Map<number, number>();
-            for (const row of invRows) {
+            for (const row of initialInv || []) {
                 if (row.quantity <= 0) continue;
-                const resolvedId = validIds.has(row.card_id)
-                    ? row.card_id
-                    : remapDuplicateCardId(row.card_id);
+                const resolvedId = remapDuplicateCardId(row.card_id, validIds);
                 if (validIds.has(resolvedId)) {
                     map.set(
                         resolvedId,

@@ -201,9 +201,15 @@ export const LEGACY_DUPLICATE_ID_TO_CANONICAL: Readonly<Record<number, number>> 
 };
 
 /**
- * Convertit un éventuel ID doublon (> 390) en son ID officiel (1..390).
+ * Convertit uniquement un ancien ID orphelin (> 390, supprimé de `public.cards`)
+ * en son ID canonique (1..387). Ne touche JAMAIS à une vraie carte présente dans `public.cards` (#391, #392, etc.).
  */
-export function remapDuplicateCardId(cardId: number): number {
+export function remapDuplicateCardId(
+    cardId: number,
+    validCardIds?: ReadonlySet<number> | ReadonlyMap<number, unknown>
+): number {
     if (cardId <= MAX_OFFICIAL_CARD_ID) return cardId;
+    if (!validCardIds) return cardId;
+    if (validCardIds.has(cardId)) return cardId;
     return LEGACY_DUPLICATE_ID_TO_CANONICAL[cardId] ?? cardId;
 }

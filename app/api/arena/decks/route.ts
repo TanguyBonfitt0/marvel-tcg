@@ -47,20 +47,26 @@ export async function GET() {
         }
 
         const supabase = await createServerSupabaseClient();
+        const db = hasServiceRoleKey() ? createAdminSupabaseClient() : supabase;
+        const { cards: catalogCards, cardMap } = await fetchLiveCatalogCards(db);
+
         const {
             data: { user },
         } = await supabase.auth.getUser();
 
         if (!user) {
             return NextResponse.json(
-                { error: 'Non authentifié.' },
-                { status: 401, headers: NO_STORE_HEADERS }
+                {
+                    configured: true,
+                    authenticated: false,
+                    decks: [],
+                    ownedCollection: [],
+                    catalogCards,
+                    viewerProfile: null,
+                },
+                { headers: NO_STORE_HEADERS }
             );
         }
-
-        const db = hasServiceRoleKey() ? createAdminSupabaseClient() : supabase;
-
-        const { cards: catalogCards, cardMap } = await fetchLiveCatalogCards(db);
 
         const [{ data: prof }, { data: invRows }, decks] = await Promise.all([
             db.from('profiles').select('*').eq('id', user.id).single(),
@@ -96,6 +102,7 @@ export async function GET() {
         return NextResponse.json(
             {
                 configured: true,
+                authenticated: true,
                 serviceRoleMissing: !hasServiceRoleKey(),
                 decks,
                 ownedCollection,

@@ -144,6 +144,11 @@ export default function SquadBuilderPage() {
             .then((data) => {
                 if (!data || cancelled) return;
 
+                if (data.authenticated === false) {
+                    router.push('/login');
+                    return;
+                }
+
                 if (data.viewerProfile) {
                     setViewerProfile(data.viewerProfile as PlayerProfile);
                 }

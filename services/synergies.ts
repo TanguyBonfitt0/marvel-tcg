@@ -23,14 +23,25 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
         accentColor: 'border-sky-400/60 bg-sky-500/15 text-sky-200',
         exactMemberNames: new Set([
             'iron man',
+            'tony stark',
             'captain america',
+            'steve rogers',
+            'sam wilson',
+            'falcon',
             'thor',
+            'thor odinson',
             'hulk',
+            'bruce banner',
             'black widow',
+            'natasha romanoff',
             'hawkeye',
+            'clint barton',
             'ant-man',
+            'hank pym',
+            'scott lang',
             'giant-man',
             'wasp',
+            'janet van dyne',
             'nick fury',
         ]),
     },
@@ -63,16 +74,24 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
             'doctor octopus',
             'otto octavius',
             'electro',
+            'max dillon',
             'kraven the hunter',
             'kraven ii',
+            'sergei kravinoff',
             'mysterio',
+            'quentin beck',
             'sandman',
+            'flint marko',
             'vulture',
+            'adrian toomes',
             'green goblin',
             'green goblin ii',
+            'norman osborn',
             'hobgoblin',
             'lizard',
+            'curt connors',
             'scorpion',
+            'mac gargan',
             'rhino',
             'shocker',
         ]),
@@ -84,17 +103,27 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
         accentColor: 'border-amber-400/60 bg-amber-500/15 text-amber-200',
         exactMemberNames: new Set([
             'professor x',
+            'charles xavier',
             'cyclops',
+            'scott summers',
             'jean grey',
             'phoenix',
             'wolverine',
+            'logan',
+            'james howlett',
             'storm',
+            'ororo munroe',
             'beast',
+            'hank mccoy',
             'rogue',
             'gambit',
+            'remy lebeau',
             'nightcrawler',
+            'kurt wagner',
             'colossus',
+            'piotr rasputin',
             'iceman',
+            'bobby drake',
             'angel',
             'archangel',
             'psylocke',
@@ -105,8 +134,10 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
             'bishop',
             'cable',
             'x-23',
+            'laura kinney',
             'armor',
             'magneto',
+            'erik lehnsherr',
         ]),
     },
     {
@@ -127,6 +158,7 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
             'warlock',
             'adam warlock',
             'nova',
+            'richard rider',
             'yondu',
             'cosmo',
             'moondragon',
@@ -141,7 +173,9 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
             'venom',
             'venom ii',
             'venom iii',
+            'eddie brock',
             'carnage',
+            'cletus kasady',
             'spider-carnage',
             'anti-venom',
             'toxin',
@@ -149,6 +183,7 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
             'venompool',
             'knull',
             'agent venom',
+            'flash thompson',
             'scream',
             'riot',
             'lasher',
@@ -166,6 +201,7 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
         exactMemberNames: new Set([
             'winter soldier',
             'bucky barnes',
+            'james buchanan barnes',
             'yelena belova',
             'black widow ii',
             'us agent',
@@ -178,9 +214,11 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
             'ghost',
             'ava starr',
             'sentry',
+            'robert reynolds',
             'baron zemo',
             'helmut zemo',
             'red hulk',
+            'thunderbolt ross',
             'bullseye',
             'songbird',
             'atlas',
@@ -188,7 +226,9 @@ export const SYNERGY_DEFINITIONS: SynergyDefinition[] = [
             'mach-iv',
             'crossbones',
             'punisher',
+            'frank castle',
             'deadpool',
+            'wade wilson',
             'elektra',
             'luke cage',
         ]),
@@ -199,15 +239,23 @@ function normalizeHeroLabel(value: string | null | undefined): string {
     return (value || '').trim().toLowerCase();
 }
 
+function stripVariantSuffix(label: string): string {
+    return label.replace(/\s*\([^)]*\)\s*$/g, '').trim();
+}
+
 export function isCardInSynergy(
     card: MarvelCard,
     synergy: SynergyDefinition
 ): boolean {
     const normName = normalizeHeroLabel(card.name);
+    const baseName = stripVariantSuffix(normName);
     const normFull = normalizeHeroLabel(card.full_name);
+    const baseFull = stripVariantSuffix(normFull);
 
     if (normName && synergy.exactMemberNames.has(normName)) return true;
+    if (baseName && synergy.exactMemberNames.has(baseName)) return true;
     if (normFull && synergy.exactMemberNames.has(normFull)) return true;
+    if (baseFull && synergy.exactMemberNames.has(baseFull)) return true;
 
     return false;
 }

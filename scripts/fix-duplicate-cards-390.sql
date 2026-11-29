@@ -25,22 +25,14 @@ SELECT DISTINCT ON (dup.id)
 FROM public.cards AS dup
 JOIN public.cards AS canon
     ON canon.id <= 390
-   AND (
-        (
-            LOWER(TRIM(canon.name)) = LOWER(TRIM(dup.name))
-            AND COALESCE(LOWER(TRIM(canon.full_name)), '') = COALESCE(LOWER(TRIM(dup.full_name)), '')
-        )
-        OR LOWER(TRIM(canon.image_url)) = LOWER(TRIM(dup.image_url))
-   )
+   AND LOWER(TRIM(canon.name)) = LOWER(TRIM(dup.name))
+   AND COALESCE(LOWER(TRIM(canon.full_name)), '') = COALESCE(LOWER(TRIM(dup.full_name)), '')
 WHERE dup.id > 390
-ORDER BY
-    dup.id,
-    CASE
-        WHEN LOWER(TRIM(canon.name)) = LOWER(TRIM(dup.name))
-         AND COALESCE(LOWER(TRIM(canon.full_name)), '') = COALESCE(LOWER(TRIM(dup.full_name)), '') THEN 1
-        ELSE 2
-    END,
-    canon.id ASC;
+  AND (
+      dup.image_url ILIKE '%akabab/superhero-api%'
+      OR dup.image_url ILIKE '%superherodb.com%'
+  )
+ORDER BY dup.id, canon.id ASC;
 
 -- 2. Agréger les quantités possédées sur les IDs doublons (> 390) par (user_id, canon_id)
 CREATE TEMP TABLE _user_card_transfers ON COMMIT DROP AS
