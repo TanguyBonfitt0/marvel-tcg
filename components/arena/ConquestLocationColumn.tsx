@@ -12,9 +12,11 @@ import {
 import { REVEAL_POWER_METADATA } from '@/services/conquest-engine';
 import { getCardSynergyIds, SYNERGY_DEFINITIONS } from '@/services/synergies';
 import {
+    CardRarity,
     ConquestBoardCard,
     ConquestHandCard,
     ConquestLocationState,
+    LocationId,
     MarvelCard,
     MatchSideKey,
     RevealPowerId,
@@ -24,8 +26,8 @@ import {
     Brain,
     Crown,
     Eye,
-    Flame,
     Lock,
+    Maximize2,
     Orbit,
     RotateCcw,
     Shield,
@@ -33,6 +35,14 @@ import {
     Swords,
     Wind,
 } from 'lucide-react';
+
+const RARITY_FRAME_BORDER: Record<CardRarity, string> = {
+    common: 'border-zinc-400/65',
+    rare: 'border-sky-400/85 shadow-[0_0_12px_rgba(56,189,248,0.28)]',
+    epic: 'border-purple-400/85 shadow-[0_0_14px_rgba(192,132,252,0.32)]',
+    legendary: 'border-amber-300/95 shadow-[0_0_16px_rgba(251,191,36,0.4)]',
+    mythic: 'border-[#ec1d24] ring-1 ring-amber-300/70 shadow-[0_0_18px_rgba(236,29,36,0.55)]',
+};
 
 export function RevealPowerMiniIcon({
     power,
@@ -56,7 +66,7 @@ export function RevealPowerMiniIcon({
 }
 
 // ============================================================================
-// 1. Tuile de Carte dans la Main de Départ (6 Cartes — Zéro RNG de pioche)
+// 1. Carte Collector dans la Main de Départ (6 Cartes — Style Comics)
 // ============================================================================
 
 export function ConquestHandCardTile({
@@ -90,26 +100,28 @@ export function ConquestHandCardTile({
             onDragStart={() => {
                 if (canInteract) onDragStartCard();
             }}
-            whileHover={canInteract ? { y: -12, scale: 1.05 } : undefined}
-            transition={{ type: 'spring', stiffness: 360, damping: 24 }}
+            whileHover={
+                canInteract ? { y: -12, scale: 1.06, rotate: -1 } : undefined
+            }
+            transition={{ type: 'spring', stiffness: 380, damping: 24 }}
             onClick={() => {
                 if (canInteract) onSelect();
             }}
-            className={`group relative w-[98px] sm:w-[110px] shrink-0 overflow-hidden rounded-2xl border-2 bg-zinc-950 select-none transition-all ${
+            className={`group relative w-[90px] sm:w-[102px] shrink-0 overflow-hidden rounded-xl border-2 bg-zinc-950 select-none transition-all ${
                 isSelected
-                    ? 'border-amber-300 ring-4 ring-amber-400/70 shadow-[0_0_28px_rgba(251,191,36,0.75)] -translate-y-2 cursor-pointer'
+                    ? 'border-amber-300 ring-4 ring-amber-400/80 shadow-[0_0_30px_rgba(251,191,36,0.85)] -translate-y-2 cursor-pointer'
                     : canInteract
-                    ? 'border-emerald-400/80 hover:border-emerald-300 shadow-[0_0_18px_rgba(16,185,129,0.35)] cursor-grab active:cursor-grabbing'
-                    : 'border-white/15 opacity-55 cursor-not-allowed'
+                    ? `${RARITY_FRAME_BORDER[card.rarity]} hover:border-emerald-300 cursor-grab active:cursor-grabbing`
+                    : 'border-white/15 opacity-50 grayscale-[35%] cursor-not-allowed'
             }`}
         >
-            {/* Médaillon OVR (Coût Budget & Puissance de Base) */}
+            {/* Médaillon OVR style Comics (Haut-Gauche) */}
             <div
                 title={`OVR ${ovr} : coût sur le budget du tour & puissance de base`}
-                className={`absolute left-1.5 top-1.5 z-20 flex h-6 min-w-[26px] items-center justify-center rounded-full border-2 px-1.5 font-comic-display text-xs font-black shadow-lg ${
+                className={`absolute left-1 top-1 z-20 flex h-5 min-w-[26px] items-center justify-center rounded-md border-2 border-black px-1 font-comic-display text-[11px] font-black shadow-[2px_2px_0_#000] ${
                     canInteract
-                        ? 'border-white bg-gradient-to-b from-amber-400 to-orange-700 text-slate-950'
-                        : 'border-zinc-600 bg-zinc-900 text-zinc-400'
+                        ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950'
+                        : 'bg-zinc-800 text-zinc-400'
                 }`}
             >
                 {ovr}
@@ -122,31 +134,31 @@ export function ConquestHandCardTile({
                     e.stopPropagation();
                     onInspect();
                 }}
-                title="Inspecter la carte"
-                className="absolute right-1.5 top-1.5 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-black/80 text-zinc-300 hover:text-white opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                title="Inspecter la carte en 3D"
+                className="absolute right-1 top-1 z-20 flex h-5 w-5 items-center justify-center rounded-full border border-white/25 bg-black/85 text-zinc-200 hover:text-white opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
             >
                 <Eye className="h-3 w-3" />
             </button>
 
-            <div className="relative aspect-[3/3.1] w-full overflow-hidden">
+            <div className="relative aspect-[3/2.65] w-full overflow-hidden">
                 <Image
                     src={img}
                     alt={card.name}
                     fill
-                    sizes="140px"
+                    sizes="130px"
                     unoptimized
-                    className="object-cover object-top"
+                    className="object-cover object-top transition-transform duration-300 group-hover:scale-105"
                 />
                 <div className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-black via-black/80 to-transparent" />
 
-                <div className="absolute inset-x-1.5 bottom-1.5 space-y-1 text-center">
-                    <p className="truncate font-comic-display text-xs font-black uppercase text-white leading-tight">
+                <div className="absolute inset-x-1 bottom-1 space-y-0.5 text-center">
+                    <p className="truncate font-comic-display text-[11px] sm:text-xs font-black uppercase text-white drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)] leading-tight">
                         {card.name}
                     </p>
 
                     <div
                         title={pwMeta.fullDesc}
-                        className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-[1px] font-mono text-[8px] font-bold uppercase ${pwMeta.badgeClass}`}
+                        className={`inline-flex items-center gap-1 rounded border px-1.5 py-[1px] font-mono text-[8px] font-bold uppercase ${pwMeta.badgeClass}`}
                     >
                         <RevealPowerMiniIcon
                             power={revealPower}
@@ -155,7 +167,7 @@ export function ConquestHandCardTile({
                         <span>{pwMeta.label}</span>
                     </div>
 
-                    <div className="flex items-center justify-between pt-0.5">
+                    <div className="flex items-center justify-between pt-0.5 px-0.5">
                         <span
                             className={`rounded border px-1 font-mono text-[7px] font-bold uppercase ${rarityTheme.badgeClass}`}
                         >
@@ -171,10 +183,10 @@ export function ConquestHandCardTile({
                                             )?.name
                                     )
                                     .join(', ')}
-                                className="inline-flex items-center gap-0.5 rounded border border-purple-400/50 bg-purple-950/90 px-1 font-mono text-[7px] font-bold text-purple-200"
+                                className="inline-flex items-center gap-0.5 rounded border border-amber-300/60 bg-amber-500/20 px-1 font-mono text-[7px] font-black text-amber-200"
                             >
                                 <Sparkles className="h-2 w-2 text-amber-300" />
-                                ÉQUIPE
+                                SYN
                             </span>
                         )}
                     </div>
@@ -185,7 +197,7 @@ export function ConquestHandCardTile({
 }
 
 // ============================================================================
-// 2. Jeton de Carte Révélée sur un Lieu Marvel
+// 2. Jeton Collector de Carte Révélée sur un Lieu Marvel
 // ============================================================================
 
 function RevealedLocationCardSlot({
@@ -202,52 +214,70 @@ function RevealedLocationCardSlot({
         boardCard.card.image_url
     );
     const pwMeta = REVEAL_POWER_METADATA[boardCard.revealPower];
-    const isBuffed = boardCard.effectivePower > boardCard.ovr;
-    const isDebuffed = boardCard.effectivePower < boardCard.ovr;
+    const powerDelta = boardCard.effectivePower - boardCard.ovr;
+    const isBuffed = powerDelta > 0;
+    const isDebuffed = powerDelta < 0;
 
     return (
         <motion.div
             layout
             initial={
                 justRevealed
-                    ? { rotateY: 180, scale: 0.78, opacity: 0 }
+                    ? { rotateY: 180, scale: 0.72, opacity: 0 }
                     : { scale: 0.9, opacity: 0 }
             }
             animate={{ rotateY: 0, scale: 1, opacity: 1 }}
-            transition={{ duration: 0.48, ease: 'easeOut' }}
+            transition={{ duration: 0.5, ease: 'easeOut' }}
             onClick={(e) => {
                 e.stopPropagation();
                 onInspect(boardCard.card);
             }}
             title={`${boardCard.card.name} — Base ${boardCard.ovr} OVR → ${boardCard.effectivePower} Puissance (${pwMeta.label} : ${pwMeta.shortDesc})`}
-            className="group relative h-[68px] sm:h-[76px] w-full overflow-hidden rounded-xl border border-white/25 bg-zinc-950 shadow-lg hover:border-amber-300/80 cursor-pointer"
+            className={`group relative h-[56px] sm:h-[60px] w-full overflow-hidden rounded-xl border-2 bg-zinc-950 shadow-[0_6px_16px_rgba(0,0,0,0.85)] hover:scale-[1.03] transition cursor-pointer ${
+                justRevealed
+                    ? 'border-amber-300 ring-2 ring-amber-300/60'
+                    : RARITY_FRAME_BORDER[boardCard.card.rarity]
+            }`}
         >
             <Image
                 src={img}
                 alt={boardCard.card.name}
                 fill
-                sizes="120px"
+                sizes="130px"
                 unoptimized
                 className="object-cover object-top"
             />
-            <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black via-black/75 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/30 to-black/25" />
 
-            {/* Badge Puissance Effective en direct (Haut-Droite) */}
-            <div
-                className={`absolute right-1 top-1 z-20 flex h-6 min-w-[26px] items-center justify-center rounded-full border px-1.5 font-comic-display text-xs font-black shadow ${
-                    isBuffed
-                        ? 'border-emerald-200 bg-emerald-500 text-slate-950'
-                        : isDebuffed
-                        ? 'border-red-200 bg-[#ec1d24] text-white'
-                        : 'border-white/80 bg-zinc-900/95 text-white'
-                }`}
-            >
-                {boardCard.effectivePower}
+            {/* Médaillon de Puissance Effective style Comics (Haut-Droite) */}
+            <div className="absolute right-1 top-1 z-20 flex items-center gap-0.5">
+                {powerDelta !== 0 && (
+                    <span
+                        className={`rounded px-1 font-mono text-[8px] font-black shadow ${
+                            isBuffed
+                                ? 'bg-emerald-950/95 text-emerald-300 border border-emerald-400/50'
+                                : 'bg-red-950/95 text-red-200 border border-red-400/50'
+                        }`}
+                    >
+                        {powerDelta > 0 ? `+${powerDelta}` : powerDelta}
+                    </span>
+                )}
+                <div
+                    className={`flex h-6 min-w-[26px] items-center justify-center rounded-md border-2 border-black px-1 font-comic-display text-xs font-black shadow-[2px_2px_0_#000] ${
+                        isBuffed
+                            ? 'bg-emerald-400 text-slate-950'
+                            : isDebuffed
+                            ? 'bg-[#ec1d24] text-white'
+                            : 'bg-white text-slate-950'
+                    }`}
+                >
+                    {boardCard.effectivePower}
+                </div>
             </div>
 
             {/* Icône Pouvoir de Révélation (Haut-Gauche) */}
             <div
-                className={`absolute left-1 top-1 z-20 flex h-5 w-5 items-center justify-center rounded-full border ${pwMeta.badgeClass}`}
+                className={`absolute left-1 top-1 z-20 flex h-5 w-5 items-center justify-center rounded-md border ${pwMeta.badgeClass}`}
             >
                 <RevealPowerMiniIcon
                     power={boardCard.revealPower}
@@ -255,15 +285,14 @@ function RevealedLocationCardSlot({
                 />
             </div>
 
-            {/* Badge Sprint Vitesse si déplacé ou armé */}
             {boardCard.hasMovedViaSpeed && (
-                <div className="absolute left-1 top-7 z-20 rounded bg-emerald-500/90 px-1 py-[1px] font-mono text-[7px] font-black uppercase text-slate-950">
-                    Sprint !
+                <div className="absolute left-7 top-1 z-20 rounded border border-black bg-emerald-400 px-1 py-[1px] font-mono text-[7px] font-black uppercase text-slate-950">
+                    Sprint
                 </div>
             )}
 
-            <div className="absolute inset-x-1 bottom-1 text-center">
-                <p className="truncate font-comic-display text-[10px] sm:text-[11px] font-black uppercase text-white leading-tight">
+            <div className="absolute inset-x-1.5 bottom-1 flex items-center justify-between">
+                <p className="truncate font-comic-display text-[10px] sm:text-[11px] font-black uppercase text-white drop-shadow-[0_2px_2px_#000] leading-tight">
                     {boardCard.card.name}
                 </p>
             </div>
@@ -272,7 +301,7 @@ function RevealedLocationCardSlot({
 }
 
 // ============================================================================
-// 3. Grande Colonne d'un Lieu Marvel (Adversaire en haut • Lieu • Joueur en bas)
+// 3. Grande Colonne Illustrée d'un Lieu Marvel (Décor Comics + Tug-of-War)
 // ============================================================================
 
 export function ConquestLocationColumn({
@@ -289,6 +318,7 @@ export function ConquestLocationColumn({
     onDeploySelectedHere,
     onUnstageCard,
     onInspectCard,
+    onInspectLocation,
 }: {
     location: ConquestLocationState;
     viewerSide: MatchSideKey;
@@ -303,6 +333,7 @@ export function ConquestLocationColumn({
     onDeploySelectedHere: () => void;
     onUnstageCard: (instanceId: string) => void;
     onInspectCard: (card: MarvelCard) => void;
+    onInspectLocation: (locId: LocationId) => void;
 }) {
     const locMeta = MARVEL_LOCATIONS[location.locationId];
 
@@ -354,6 +385,10 @@ export function ConquestLocationColumn({
     const iLead = myScore > oppScore;
     const oppLeads = oppScore > myScore;
 
+    const totalBoth = myScore + oppScore;
+    const myRatioPct =
+        totalBoth > 0 ? Math.round((myScore / totalBoth) * 100) : 50;
+
     const emptyOppSlots = Math.max(
         0,
         MAX_CARDS_PER_LOCATION - oppRevealed.length - opponentStagedCount
@@ -381,45 +416,60 @@ export function ConquestLocationColumn({
                     onDeploySelectedHere();
                 }
             }}
-            className={`relative flex flex-col justify-between rounded-3xl border-2 bg-zinc-950/90 backdrop-blur-md p-2.5 sm:p-3 transition-all ${
+            className={`group/loc relative flex flex-col justify-between overflow-hidden rounded-2xl border-[3px] border-black p-2.5 transition-all shadow-[0_18px_40px_rgba(0,0,0,0.85)] ${
                 isSelectionActive && canDropSelectedHere && !isTurnLocked
-                    ? 'border-emerald-400 ring-4 ring-emerald-400/35 shadow-[0_0_32px_rgba(16,185,129,0.35)] cursor-pointer'
+                    ? 'outline outline-[3px] outline-emerald-400 shadow-[0_0_34px_rgba(16,185,129,0.5)] cursor-pointer'
                     : iLead
-                    ? 'border-emerald-400/55 shadow-[0_12px_34px_rgba(16,185,129,0.16)]'
+                    ? 'outline outline-2 outline-emerald-400/75 shadow-[0_12px_34px_rgba(16,185,129,0.22)]'
                     : oppLeads
-                    ? 'border-[#ec1d24]/55 shadow-[0_12px_34px_rgba(236,29,36,0.16)]'
-                    : locMeta.borderClass
+                    ? 'outline outline-2 outline-[#ec1d24]/80 shadow-[0_12px_34px_rgba(236,29,36,0.22)]'
+                    : 'outline outline-1 outline-white/25'
             }`}
         >
             {/* ============================================================= */}
-            {/* ZONE ADVERSE (HAUT DU LIEU — MAX 4 CARTES)                     */}
+            {/* DÉCOR ILLUSTRÉ STYLE COMICS DU LIEU EN ARRIÈRE-PLAN INTÉGRAL   */}
             {/* ============================================================= */}
-            <div className="space-y-1.5">
+            <Image
+                src={locMeta.artworkUrl}
+                alt={locMeta.name}
+                fill
+                sizes="(max-width: 768px) 100vw, 33vw"
+                unoptimized
+                className="object-cover object-center opacity-60 transition-transform duration-700 group-hover/loc:scale-[1.03] pointer-events-none select-none"
+            />
+            {/* Vignette Comics + Trame Halftone Ben-Day subtile */}
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/75 via-black/30 to-black/80" />
+            <div className="pointer-events-none absolute inset-0 bg-comic-halftone opacity-40" />
+
+            {/* ============================================================= */}
+            {/* 1. ZONE ADVERSE (HAUT DU LIEU — MAX 4 CARTES)                 */}
+            {/* ============================================================= */}
+            <div className="relative z-10 space-y-1.5">
                 {/* Badges de Synergies Adverses */}
-                <div className="flex min-h-[20px] flex-wrap items-center justify-center gap-1">
+                <div className="flex min-h-[18px] flex-wrap items-center justify-center gap-1">
                     {oppSynergies.map((syn) => (
                         <span
                             key={syn.id}
-                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold ${
+                            className={`inline-flex items-center gap-1 rounded border border-black px-2 py-0.5 font-mono text-[9px] font-black uppercase shadow-[2px_2px_0_#000] ${
                                 syn.nullified
-                                    ? 'border-zinc-600 bg-zinc-900 text-zinc-500 line-through'
-                                    : 'border-red-400/60 bg-red-950/80 text-red-200'
+                                    ? 'bg-zinc-800 text-zinc-400 line-through'
+                                    : 'bg-[#ec1d24] text-white'
                             }`}
                         >
-                            <Sparkles className="h-2.5 w-2.5 text-amber-300" />
+                            <Sparkles className="h-2.5 w-2.5 text-yellow-200" />
                             {syn.name}{' '}
-                            {syn.nullified ? '(Coupé)' : `(+${oppSynBonus})`}
+                            {syn.nullified ? '(Coupé)' : `+${oppSynBonus}`}
                         </span>
                     ))}
                     {oppBaxter > 0 && (
-                        <span className="rounded-full border border-cyan-400/50 bg-cyan-950/80 px-2 py-0.5 font-mono text-[9px] font-bold text-cyan-200">
+                        <span className="rounded border border-black bg-cyan-400 px-2 py-0.5 font-mono text-[9px] font-black text-slate-950 shadow-[2px_2px_0_#000]">
                             Baxter +{oppBaxter}
                         </span>
                     )}
                 </div>
 
                 {/* Grille 2×2 des 4 emplacements adverses */}
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-1">
                     {oppRevealed.map((card) => (
                         <RevealedLocationCardSlot
                             key={card.instanceId}
@@ -432,16 +482,20 @@ export function ConquestLocationColumn({
                         />
                     ))}
 
+                    {/* Dos de carte Comics "DOSSIER SECRET" pour les cartes adverses face cachée */}
                     {Array.from({ length: opponentStagedCount }).map((_, i) => (
                         <motion.div
                             key={`opp-staged-${i}`}
                             initial={{ scale: 0.8, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}
-                            className="flex h-[68px] sm:h-[76px] w-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-red-400/60 bg-gradient-to-br from-red-950/80 via-zinc-900 to-black p-1 text-center shadow-inner"
+                            className="relative flex h-[56px] sm:h-[60px] w-full flex-col items-center justify-center overflow-hidden rounded-xl border-2 border-black bg-gradient-to-br from-[#ec1d24] via-red-900 to-zinc-950 p-1 text-center shadow-[3px_3px_0_#000]"
                         >
-                            <Flame className="h-5 w-5 text-[#ec1d24] animate-pulse" />
-                            <span className="mt-1 font-mono text-[8px] font-bold uppercase tracking-wider text-red-200">
-                                Face cachée
+                            <div className="bg-comic-halftone absolute inset-0 opacity-35" />
+                            <span className="marvel-brick relative z-10 rounded px-1.5 py-0.5 text-[10px] font-black tracking-tight">
+                                SECRET
+                            </span>
+                            <span className="relative z-10 mt-0.5 font-mono text-[8px] font-bold uppercase text-red-100">
+                                Prêt à révéler
                             </span>
                         </motion.div>
                     ))}
@@ -449,82 +503,134 @@ export function ConquestLocationColumn({
                     {Array.from({ length: emptyOppSlots }).map((_, i) => (
                         <div
                             key={`opp-empty-${i}`}
-                            className="h-[68px] sm:h-[76px] w-full rounded-xl border border-white/[0.06] bg-black/35"
+                            className="h-[56px] sm:h-[60px] w-full rounded-xl border border-white/20 bg-black/25 backdrop-blur-[1px]"
                         />
                     ))}
                 </div>
             </div>
 
             {/* ============================================================= */}
-            {/* MONUMENT CENTRAL DU LIEU MARVEL & DUEL DES SCORES              */}
+            {/* 2. CARTOUCHE COMICS DU LIEU MARVEL & DUEL DES SCORES          */}
             {/* ============================================================= */}
-            <div
-                className={`my-2.5 rounded-2xl border ${locMeta.borderClass} bg-gradient-to-b ${locMeta.headerGradient} p-2.5 text-center shadow-xl`}
-            >
-                {/* Score Adversaire (Haut) vs Ton Score (Bas) */}
-                <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <div
-                        title="Puissance totale adverse sur ce lieu"
-                        className={`inline-flex min-w-[54px] items-center justify-center gap-1 rounded-xl border px-2 py-0.5 font-comic-display text-sm sm:text-base font-black ${
-                            oppLeads
-                                ? 'border-red-300 bg-[#ec1d24] text-white shadow-[0_0_16px_rgba(236,29,36,0.7)]'
-                                : 'border-white/15 bg-black/65 text-zinc-300'
-                        }`}
-                    >
-                        {oppLeads && <Crown className="h-3.5 w-3.5 text-amber-200" />}
-                        <span>{oppScore}</span>
-                    </div>
+            <div className="relative z-10 my-1.5 overflow-hidden rounded-2xl border-[2.5px] border-black bg-zinc-950/92 shadow-[0_6px_0_rgba(0,0,0,0.65)]">
+                {/* Vignette panoramique nette de l'illustration Comics du Lieu */}
+                <div className="relative h-[52px] sm:h-[56px] w-full overflow-hidden border-b-2 border-black">
+                    <Image
+                        src={locMeta.artworkUrl}
+                        alt={locMeta.name}
+                        fill
+                        sizes="360px"
+                        unoptimized
+                        className="object-cover object-center"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-black/35" />
 
-                    <span
-                        className={`rounded-md border px-2 py-0.5 font-mono text-[9px] font-bold uppercase ${locMeta.badgeClass}`}
-                    >
-                        {locMeta.shortBadge}
+                    {/* Étiquette jaune classique de case de Comics (Haut-Gauche) */}
+                    <span className="absolute left-2 top-1.5 rounded-sm border border-black bg-amber-300 px-1.5 py-[1px] font-mono text-[8px] font-black uppercase tracking-wider text-slate-950 shadow-[2px_2px_0_#000]">
+                        {locMeta.regionTag}
                     </span>
 
-                    <div
-                        title="Ta puissance totale sur ce lieu"
-                        className={`inline-flex min-w-[54px] items-center justify-center gap-1 rounded-xl border px-2 py-0.5 font-comic-display text-sm sm:text-base font-black ${
-                            iLead
-                                ? 'border-emerald-200 bg-emerald-500 text-slate-950 shadow-[0_0_16px_rgba(16,185,129,0.75)]'
-                                : 'border-white/15 bg-black/65 text-zinc-200'
-                        }`}
+                    {/* Bouton Agrandir l'illustration du Lieu (Haut-Droite) */}
+                    <button
+                        type="button"
+                        data-zoom-location={location.locationId}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onInspectLocation(location.locationId);
+                        }}
+                        title="Voir le décor Comics du lieu en grand"
+                        className="absolute right-1.5 top-1.5 z-20 flex h-6 w-6 items-center justify-center rounded-md border border-black bg-black/80 text-amber-300 hover:bg-amber-300 hover:text-black transition cursor-pointer"
                     >
-                        {iLead && <Crown className="h-3.5 w-3.5 text-slate-950" />}
-                        <span>{myScore}</span>
+                        <Maximize2 className="h-3 w-3" />
+                    </button>
+
+                    {/* Nom du Lieu en typographie Comics */}
+                    <div className="absolute inset-x-2 bottom-1 flex items-end justify-between gap-2">
+                        <h3 className="truncate font-comic-display text-base sm:text-lg font-black uppercase tracking-wide text-white drop-shadow-[0_2px_3px_#000] leading-none">
+                            {locMeta.name}
+                        </h3>
+                        <span
+                            className={`shrink-0 rounded border border-black px-1.5 py-[1px] font-mono text-[8px] font-black uppercase shadow-[1px_1px_0_#000] ${locMeta.badgeClass}`}
+                        >
+                            {locMeta.shortBadge}
+                        </span>
                     </div>
                 </div>
 
-                <p className="font-mono text-[8px] uppercase tracking-widest text-zinc-400">
-                    {locMeta.regionTag}
-                </p>
-                <h3 className="font-comic-display text-base sm:text-lg font-black uppercase tracking-wide text-white leading-tight">
-                    {locMeta.name}
-                </h3>
-                <p className="mt-1 text-[11px] text-zinc-200 leading-snug">
-                    {locMeta.ruleText}
-                </p>
+                {/* Barre de Tug-of-War & Boucliers de Scores (Adversaire vs Toi) */}
+                <div className="px-2.5 py-1.5 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                        {/* Score Adversaire */}
+                        <div
+                            title="Puissance totale adverse sur ce lieu"
+                            className={`inline-flex min-w-[54px] items-center justify-center gap-1 rounded-lg border-2 border-black px-2 py-0.5 font-comic-display text-sm sm:text-base font-black shadow-[2px_2px_0_#000] ${
+                                oppLeads
+                                    ? 'bg-[#ec1d24] text-white'
+                                    : 'bg-zinc-800 text-zinc-300'
+                            }`}
+                        >
+                            {oppLeads && (
+                                <Crown className="h-3.5 w-3.5 text-amber-200" />
+                            )}
+                            <span>{oppScore}</span>
+                        </div>
+
+                        {/* Jauge dynamique d'équilibre des forces sur ce lieu */}
+                        <div className="flex-1 px-1">
+                            <div className="h-2.5 w-full overflow-hidden rounded-full border border-black bg-zinc-800 flex">
+                                <div
+                                    style={{ width: `${100 - myRatioPct}%` }}
+                                    className="h-full bg-gradient-to-r from-red-700 to-[#ec1d24] transition-all duration-500"
+                                />
+                                <div
+                                    style={{ width: `${myRatioPct}%` }}
+                                    className="h-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-500"
+                                />
+                            </div>
+                        </div>
+
+                        {/* Ton Score */}
+                        <div
+                            title="Ta puissance totale sur ce lieu"
+                            className={`inline-flex min-w-[54px] items-center justify-center gap-1 rounded-lg border-2 border-black px-2 py-0.5 font-comic-display text-sm sm:text-base font-black shadow-[2px_2px_0_#000] ${
+                                iLead
+                                    ? 'bg-emerald-400 text-slate-950'
+                                    : 'bg-zinc-800 text-zinc-300'
+                            }`}
+                        >
+                            {iLead && (
+                                <Crown className="h-3.5 w-3.5 text-slate-950" />
+                            )}
+                            <span>{myScore}</span>
+                        </div>
+                    </div>
+
+                    <p className="line-clamp-2 text-center text-[10px] font-medium text-zinc-200 leading-tight">
+                        {locMeta.ruleText}
+                    </p>
+                </div>
             </div>
 
             {/* ============================================================= */}
-            {/* ZONE DU JOUEUR (BAS DU LIEU — MAX 4 CARTES + EN ATTENTE)       */}
+            {/* 3. ZONE DU JOUEUR (BAS DU LIEU — MAX 4 CARTES + EN ATTENTE)   */}
             {/* ============================================================= */}
-            <div className="space-y-1.5">
-                {/* Indication de déploiement ou de restriction lorsque une carte est sélectionnée */}
+            <div className="relative z-10 space-y-1">
                 {isSelectionActive && !isTurnLocked && (
                     <div
-                        className={`rounded-xl border px-2 py-1 text-center font-mono text-[10px] font-bold ${
+                        className={`rounded-lg border-2 border-black px-2 py-0.5 text-center font-mono text-[10px] font-black uppercase shadow-[2px_2px_0_#000] ${
                             canDropSelectedHere
-                                ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-200'
-                                : 'border-red-400/50 bg-red-950/65 text-red-200'
+                                ? 'bg-emerald-400 text-slate-950'
+                                : 'bg-red-950 text-red-200'
                         }`}
                     >
                         {canDropSelectedHere ? (
-                            <span>+ Cliquer ou glisser ici pour déployer</span>
+                            <span>▼ Déployer sur {locMeta.name} ▼</span>
                         ) : (
                             <span className="inline-flex items-center justify-center gap-1">
                                 <Lock className="h-3 w-3 shrink-0" />
                                 <span className="truncate">
-                                    {dropRestrictionReason || 'Déploiement interdit'}
+                                    {dropRestrictionReason ||
+                                        'Déploiement interdit'}
                                 </span>
                             </span>
                         )}
@@ -532,7 +638,7 @@ export function ConquestLocationColumn({
                 )}
 
                 {/* Grille 2×2 des 4 emplacements alliés */}
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-1">
                     {myRevealed.map((card) => (
                         <RevealedLocationCardSlot
                             key={card.instanceId}
@@ -556,7 +662,7 @@ export function ConquestLocationColumn({
                                 key={staged.instanceId}
                                 initial={{ scale: 0.85, opacity: 0 }}
                                 animate={{ scale: 1, opacity: 1 }}
-                                className="relative h-[68px] sm:h-[76px] w-full overflow-hidden rounded-xl border-2 border-dashed border-amber-300/85 bg-zinc-900 shadow-[0_0_18px_rgba(251,191,36,0.3)]"
+                                className="relative h-[56px] sm:h-[60px] w-full overflow-hidden rounded-xl border-2 border-dashed border-amber-300 bg-zinc-950 shadow-[0_0_18px_rgba(251,191,36,0.4)]"
                             >
                                 <Image
                                     src={img}
@@ -564,11 +670,11 @@ export function ConquestLocationColumn({
                                     fill
                                     sizes="120px"
                                     unoptimized
-                                    className="object-cover object-top opacity-45 grayscale-[30%]"
+                                    className="object-cover object-top opacity-55"
                                 />
-                                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/60" />
+                                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-black/50" />
 
-                                <div className="absolute left-1 top-1 rounded-full border border-amber-300 bg-amber-500 px-1.5 py-[1px] font-comic-display text-[10px] font-black text-slate-950">
+                                <div className="absolute left-1 top-1 rounded border border-black bg-amber-300 px-1.5 py-[1px] font-comic-display text-[10px] font-black text-slate-950 shadow-[1px_1px_0_#000]">
                                     {staged.ovr}
                                 </div>
 
@@ -580,19 +686,19 @@ export function ConquestLocationColumn({
                                             onUnstageCard(staged.instanceId);
                                         }}
                                         title="Retirer et reprendre en main"
-                                        className="absolute right-1 top-1 z-20 flex h-5 w-5 items-center justify-center rounded-full bg-[#ec1d24] text-white hover:brightness-110 shadow cursor-pointer"
+                                        className="absolute right-1 top-1 z-20 flex h-5 w-5 items-center justify-center rounded-full border border-black bg-[#ec1d24] text-white hover:brightness-110 shadow cursor-pointer"
                                     >
                                         <RotateCcw className="h-2.5 w-2.5" />
                                     </button>
                                 )}
 
-                                <div className="absolute inset-x-1 bottom-1 text-center">
-                                    <span className="block rounded bg-amber-400/20 px-1 font-mono text-[8px] font-bold uppercase text-amber-200">
+                                <div className="absolute inset-x-1 bottom-0.5 text-center">
+                                    <span className="inline-block rounded-sm border border-black bg-amber-300 px-1 font-mono text-[7px] font-black uppercase text-slate-950">
                                         {isTurnLocked
-                                            ? 'Verrouillé'
-                                            : `T${currentTurn} • Cachée`}
+                                            ? 'VERROUILLÉ'
+                                            : `T${currentTurn} • CACHÉE`}
                                     </span>
-                                    <p className="mt-0.5 truncate font-comic-display text-[10px] font-black uppercase text-white">
+                                    <p className="truncate font-comic-display text-[10px] font-black uppercase text-white drop-shadow leading-tight">
                                         {staged.card.name}
                                     </p>
                                 </div>
@@ -603,37 +709,37 @@ export function ConquestLocationColumn({
                     {Array.from({ length: emptyMySlots }).map((_, i) => (
                         <div
                             key={`my-empty-${i}`}
-                            className={`h-[68px] sm:h-[76px] w-full rounded-xl border transition ${
+                            className={`h-[56px] sm:h-[60px] w-full rounded-xl border transition backdrop-blur-[1px] ${
                                 isSelectionActive &&
                                 canDropSelectedHere &&
                                 !isTurnLocked
-                                    ? 'border-dashed border-emerald-400/60 bg-emerald-500/10'
-                                    : 'border-white/[0.08] bg-black/35'
+                                    ? 'border-2 border-dashed border-emerald-300 bg-emerald-500/20'
+                                    : 'border-white/20 bg-black/25'
                             }`}
                         />
                     ))}
                 </div>
 
-                {/* Badges lumineux de Combo d'Équipe (+20 %) du Joueur */}
-                <div className="flex min-h-[22px] flex-wrap items-center justify-center gap-1 pt-0.5">
+                {/* Ruban lumineux de Combo d'Équipe (+20 %) du Joueur */}
+                <div className="flex min-h-[20px] flex-wrap items-center justify-center gap-1 pt-0.5">
                     {mySynergies.map((syn) => (
                         <span
                             key={syn.id}
-                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[9px] font-bold shadow ${
+                            className={`inline-flex items-center gap-1 rounded border-2 border-black px-2.5 py-0.5 font-mono text-[9px] font-black uppercase shadow-[2px_2px_0_#000] ${
                                 syn.nullified
-                                    ? 'border-zinc-600 bg-zinc-900 text-zinc-400 line-through'
-                                    : 'border-amber-300/85 bg-gradient-to-r from-purple-950 to-indigo-950 text-amber-200 shadow-[0_0_14px_rgba(251,191,36,0.35)]'
+                                    ? 'bg-zinc-800 text-zinc-400 line-through'
+                                    : 'bg-amber-300 text-slate-950'
                             }`}
                         >
-                            <Sparkles className="h-2.5 w-2.5 text-amber-300" />
+                            <Sparkles className="h-2.5 w-2.5 text-[#ec1d24]" />
                             {syn.name}{' '}
                             {syn.nullified
-                                ? '(Coupé par Tacticien)'
+                                ? '(Coupé)'
                                 : `+20 % (+${mySynBonus})`}
                         </span>
                     ))}
                     {myBaxter > 0 && (
-                        <span className="rounded-full border border-cyan-300/70 bg-cyan-950/85 px-2 py-0.5 font-mono text-[9px] font-bold text-cyan-200">
+                        <span className="rounded border-2 border-black bg-cyan-300 px-2 py-0.5 font-mono text-[9px] font-black text-slate-950 shadow-[2px_2px_0_#000]">
                             Baxter +{myBaxter}
                         </span>
                     )}

@@ -39,6 +39,7 @@ import {
     TURN_OVR_BUDGETS,
     unstageCardFromLocation,
 } from '@/services/conquest-engine';
+import { MARVEL_LOCATIONS } from '@/services/locations';
 import {
     ConquestHandCardTile,
     ConquestLocationColumn,
@@ -49,6 +50,7 @@ import {
     AIDifficulty,
     ArenaDeck,
     ConquestMatchState,
+    LocationId,
     MarvelCard,
     MatchSideKey,
     PlayableCamp,
@@ -69,6 +71,7 @@ import {
     Trophy,
     Users,
     Wrench,
+    X,
 } from 'lucide-react';
 
 function parseDifficulty(raw: string | null): AIDifficulty {
@@ -164,6 +167,9 @@ function ConquestBattleContent() {
     const [warningMsg, setWarningMsg] = useState<string | null>(null);
     const [copiedCode, setCopiedCode] = useState<boolean>(false);
     const [zoomedCard, setZoomedCard] = useState<MarvelCard | null>(null);
+    const [zoomedLocationId, setZoomedLocationId] = useState<LocationId | null>(
+        null
+    );
     const [mobileLogOpen, setMobileLogOpen] = useState<boolean>(false);
 
     const channelRef = useRef<RealtimeChannel | null>(null);
@@ -833,32 +839,44 @@ function ConquestBattleContent() {
             </header>
 
             {/* Corps principal : Plateau 3 Lieux Marvel + Journal des Révélations */}
-            <div className="mx-auto flex w-full max-w-[1460px] flex-1 gap-3 px-2 sm:px-4 py-3">
+            <div className="mx-auto flex w-full max-w-[1460px] flex-1 items-start gap-3 px-2 sm:px-4 py-2">
                 {/* ========================================================= */}
                 {/* PLATEAU CENTRAL : 3 COLONNES DE LIEUX + MAIN DE 6 CARTES   */}
                 {/* ========================================================= */}
-                <div className="relative flex-1 overflow-hidden rounded-3xl border-2 border-white/15 bg-zinc-950 shadow-2xl flex flex-col justify-between">
+                <div className="relative flex-1 overflow-hidden rounded-3xl border-[3px] border-black outline outline-1 outline-white/20 bg-zinc-950 shadow-[0_24px_70px_rgba(0,0,0,0.9)] flex flex-col justify-between">
                     <Image
                         src="/arena/battleworld.jpg"
                         alt="Arène Marvel"
                         fill
                         priority
                         unoptimized
-                        className="object-cover object-center opacity-35 pointer-events-none select-none"
+                        className="object-cover object-center opacity-30 pointer-events-none select-none"
                     />
-                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/80 via-black/45 to-black/90" />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/85 via-black/55 to-black/92" />
+                    <div className="pointer-events-none absolute inset-0 bg-comic-halftone opacity-25" />
 
-                    {/* Notifications animées */}
+                    {/* Notifications animées style Bulle / Cartouche Comics */}
                     <AnimatePresence>
                         {revealBanner && (
                             <motion.div
                                 key={revealBanner}
-                                initial={{ opacity: 0, y: -14, scale: 0.9 }}
-                                animate={{ opacity: 1, y: 0, scale: 1 }}
-                                exit={{ opacity: 0, y: -8 }}
-                                className="pointer-events-none absolute left-1/2 top-16 z-40 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-amber-300 bg-zinc-950/95 px-5 py-1.5 font-comic-display text-sm font-black uppercase tracking-wider text-amber-200 shadow-2xl"
+                                initial={{
+                                    opacity: 0,
+                                    y: -18,
+                                    scale: 0.85,
+                                    rotate: -2,
+                                }}
+                                animate={{
+                                    opacity: 1,
+                                    y: 0,
+                                    scale: 1,
+                                    rotate: -1,
+                                }}
+                                exit={{ opacity: 0, y: -10, scale: 0.9 }}
+                                className="pointer-events-none absolute left-1/2 top-14 z-40 flex -translate-x-1/2 -skew-x-6 items-center gap-2 whitespace-nowrap rounded-lg border-[3px] border-black bg-amber-300 px-5 py-1.5 font-comic-display text-base sm:text-lg font-black uppercase tracking-wider text-slate-950 shadow-[5px_5px_0_#000]"
                             >
-                                {revealBanner}
+                                <Swords className="h-4 w-4 text-[#ec1d24] shrink-0" />
+                                <span>{revealBanner.replace(/^⚡\s*/, '')}</span>
                             </motion.div>
                         )}
                     </AnimatePresence>
@@ -870,18 +888,18 @@ function ConquestBattleContent() {
                                 initial={{ opacity: 0, y: 10 }}
                                 animate={{ opacity: 1, y: 0 }}
                                 exit={{ opacity: 0, y: 6 }}
-                                className="pointer-events-none absolute left-1/2 bottom-44 z-40 -translate-x-1/2 flex items-center gap-2 rounded-xl border-2 border-red-400 bg-red-950/95 px-4 py-2 text-xs sm:text-sm font-bold text-red-100 shadow-2xl"
+                                className="pointer-events-none absolute left-1/2 bottom-40 z-40 -translate-x-1/2 flex items-center gap-2 rounded-xl border-[2.5px] border-black bg-[#ec1d24] px-4 py-2 text-xs sm:text-sm font-black uppercase text-white shadow-[4px_4px_0_#000]"
                             >
-                                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
+                                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-200" />
                                 <span>{warningMsg}</span>
                             </motion.div>
                         )}
                     </AnimatePresence>
 
-                    {/* 1. Bandeau HUD Supérieur : Adversaire + Compteur de Tour (1..5) + Lieux contrôlés */}
-                    <section className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-black/65 px-4 py-2.5 backdrop-blur-md">
+                    {/* 1. Bandeau HUD Supérieur style Comics : Adversaire + Timeline 5 Tours + Contrôle des Lieux */}
+                    <section className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-b-2 border-black bg-zinc-950/90 px-4 py-1.5 backdrop-blur-md">
                         <div className="flex items-center gap-2.5">
-                            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-red-400/50 bg-red-950/70 font-comic-display text-sm font-black text-red-200">
+                            <span className="marvel-brick inline-flex h-8 px-2.5 items-center justify-center rounded-md border-2 border-black text-sm font-black shadow-[2px_2px_0_#000]">
                                 VS
                             </span>
                             <div>
@@ -917,7 +935,7 @@ function ConquestBattleContent() {
                             </div>
                         </div>
 
-                        {/* Progression des 5 Tours & Budgets OVR */}
+                        {/* Timeline Comics des 5 Tours & Budgets OVR */}
                         <div className="flex items-center gap-1.5">
                             {[1, 2, 3, 4, 5].map((t) => {
                                 const b = TURN_OVR_BUDGETS[t];
@@ -926,27 +944,27 @@ function ConquestBattleContent() {
                                 return (
                                     <div
                                         key={t}
-                                        className={`rounded-xl border px-2.5 py-1 text-center font-mono transition ${
+                                        className={`rounded-lg border-2 border-black px-2.5 py-0.5 text-center font-mono transition ${
                                             isCurrent
-                                                ? 'border-amber-300 bg-amber-500/20 text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.3)]'
+                                                ? 'bg-amber-300 text-slate-950 shadow-[2px_2px_0_#000] scale-105'
                                                 : isPast
-                                                ? 'border-emerald-400/35 bg-emerald-950/40 text-emerald-300/80'
-                                                : 'border-white/10 bg-zinc-900/70 text-zinc-500'
+                                                ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
+                                                : 'bg-zinc-900 text-zinc-500'
                                         }`}
                                     >
-                                        <span className="block text-[9px] font-bold uppercase">
-                                            T{t}
+                                        <span className="block text-[8px] font-black uppercase">
+                                            Tour {t}
                                         </span>
                                         <span className="text-[10px] font-black">
-                                            {b === null ? '∞' : b}
+                                            {b === null ? '∞ OVR' : `${b} OVR`}
                                         </span>
                                     </div>
                                 );
                             })}
                         </div>
 
-                        {/* Score global de contrôle des 3 Lieux */}
-                        <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-zinc-900/90 px-3 py-1.5 font-mono text-xs">
+                        {/* Compteur de Lieux Contrôlés */}
+                        <div className="flex items-center gap-2 rounded-xl border-2 border-black bg-zinc-900 px-3 py-1 font-mono text-xs shadow-[2px_2px_0_#000]">
                             <Crown className="h-3.5 w-3.5 text-amber-300" />
                             <span>
                                 Lieux :{' '}
@@ -964,7 +982,7 @@ function ConquestBattleContent() {
                     {/* 2. Salle d'attente PvP (si un ami n'a pas encore rejoint le code 4 lettres) */}
                     {match.status === 'waiting_opponent' ? (
                         <div className="relative z-20 flex flex-1 flex-col items-center justify-center p-6 text-center">
-                            <div className="max-w-md rounded-3xl border-2 border-purple-400/60 bg-zinc-950/95 p-7 shadow-2xl space-y-4">
+                            <div className="max-w-md rounded-3xl border-[3px] border-black bg-zinc-950/95 p-7 shadow-[8px_8px_0_#000] outline outline-1 outline-white/20 space-y-4">
                                 <Users className="mx-auto h-12 w-12 text-amber-300" />
                                 <h2 className="font-comic-display text-2xl sm:text-3xl font-black uppercase text-white">
                                     Salon PvP Ouvert !
@@ -994,8 +1012,8 @@ function ConquestBattleContent() {
                             </div>
                         </div>
                     ) : (
-                        /* 3. LES 3 GRANDES COLONNES DE LIEUX MARVEL AU CENTRE */
-                        <section className="relative z-20 grid flex-1 grid-cols-1 md:grid-cols-3 gap-3 p-3 sm:p-4 items-stretch">
+                        /* 3. LES 3 GRANDES COLONNES DE LIEUX MARVEL ILLUSTRÉES AU CENTRE */
+                        <section className="relative z-20 grid flex-1 grid-cols-1 md:grid-cols-3 gap-3 p-2.5 sm:p-3.5 items-stretch">
                             {match.locations.map((loc) => {
                                 const myStagedHere = mySide.staged.filter(
                                     (s) => s.locationIndex === loc.index
@@ -1039,27 +1057,60 @@ function ConquestBattleContent() {
                                         }
                                         onUnstageCard={handleUnstageCard}
                                         onInspectCard={(c) => setZoomedCard(c)}
+                                        onInspectLocation={(locId) =>
+                                            setZoomedLocationId(locId)
+                                        }
                                     />
                                 );
                             })}
                         </section>
                     )}
 
-                    {/* 4. ZONE INFÉRIEURE : BUDGET OVR DU TOUR + MAIN DE 6 CARTES + BOUTON VALIDER LE TOUR */}
-                    <section className="relative z-20 border-t border-white/15 bg-black/80 px-3 sm:px-5 py-3 backdrop-blur-md space-y-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            {/* Jauge de Budget OVR du Tour courant */}
-                            <div className="flex flex-wrap items-center gap-2">
-                                <span className="rounded-xl border border-amber-400/60 bg-amber-950/80 px-3 py-1 font-comic-display text-sm sm:text-base font-black uppercase text-amber-200">
-                                    Tour {match.turn}/{MAX_CONQUEST_TURNS} • Budget :{' '}
-                                    {turnBudget === null
-                                        ? `${usedOvrThisTurn} / ILLIMITÉ`
-                                        : `${usedOvrThisTurn} / ${turnBudget} OVR`}
-                                </span>
+                    {/* 4. DOCK INFÉRIEUR : RÉACTEUR DE BUDGET OVR + MAIN 6 CARTES + BOUTON COMICS VALIDER */}
+                    <section className="relative z-20 border-t-2 border-black bg-zinc-950/95 px-3 sm:px-5 py-2.5 backdrop-blur-md space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            {/* Réacteur Visuel du Budget OVR du Tour */}
+                            <div className="flex flex-wrap items-center gap-3">
+                                <div className="flex items-center gap-2.5 rounded-xl border-2 border-black bg-zinc-900 px-3 py-1 shadow-[2px_2px_0_#000]">
+                                    <span className="font-comic-display text-sm sm:text-base font-black uppercase text-amber-300">
+                                        Tour {match.turn}/{MAX_CONQUEST_TURNS}
+                                    </span>
+                                    <div className="h-4 w-[1px] bg-white/15" />
+                                    <div className="min-w-[130px]">
+                                        <div className="flex items-center justify-between font-mono text-[10px] font-bold">
+                                            <span className="text-zinc-300">
+                                                Budget OVR
+                                            </span>
+                                            <span className="text-emerald-300">
+                                                {turnBudget === null
+                                                    ? `${usedOvrThisTurn} / ∞`
+                                                    : `${usedOvrThisTurn} / ${turnBudget}`}
+                                            </span>
+                                        </div>
+                                        <div className="mt-0.5 h-2 w-full overflow-hidden rounded-full border border-black bg-black">
+                                            <div
+                                                style={{
+                                                    width:
+                                                        turnBudget === null
+                                                            ? '100%'
+                                                            : `${Math.min(
+                                                                  100,
+                                                                  Math.round(
+                                                                      (usedOvrThisTurn /
+                                                                          turnBudget) *
+                                                                          100
+                                                                  )
+                                                              )}%`,
+                                                }}
+                                                className="h-full bg-gradient-to-r from-amber-400 via-orange-400 to-emerald-400 transition-all duration-300"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
 
                                 {remainingOvrBudget !== null && (
-                                    <span className="font-mono text-xs text-zinc-300">
-                                        Reste :{' '}
+                                    <span className="rounded-lg border border-white/10 bg-black/60 px-2.5 py-1 font-mono text-xs text-zinc-300">
+                                        Disponible :{' '}
                                         <strong className="text-emerald-300">
                                             {remainingOvrBudget} OVR
                                         </strong>
@@ -1067,14 +1118,13 @@ function ConquestBattleContent() {
                                 )}
 
                                 {selectedHandInstanceId && !isTurnLocked && (
-                                    <span className="font-mono text-xs text-amber-300">
-                                        → Clique sur l’un des 3 Lieux pour y poser ta
-                                        carte face cachée !
+                                    <span className="rounded-md border border-black bg-amber-300 px-2.5 py-0.5 font-mono text-[11px] font-black uppercase text-slate-950 shadow-[2px_2px_0_#000]">
+                                        → Clique sur un Lieu pour poser ta carte !
                                     </span>
                                 )}
                             </div>
 
-                            {/* Bouton VALIDER LE TOUR */}
+                            {/* Bouton Comics VALIDER LE TOUR */}
                             <button
                                 id="validate-turn-btn"
                                 type="button"
@@ -1084,18 +1134,18 @@ function ConquestBattleContent() {
                                     submittingTurn
                                 }
                                 onClick={() => void handleValidateTurn()}
-                                className={`inline-flex items-center gap-2 rounded-2xl border-2 px-5 py-2 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider transition-all ${
+                                className={`inline-flex items-center gap-2 rounded-xl border-[2.5px] border-black px-5 py-2 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider transition-all ${
                                     isTurnLocked || submittingTurn
-                                        ? 'border-sky-400/50 bg-sky-950/80 text-sky-200 cursor-wait'
+                                        ? 'bg-sky-900 text-sky-200 cursor-wait'
                                         : match.status !== 'in_progress'
-                                        ? 'border-zinc-700 bg-zinc-900 text-zinc-500 cursor-not-allowed'
-                                        : 'border-emerald-200 bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 shadow-[0_0_26px_rgba(16,185,129,0.65)] hover:scale-105 cursor-pointer'
+                                        ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                                        : 'bg-gradient-to-r from-emerald-400 to-amber-300 text-slate-950 shadow-[4px_4px_0_#000] hover:-translate-y-0.5 active:translate-y-0 cursor-pointer'
                                 }`}
                             >
                                 <CheckCircle2 className="h-4 w-4" />
                                 <span>
                                     {submittingTurn
-                                        ? 'Révélation en cours…'
+                                        ? 'Révélation…'
                                         : isTurnLocked
                                         ? 'Tour Validé — Attente adverse…'
                                         : `Valider le Tour ${match.turn}`}
@@ -1103,10 +1153,10 @@ function ConquestBattleContent() {
                             </button>
                         </div>
 
-                        {/* Main du joueur (6 cartes dès le départ, zéro RNG de pioche) */}
-                        <div className="flex items-center justify-center gap-2.5 sm:gap-3 overflow-x-auto pt-1 pb-1">
+                        {/* Main Collector du joueur (6 cartes dès le départ) */}
+                        <div className="flex items-center justify-center gap-2.5 sm:gap-3 overflow-x-auto pt-1 pb-0.5">
                             {mySide.hand.length === 0 ? (
-                                <p className="py-4 font-mono text-xs text-zinc-400">
+                                <p className="py-3 font-mono text-xs text-zinc-400">
                                     Toutes les cartes de ton escouade ont été déployées sur
                                     les Lieux !
                                 </p>
@@ -1148,42 +1198,45 @@ function ConquestBattleContent() {
                         </div>
                     </section>
 
-                    {/* 5. Écran de Fin de Partie (Fin du Tour 5) */}
+                    {/* 5. Écran de Fin de Partie style Couverture Comics avec les 3 Lieux illustrés */}
                     <AnimatePresence>
                         {match.status === 'finished' && (
                             <motion.div
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
                                 exit={{ opacity: 0 }}
-                                className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+                                className="absolute inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4"
                             >
                                 <motion.div
                                     initial={{ scale: 0.86, y: 16 }}
                                     animate={{ scale: 1, y: 0 }}
-                                    className="w-full max-w-md rounded-3xl border-2 border-amber-300/75 bg-zinc-950 p-6 text-center shadow-[0_0_60px_rgba(251,191,36,0.35)] space-y-4"
+                                    className="w-full max-w-lg rounded-3xl border-[3px] border-black outline outline-2 outline-amber-300/80 bg-zinc-950 p-6 text-center shadow-[0_0_70px_rgba(251,191,36,0.35)] space-y-4"
                                 >
-                                    <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-amber-300 bg-amber-500/20">
+                                    <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-black bg-amber-300 shadow-[4px_4px_0_#000]">
                                         {didViewerWin ? (
-                                            <Trophy className="h-9 w-9 text-amber-300" />
+                                            <Trophy className="h-9 w-9 text-slate-950" />
                                         ) : (
-                                            <Swords className="h-9 w-9 text-red-400" />
+                                            <Swords className="h-9 w-9 text-[#ec1d24]" />
                                         )}
                                     </div>
 
-                                    <h2 className="font-comic-display text-3xl font-black uppercase tracking-wide text-white">
+                                    <h2 className="font-comic-display text-3xl sm:text-4xl font-black uppercase tracking-wide text-white">
                                         {didViewerWin
-                                            ? 'Victoire Tactique !'
+                                            ? 'Victoire sur les Lieux !'
                                             : isDraw
                                             ? 'Égalité Cosmique !'
-                                            : 'Défaite sur les Lieux'}
+                                            : 'Défaite Tactique'}
                                     </h2>
 
                                     <p className="text-sm text-zinc-200 leading-relaxed">
                                         {match.winReason}
                                     </p>
 
-                                    <div className="grid grid-cols-3 gap-2 rounded-2xl border border-white/10 bg-zinc-900/90 p-3 font-mono text-xs">
+                                    {/* Miniatures Comics des 3 Lieux et verdict par lieu */}
+                                    <div className="grid grid-cols-3 gap-2.5">
                                         {match.locations.map((l) => {
+                                            const meta =
+                                                MARVEL_LOCATIONS[l.locationId];
                                             const mSc =
                                                 viewerSide === 'playerA'
                                                     ? l.playerAScore
@@ -1192,22 +1245,51 @@ function ConquestBattleContent() {
                                                 viewerSide === 'playerA'
                                                     ? l.playerBScore
                                                     : l.playerAScore;
+                                            const wonLoc = mSc > oSc;
+                                            const lostLoc = mSc < oSc;
                                             return (
-                                                <div key={l.index}>
-                                                    <span className="block text-[10px] text-zinc-400">
-                                                        Lieu {l.index + 1}
-                                                    </span>
-                                                    <strong
-                                                        className={
-                                                            mSc > oSc
-                                                                ? 'text-emerald-300'
-                                                                : mSc < oSc
-                                                                ? 'text-red-400'
-                                                                : 'text-zinc-200'
-                                                        }
-                                                    >
-                                                        {mSc} - {oSc}
-                                                    </strong>
+                                                <div
+                                                    key={l.index}
+                                                    className={`relative overflow-hidden rounded-2xl border-2 border-black p-2.5 shadow-[3px_3px_0_#000] ${
+                                                        wonLoc
+                                                            ? 'outline outline-2 outline-emerald-400'
+                                                            : lostLoc
+                                                            ? 'outline outline-2 outline-[#ec1d24]'
+                                                            : ''
+                                                    }`}
+                                                >
+                                                    <Image
+                                                        src={meta.artworkUrl}
+                                                        alt={meta.name}
+                                                        fill
+                                                        sizes="160px"
+                                                        unoptimized
+                                                        className="object-cover object-center opacity-50"
+                                                    />
+                                                    <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/60 to-black/50" />
+                                                    <div className="relative z-10 space-y-1">
+                                                        <span
+                                                            className={`inline-block rounded px-1.5 py-[1px] font-mono text-[8px] font-black uppercase ${
+                                                                wonLoc
+                                                                    ? 'bg-emerald-400 text-slate-950'
+                                                                    : lostLoc
+                                                                    ? 'bg-[#ec1d24] text-white'
+                                                                    : 'bg-zinc-700 text-zinc-200'
+                                                            }`}
+                                                        >
+                                                            {wonLoc
+                                                                ? 'Conquis'
+                                                                : lostLoc
+                                                                ? 'Perdu'
+                                                                : 'Égalité'}
+                                                        </span>
+                                                        <p className="truncate font-comic-display text-xs font-black uppercase text-white">
+                                                            {meta.name}
+                                                        </p>
+                                                        <p className="font-comic-display text-base font-black text-amber-300">
+                                                            {mSc} - {oSc}
+                                                        </p>
+                                                    </div>
                                                 </div>
                                             );
                                         })}
@@ -1229,15 +1311,15 @@ function ConquestBattleContent() {
                                                         );
                                                     }
                                                 }}
-                                                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#ec1d24] to-amber-500 px-5 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-lg cursor-pointer"
+                                                className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#ec1d24] to-amber-500 px-5 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000] cursor-pointer"
                                             >
                                                 <RotateCcw className="h-4 w-4" />
-                                                <span>Rejouer</span>
+                                                <span>Nouvelle Conquête</span>
                                             </button>
                                         ) : (
                                             <Link
                                                 href="/arena"
-                                                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#ec1d24] to-amber-500 px-5 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-lg"
+                                                className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#ec1d24] to-amber-500 px-5 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000]"
                                             >
                                                 <Users className="h-4 w-4" />
                                                 <span>Nouveau Salon PvP</span>
@@ -1265,8 +1347,8 @@ function ConquestBattleContent() {
                     className={`${
                         mobileLogOpen
                             ? 'fixed inset-x-3 bottom-3 top-20 z-50 flex'
-                            : 'hidden xl:flex'
-                    } w-auto xl:w-[310px] shrink-0 flex-col rounded-3xl border border-white/15 bg-zinc-950/95 p-4 shadow-2xl`}
+                            : 'hidden xl:flex xl:max-h-[750px] xl:sticky xl:top-28'
+                    } w-auto xl:w-[310px] shrink-0 flex-col rounded-3xl border-[2.5px] border-black outline outline-1 outline-white/15 bg-zinc-950/95 p-4 shadow-2xl`}
                 >
                     <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2.5">
                         <div className="flex items-center gap-2">
@@ -1313,9 +1395,9 @@ function ConquestBattleContent() {
                                 const isMine = entry.side === viewerSide;
                                 const tone =
                                     entry.type === 'synergy'
-                                        ? 'border-purple-400/55 bg-purple-950/65 text-purple-100'
+                                        ? 'border-amber-300/60 bg-amber-950/45 text-amber-100'
                                         : entry.type === 'power'
-                                        ? 'border-amber-400/50 bg-amber-950/50 text-amber-100'
+                                        ? 'border-purple-400/50 bg-purple-950/50 text-purple-100'
                                         : entry.type === 'move'
                                         ? 'border-emerald-400/55 bg-emerald-950/55 text-emerald-100'
                                         : entry.type === 'reveal'
@@ -1349,6 +1431,73 @@ function ConquestBattleContent() {
                 quantity={1}
                 onClose={() => setZoomedCard(null)}
             />
+
+            {/* Modale Plein Écran d'Inspection Comics d'un Lieu Marvel */}
+            <AnimatePresence>
+                {zoomedLocationId && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        onClick={() => setZoomedLocationId(null)}
+                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4"
+                    >
+                        <motion.div
+                            initial={{ scale: 0.88, y: 16 }}
+                            animate={{ scale: 1, y: 0 }}
+                            exit={{ scale: 0.9, y: 10 }}
+                            onClick={(e) => e.stopPropagation()}
+                            className="relative w-full max-w-sm overflow-hidden rounded-3xl border-[4px] border-black outline outline-2 outline-amber-300 bg-zinc-950 shadow-[10px_10px_0_#000]"
+                        >
+                            <button
+                                type="button"
+                                onClick={() => setZoomedLocationId(null)}
+                                className="absolute right-3 top-3 z-30 flex h-8 w-8 items-center justify-center rounded-full border-2 border-black bg-amber-300 text-slate-950 shadow-[2px_2px_0_#000] cursor-pointer"
+                            >
+                                <X className="h-4 w-4" />
+                            </button>
+
+                            <div className="relative aspect-[3/4] w-full">
+                                <Image
+                                    src={
+                                        MARVEL_LOCATIONS[zoomedLocationId]
+                                            .artworkUrl
+                                    }
+                                    alt={
+                                        MARVEL_LOCATIONS[zoomedLocationId].name
+                                    }
+                                    fill
+                                    sizes="400px"
+                                    unoptimized
+                                    className="object-cover"
+                                />
+                                <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black via-black/80 to-transparent" />
+
+                                <div className="absolute inset-x-4 bottom-4 space-y-2">
+                                    <span className="inline-block rounded-sm border border-black bg-amber-300 px-2 py-0.5 font-mono text-[10px] font-black uppercase tracking-wider text-slate-950 shadow-[2px_2px_0_#000]">
+                                        {
+                                            MARVEL_LOCATIONS[zoomedLocationId]
+                                                .regionTag
+                                        }
+                                    </span>
+                                    <h3 className="font-comic-display text-3xl font-black uppercase text-white drop-shadow-[0_3px_4px_#000]">
+                                        {
+                                            MARVEL_LOCATIONS[zoomedLocationId]
+                                                .name
+                                        }
+                                    </h3>
+                                    <p className="rounded-xl border-2 border-black bg-zinc-950/90 p-3 text-xs sm:text-sm font-semibold text-zinc-100 shadow-[3px_3px_0_#000]">
+                                        {
+                                            MARVEL_LOCATIONS[zoomedLocationId]
+                                                .ruleText
+                                        }
+                                    </p>
+                                </div>
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
         </div>
     );
 }

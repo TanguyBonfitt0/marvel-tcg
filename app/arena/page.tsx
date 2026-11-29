@@ -779,27 +779,43 @@ export default function ConquestArenaHubPage() {
                             </h2>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             {ALL_LOCATION_IDS.map((locId) => {
                                 const loc = MARVEL_LOCATIONS[locId];
                                 return (
                                     <div
                                         key={loc.id}
-                                        className={`rounded-xl border ${loc.borderClass} bg-zinc-900/75 p-3`}
+                                        className="group relative overflow-hidden rounded-2xl border-2 border-black outline outline-1 outline-white/15 bg-zinc-950 shadow-[4px_4px_0_#000]"
                                     >
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="font-comic-display text-sm font-black uppercase text-white">
-                                                {loc.name}
+                                        <div className="relative h-24 w-full overflow-hidden border-b-2 border-black">
+                                            <Image
+                                                src={loc.artworkUrl}
+                                                alt={loc.name}
+                                                fill
+                                                sizes="320px"
+                                                unoptimized
+                                                className="object-cover object-center transition-transform duration-500 group-hover:scale-105"
+                                            />
+                                            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent" />
+                                            <span className="absolute left-2 top-2 rounded-sm border border-black bg-amber-300 px-1.5 py-[1px] font-mono text-[8px] font-black uppercase text-slate-950 shadow-[1px_1px_0_#000]">
+                                                {loc.regionTag}
                                             </span>
-                                            <span
-                                                className={`rounded border px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase ${loc.badgeClass}`}
-                                            >
-                                                {loc.shortBadge}
-                                            </span>
+                                            <div className="absolute inset-x-2.5 bottom-1.5 flex items-end justify-between gap-2">
+                                                <span className="font-comic-display text-base font-black uppercase text-white drop-shadow-[0_2px_2px_#000]">
+                                                    {loc.name}
+                                                </span>
+                                                <span
+                                                    className={`shrink-0 rounded border border-black px-1.5 py-0.5 font-mono text-[8px] font-black uppercase ${loc.badgeClass}`}
+                                                >
+                                                    {loc.shortBadge}
+                                                </span>
+                                            </div>
                                         </div>
-                                        <p className="mt-1 text-[11px] text-zinc-300 leading-snug">
-                                            {loc.ruleText}
-                                        </p>
+                                        <div className="p-2.5">
+                                            <p className="text-[11px] text-zinc-200 leading-snug">
+                                                {loc.ruleText}
+                                            </p>
+                                        </div>
                                     </div>
                                 );
                             })}
