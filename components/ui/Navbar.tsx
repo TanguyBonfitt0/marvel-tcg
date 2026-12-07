@@ -15,6 +15,7 @@ import {
     Swords,
     Users,
 } from 'lucide-react';
+import { DoomsdayNavbarStrip } from '@/components/doomsday/DoomsdayClock';
 
 interface NavbarProps {
     username?: string | null;
@@ -119,9 +120,12 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
     ];
 
     return (
-        <header className="sticky top-0 z-40 border-b border-white/10 bg-[#07080c]/90 backdrop-blur-xl">
-            {/* Fine ligne lumineuse supérieure style comic / Stark HUD */}
-            <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#ec1d24] to-transparent opacity-85" />
+        <header className="sticky top-0 z-40 border-b border-emerald-500/20 bg-[#040906]/92 backdrop-blur-xl">
+            {/* Bandeau Doomsday Clock en direct jusqu'au 16 décembre */}
+            <DoomsdayNavbarStrip />
+
+            {/* Fine ligne lumineuse supérieure style comic / Armure de Doom */}
+            <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#22c55e] to-transparent opacity-85" />
 
             <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
                 <div className="flex items-center gap-4 sm:gap-7">
@@ -137,8 +141,8 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
                             <span className="font-comic-display text-lg sm:text-xl font-extrabold tracking-wider text-white">
                                 TCG
                             </span>
-                            <span className="font-mono text-[9px] font-bold tracking-[0.2em] text-zinc-400">
-                                SÉRIE 01
+                            <span className="font-mono text-[9px] font-extrabold tracking-[0.22em] text-[#4ade80]">
+                                DOOMSDAY
                             </span>
                         </div>
                     </Link>
@@ -163,14 +167,14 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
                                     href={item.href}
                                     className={`relative flex items-center gap-1.5 sm:gap-2 rounded-lg px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold tracking-wide transition-all ${
                                         active
-                                            ? 'bg-white/[0.08] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
-                                            : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100'
+                                            ? 'bg-emerald-500/[0.12] text-white shadow-[inset_0_1px_0_rgba(134,239,172,0.2)]'
+                                            : 'text-zinc-400 hover:bg-emerald-500/[0.06] hover:text-zinc-100'
                                     }`}
                                 >
                                     <Icon
                                         className={`w-4 h-4 shrink-0 ${
                                             active
-                                                ? 'text-[#ec1d24]'
+                                                ? 'text-[#4ade80]'
                                                 : 'text-zinc-400'
                                         }`}
                                     />
@@ -181,14 +185,14 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
                                     {badgeCount > 0 && (
                                         <span
                                             title={`${badgeCount} offre(s) d'échange reçue(s)`}
-                                            className="inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-[#ec1d24] px-1 font-mono text-[10px] font-extrabold text-white shadow-[0_0_10px_rgba(236,29,36,0.75)]"
+                                            className="inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-[#16a34a] px-1 font-mono text-[10px] font-extrabold text-white shadow-[0_0_10px_rgba(34,197,94,0.75)]"
                                         >
                                             {badgeCount}
                                         </span>
                                     )}
 
                                     {active && (
-                                        <span className="absolute inset-x-2.5 -bottom-[13px] h-[2px] bg-[#ec1d24] shadow-[0_0_10px_#ec1d24]" />
+                                        <span className="absolute inset-x-2.5 -bottom-[13px] h-[2px] bg-[#22c55e] shadow-[0_0_10px_#22c55e]" />
                                     )}
                                 </Link>
                             );
@@ -215,8 +219,8 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
                             </div>
 
                             {username && (
-                                <div className="hidden lg:flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-xs font-medium text-zinc-300">
-                                    <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
+                                <div className="hidden lg:flex items-center gap-1.5 rounded-lg border border-emerald-500/20 bg-emerald-950/25 px-2.5 py-1.5 text-xs font-medium text-zinc-200">
+                                    <ShieldCheck className="w-3.5 h-3.5 text-[#4ade80]" />
                                     <span className="max-w-[120px] truncate">
                                         {username}
                                     </span>
@@ -228,7 +232,7 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
                                 type="button"
                                 onClick={handleLogout}
                                 title="Déconnexion du QG"
-                                className="rounded-lg border border-white/10 bg-white/[0.04] hover:bg-[#ec1d24]/20 hover:border-[#ec1d24]/40 p-2 text-zinc-400 hover:text-white transition cursor-pointer"
+                                className="rounded-lg border border-white/10 bg-white/[0.04] hover:bg-emerald-500/20 hover:border-emerald-400/40 p-2 text-zinc-400 hover:text-white transition cursor-pointer"
                             >
                                 <LogOut className="w-4 h-4" />
                             </button>
@@ -237,7 +241,7 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
                         <Link
                             id="navbar-login-link"
                             href="/login"
-                            className="inline-flex items-center gap-2 rounded-lg bg-[#ec1d24] hover:bg-red-500 px-4 py-2 font-comic-display text-sm font-bold tracking-wider text-white shadow-[0_4px_16px_rgba(236,29,36,0.35)] transition"
+                            className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-gradient-to-r from-[#15803d] to-[#16a34a] hover:from-[#16a34a] hover:to-[#22c55e] px-4 py-2 font-comic-display text-sm font-black tracking-wider text-white shadow-[3px_3px_0_#000000] transition"
                         >
                             <span>Connexion Agent</span>
                         </Link>

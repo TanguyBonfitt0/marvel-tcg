@@ -37,9 +37,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'MARVEL TCG — Boosters Officiels & Album Collector',
+  title: 'MARVEL TCG : DOOMSDAY — Compte à Rebours 16 Décembre & Boosters Comics',
   description:
-    'Déchire de véritables boosters métallisés Marvel, collectionne les héros et vilains iconiques en édition holographique et forge tes doublons au QG S.H.I.E.L.D.',
+    'Édition spéciale Avengers : Doomsday (16 décembre). Suis la Doomsday Clock en direct, déchire de véritables boosters métallisés Marvel Comics et prépare ton escouade face à Fatalis.',
   icons: {
     icon: '/marvel.ico',
     shortcut: '/favicon.ico',
@@ -56,7 +56,7 @@ export default function RootLayout({
       lang="fr"
       className={`dark ${anton.variable} ${barlowCondensed.variable} ${jakarta.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="bg-[#07080c] text-zinc-100 antialiased min-h-screen selection:bg-[#ec1d24] selection:text-white">
+      <body className="bg-[#040906] text-zinc-100 antialiased min-h-screen selection:bg-[#16a34a] selection:text-white">
         {children}
       </body>
     </html>

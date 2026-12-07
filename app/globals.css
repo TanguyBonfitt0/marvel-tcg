@@ -10,13 +10,19 @@
 :root {
   --marvel-red: #ec1d24;
   --marvel-red-dark: #9e0e13;
+  --doom-emerald: #16a34a;
+  --doom-emerald-dark: #052e16;
+  --doom-neon: #22c55e;
+  --doom-glow: #4ade80;
+  --doom-chartreuse: #a3e635;
+  --doom-titanium: #cbd5e1;
   --stark-gold: #f59e0b;
   --uru-gold: #fbbf24;
   --shield-cobalt: #0ea5e9;
   --gamma-emerald: #10b981;
-  --vault-obsidian: #07080c;
-  --vault-panel: #0e1118;
-  --vault-steel: #171c28;
+  --vault-obsidian: #040906;
+  --vault-panel: #08130c;
+  --vault-steel: #0f2116;
 }
 
 @layer base {
@@ -29,7 +35,7 @@
   }
 }
 
-/* Typographie iconique bloc MARVEL */
+/* Typographie iconique bloc MARVEL (fidèle à l'affiche Marvel Studios) */
 .marvel-brick {
   font-family: var(--font-marvel-logo), Impact, sans-serif;
   background-color: #ec1d24;
@@ -39,7 +45,22 @@
   text-transform: uppercase;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 4px 14px rgba(236, 29, 36, 0.4);
+    0 4px 14px rgba(0, 0, 0, 0.55);
+}
+
+/* Plaque métallisée verte AVENGERS : DOOMSDAY */
+.doomsday-brick {
+  font-family: var(--font-display), sans-serif;
+  background: linear-gradient(180deg, #14532d 0%, #052e16 100%);
+  color: #4ade80;
+  border: 1.5px solid #000000;
+  letter-spacing: 0.26em;
+  line-height: 1;
+  text-transform: uppercase;
+  font-weight: 900;
+  box-shadow:
+    inset 0 1px 0 rgba(134, 239, 172, 0.35),
+    2.5px 2.5px 0 #000000;
 }
 
 .font-comic-display {
@@ -48,25 +69,40 @@
   letter-spacing: 0.02em;
 }
 
-/* Trame comics Ben-Day subtile (Halftone) */
+/* Trame comics Ben-Day subtile teintée Doomsday (Halftone) */
 .bg-comic-halftone {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(134, 239, 172, 0.085) 1px, transparent 1px);
   background-size: 10px 10px;
 }
 
-.bg-comic-halftone-red {
-  background-image: radial-gradient(rgba(236, 29, 36, 0.16) 1.25px, transparent 1.25px);
+.bg-comic-halftone-doom {
+  background-image: radial-gradient(rgba(34, 197, 94, 0.2) 1.25px, transparent 1.25px);
   background-size: 9px 9px;
 }
 
-/* Texture métal brossé Stark / S.H.I.E.L.D. */
+.bg-comic-halftone-red {
+  background-image: radial-gradient(rgba(34, 197, 94, 0.18) 1.25px, transparent 1.25px);
+  background-size: 9px 9px;
+}
+
+/* Texture métal brossé Armure de Fatalis / Citadelle Latvérienne */
 .surface-vault {
   background:
-    linear-gradient(165deg, rgba(26, 31, 44, 0.92) 0%, rgba(12, 15, 22, 0.97) 100%);
+    linear-gradient(165deg, rgba(15, 34, 22, 0.94) 0%, rgba(5, 12, 8, 0.98) 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.07),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.65),
-    0 20px 45px -15px rgba(0, 0, 0, 0.75);
+    inset 0 1px 0 rgba(134, 239, 172, 0.11),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.72),
+    0 20px 45px -15px rgba(0, 0, 0, 0.82);
+}
+
+/* Case Comics Encrée Spéciale Doomsday */
+.surface-comic-doom {
+  background:
+    linear-gradient(168deg, rgba(17, 40, 26, 0.96) 0%, rgba(5, 12, 8, 0.99) 100%);
+  border: 2.5px solid #000000;
+  box-shadow:
+    inset 0 1px 0 rgba(134, 239, 172, 0.18),
+    6px 6px 0 #000000;
 }
 
 /* ==========================================================================

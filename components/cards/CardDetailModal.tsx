@@ -136,7 +136,7 @@ export function CardDetailModal({
                             {/* Barres détaillées */}
                             <div className="space-y-2.5 rounded-xl border border-white/10 bg-black/35 p-4">
                                 <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-300">
-                                    <Shield className="w-3.5 h-3.5 text-[#ec1d24]" />
+                                    <Shield className="w-3.5 h-3.5 text-[#4ade80]" />
                                     Évaluation Biométrique S.H.I.E.L.D.
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">

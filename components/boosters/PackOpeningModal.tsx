@@ -92,20 +92,20 @@ function MarvelCardBack({
                     ? { duration: 1.8, repeat: Infinity, ease: 'easeInOut' }
                     : undefined
             }
-            className={`group relative w-full min-h-[380px] rounded-2xl border-2 ${edgeClass} bg-gradient-to-br from-[#171c28] via-[#0b0e15] to-[#06070b] p-3 transition-transform duration-300 hover:-translate-y-2 hover:scale-[1.03] cursor-pointer overflow-hidden flex flex-col justify-between`}
+            className={`group relative w-full min-h-[380px] rounded-2xl border-2 ${edgeClass} bg-gradient-to-br from-[#102417] via-[#07110b] to-[#030704] p-3 transition-transform duration-300 hover:-translate-y-2 hover:scale-[1.03] cursor-pointer overflow-hidden flex flex-col justify-between`}
         >
-            <div className="pointer-events-none absolute inset-0 bg-comic-halftone-red opacity-45" />
+            <div className="pointer-events-none absolute inset-0 bg-comic-halftone-doom opacity-45" />
             {isMythic && (
                 <div className="pointer-events-none absolute inset-0 comic-speedlines opacity-55" />
             )}
-            <div className="pointer-events-none absolute inset-3 rounded-xl border border-white/10" />
+            <div className="pointer-events-none absolute inset-3 rounded-xl border border-emerald-400/15" />
 
             <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                <div className="h-full w-1/2 bg-gradient-to-r from-transparent via-white/20 to-transparent animate-foil-sweep" />
+                <div className="h-full w-1/2 bg-gradient-to-r from-transparent via-emerald-200/20 to-transparent animate-foil-sweep" />
             </div>
 
-            <div className="relative z-10 flex w-full items-center justify-between font-mono text-[9px] font-bold tracking-widest text-zinc-400">
-                <span>SÉRIE 01</span>
+            <div className="relative z-10 flex w-full items-center justify-between font-mono text-[9px] font-bold tracking-widest text-emerald-300/75">
+                <span>DOOMSDAY • 16.12</span>
                 {isMythic ? (
                     <span className="inline-flex items-center gap-1 rounded bg-[#ec1d24] px-1.5 py-0.5 text-[8px] font-black text-yellow-200 shadow-[0_0_12px_#ec1d24]">
                         <Zap className="w-2.5 h-2.5" />
@@ -133,27 +133,27 @@ function MarvelCardBack({
                               ? 'border-amber-300/80 bg-gradient-to-b from-amber-500/30 to-black/90 shadow-[0_0_34px_rgba(251,191,36,0.55)]'
                               : isEpic
                                 ? 'border-purple-400/75 bg-gradient-to-b from-purple-600/30 to-black/90 shadow-[0_0_30px_rgba(168,85,247,0.45)]'
-                                : 'border-[#ec1d24]/50 bg-gradient-to-b from-[#ec1d24]/20 to-black/90 shadow-[0_0_30px_rgba(236,29,36,0.3)]'
+                                : 'border-emerald-400/55 bg-gradient-to-b from-emerald-500/25 to-black/90 shadow-[0_0_30px_rgba(34,197,94,0.32)]'
                     } transition-transform duration-300 group-hover:scale-110`}
                 >
-                    <div className="absolute inset-2 rounded-full border border-white/20" />
+                    <div className="absolute inset-2 rounded-full border border-emerald-200/20" />
                     <div className="flex flex-col items-center">
                         <span className="marvel-brick px-3 py-1 text-2xl">
                             MARVEL
                         </span>
-                        <span className="mt-1 font-comic-display text-xs font-black tracking-[0.25em] text-zinc-200">
-                            TRADING CARDS
+                        <span className="mt-1 font-comic-display text-xs font-black tracking-[0.25em] text-emerald-300">
+                            DOOMSDAY
                         </span>
                     </div>
                 </div>
 
-                <span className="mt-5 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-200 group-hover:bg-[#ec1d24] group-hover:border-[#ec1d24] group-hover:text-white transition">
+                <span className="mt-5 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/[0.08] px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-200 group-hover:bg-[#16a34a] group-hover:border-[#22c55e] group-hover:text-white transition">
                     Cliquer pour retourner
                 </span>
             </div>
 
             <div className="relative z-10 flex w-full items-center justify-center font-mono text-[8px] tracking-[0.22em] text-zinc-500">
-                OFFICIAL COLLECTOR EDITION
+                AVENGERS : DOOMSDAY EDITION
             </div>
         </motion.button>
     );
@@ -507,7 +507,7 @@ function PackOpeningCeremonyInner({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 overflow-y-auto bg-[#05060a]/95 backdrop-blur-xl"
+            className="fixed inset-0 z-50 overflow-y-auto bg-[#030704]/95 backdrop-blur-xl"
         >
             {/* Animation plein écran Légendaire / Mythique */}
             <AnimatePresence>
@@ -663,11 +663,11 @@ function PackOpeningCeremonyInner({
                                         onClick={handleTearPack}
                                         className="absolute -inset-x-5 top-5 z-40 flex items-center justify-between cursor-pointer group"
                                     >
-                                        <span className="rounded-full bg-[#ec1d24] p-1.5 text-white shadow-[0_0_16px_#ec1d24] transition-transform group-hover:scale-110">
+                                        <span className="rounded-full border border-black bg-[#16a34a] p-1.5 text-white shadow-[0_0_16px_#22c55e] transition-transform group-hover:scale-110">
                                             <Scissors className="w-3.5 h-3.5" />
                                         </span>
-                                        <div className="mx-2 flex-1 border-t-2 border-dashed border-amber-300/90 shadow-[0_0_10px_rgba(251,191,36,0.8)]" />
-                                        <span className="rounded bg-black/85 border border-amber-300/50 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-amber-200">
+                                        <div className="mx-2 flex-1 border-t-2 border-dashed border-[#a3e635]/90 shadow-[0_0_10px_rgba(163,230,53,0.8)]" />
+                                        <span className="rounded bg-black/85 border border-[#a3e635]/50 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-[#ecfccb]">
                                             Déchirer ici
                                         </span>
                                     </div>

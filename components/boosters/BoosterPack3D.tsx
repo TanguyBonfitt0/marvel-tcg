@@ -196,14 +196,14 @@ export function FoilBoosterVisual({
                                 <span className="mr-1 font-mono text-[7px] font-bold uppercase tracking-widest text-white/85 drop-shadow">
                                     TEAR ▸
                                 </span>
-                                <div className="h-2.5 w-2 bg-[#07080c] [clip-path:polygon(100%_0,0_50%,100%_100%)]" />
+                                <div className="h-2.5 w-2 bg-[#040906] [clip-path:polygon(100%_0,0_50%,100%_100%)]" />
                             </div>
 
                             {/* CONTENU IMPRIMÉ SUR LE SACHET AVANT */}
                             <div className="relative z-20 flex h-full flex-col justify-between px-4 py-3.5">
                                 {/* En-tête officiel MARVEL TCG */}
                                 <div className="flex flex-col items-center text-center">
-                                    <div className="rounded border border-white/25 bg-black/70 px-2 py-0.5 font-mono text-[8px] font-bold tracking-[0.2em] text-zinc-100 backdrop-blur-sm">
+                                    <div className="rounded border border-emerald-300/35 bg-black/75 px-2 py-0.5 font-mono text-[8px] font-bold tracking-[0.2em] text-emerald-100 backdrop-blur-sm">
                                         {vis.editionTag}
                                     </div>
 
@@ -211,7 +211,7 @@ export function FoilBoosterVisual({
                                         <span className="marvel-brick px-2.5 py-0.5 text-2xl tracking-tight">
                                             MARVEL
                                         </span>
-                                        <span className="rounded bg-black/85 border border-white/30 px-1.5 py-0.5 font-comic-display text-sm font-black tracking-widest text-white">
+                                        <span className="rounded bg-black/85 border border-emerald-400/40 px-1.5 py-0.5 font-comic-display text-sm font-black tracking-widest text-[#4ade80]">
                                             TCG
                                         </span>
                                     </div>
@@ -224,10 +224,10 @@ export function FoilBoosterVisual({
                                 <div className="space-y-2">
                                     <div className="flex items-end justify-between gap-2">
                                         <div className="min-w-0">
-                                            <span className="inline-block rounded-sm bg-[#ec1d24] px-1.5 py-[1px] font-mono text-[8px] font-bold uppercase tracking-wider text-white shadow">
+                                            <span className="inline-block rounded-sm border border-black bg-[#16a34a] px-1.5 py-[1px] font-mono text-[8px] font-bold uppercase tracking-wider text-white shadow-[1.5px_1.5px_0_#000]">
                                                 {vis.guaranteeBadge}
                                             </span>
-                                            <h3 className="mt-1 font-comic-display italic text-[26px] leading-[0.92] font-black text-white drop-shadow-[0_3px_10px_rgba(0,0,0,0.95)]">
+                                            <h3 className="mt-1 font-comic-display italic text-[24px] leading-[0.92] font-black text-white drop-shadow-[0_3px_10px_rgba(0,0,0,0.95)]">
                                                 {vis.shortTitle}
                                             </h3>
                                         </div>
@@ -247,7 +247,7 @@ export function FoilBoosterVisual({
                                     </div>
 
                                     <div className="flex items-center justify-between border-t border-white/20 pt-1.5 font-mono text-[7.5px] tracking-wider text-zinc-200/90">
-                                        <span>© MARVEL ARCHIVES</span>
+                                        <span>© MARVEL • DOOMSDAY</span>
                                         <span>FOIL COLLECTOR PACK</span>
                                     </div>
                                 </div>
@@ -283,7 +283,7 @@ export function FoilBoosterVisual({
                         </div>
 
                         {/* Corps verso avec languette centrale de soudure dorsale ("Back Fin Seal") */}
-                        <div className="relative flex-1 w-full overflow-hidden bg-gradient-to-b from-[#161b26] via-[#0d1018] to-[#090b10] px-4 py-3.5 text-left">
+                        <div className="relative flex-1 w-full overflow-hidden bg-gradient-to-b from-[#102418] via-[#09150e] to-[#050b07] px-4 py-3.5 text-left">
                             <div className="pointer-events-none absolute inset-0 booster-pillow-shading z-20 opacity-85" />
 
                             {/* Languette verticale centrale de soudure arrière typique d'un vrai sachet */}
@@ -585,8 +585,8 @@ export function BoosterPackCard({
                             <div
                                 className={`h-full w-full ${
                                     packType === 'elite'
-                                        ? 'bg-gradient-to-r from-amber-500/75 to-amber-300/85'
-                                        : 'bg-gradient-to-r from-[#ec1d24]/75 to-rose-500/80'
+                                        ? 'bg-gradient-to-r from-[#22c55e]/80 to-[#a3e635]/90'
+                                        : 'bg-gradient-to-r from-[#15803d]/85 to-[#22c55e]/90'
                                 }`}
                             />
                         </div>

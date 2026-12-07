@@ -377,17 +377,17 @@ export function TradeComposerModal({
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 sm:p-5 backdrop-blur-md">
-            <div className="surface-vault relative flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#090b12] shadow-[0_30px_90px_rgba(0,0,0,0.9)]">
-                {/* Ligne supérieure Stark HUD */}
-                <div className="h-[3px] w-full bg-gradient-to-r from-[#ec1d24] via-amber-400 to-sky-400" />
+            <div className="surface-vault relative flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border-2 border-black bg-[#060f0a] shadow-[0_30px_90px_rgba(0,0,0,0.9)]">
+                {/* Ligne supérieure Doomsday HUD */}
+                <div className="h-[3px] w-full bg-gradient-to-r from-[#15803d] via-[#4ade80] to-[#a3e635]" />
 
                 {/* En-tête */}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
                     <div>
                         <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center gap-1.5 rounded-md bg-[#ec1d24]/20 border border-[#ec1d24]/40 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-widest text-red-300">
+                            <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500/20 border border-emerald-400/40 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-widest text-emerald-300">
                                 <ArrowLeftRight className="h-3 w-3" />
-                                TERMINAL D’ÉCHANGE S.H.I.E.L.D.
+                                TERMINAL D’ÉCHANGE • DOOMSDAY
                             </span>
                         </div>
                         <h2 className="mt-1 font-comic-display text-xl sm:text-2xl font-extrabold uppercase tracking-wide text-white">
@@ -406,7 +406,7 @@ export function TradeComposerModal({
                                 }}
                                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                                     mode === 'market'
-                                        ? 'bg-[#ec1d24] text-white shadow'
+                                        ? 'bg-[#16a34a] text-white shadow'
                                         : 'text-zinc-400 hover:text-white'
                                 }`}
                             >
@@ -432,7 +432,7 @@ export function TradeComposerModal({
                                 }}
                                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                                     mode === 'direct'
-                                        ? 'bg-sky-500 text-slate-950 shadow'
+                                        ? 'bg-[#a3e635] text-slate-950 shadow'
                                         : 'text-zinc-400 hover:text-white'
                                 }`}
                             >
@@ -451,7 +451,7 @@ export function TradeComposerModal({
                                     setRequestedCardIds([]);
                                     void loadPlayerInventory(nextId);
                                 }}
-                                className="rounded-xl border border-sky-400/40 bg-slate-950 px-3 py-2 text-xs font-bold text-sky-200 focus:border-sky-400 focus:outline-none"
+                                className="rounded-xl border border-emerald-400/40 bg-[#050d08] px-3 py-2 text-xs font-bold text-emerald-200 focus:border-emerald-400 focus:outline-none"
                             >
                                 <option value="">Choisir un joueur…</option>
                                 {initialTargetPlayer &&
@@ -540,7 +540,7 @@ export function TradeComposerModal({
 
                         {/* Connecteur central */}
                         <div className="hidden md:flex flex-col items-center justify-center gap-1 px-1">
-                            <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#ec1d24]/50 bg-[#ec1d24]/15 text-[#ec1d24] shadow-[0_0_20px_rgba(236,29,36,0.35)]">
+                            <div className="flex h-11 w-11 items-center justify-center rounded-full border border-emerald-400/50 bg-emerald-500/15 text-[#4ade80] shadow-[0_0_20px_rgba(34,197,94,0.35)]">
                                 <ArrowLeftRight className="h-5 w-5" />
                             </div>
                             <span className="font-mono text-[9px] font-bold uppercase tracking-widest text-zinc-400">
@@ -658,7 +658,7 @@ export function TradeComposerModal({
                                     onChange={(e) =>
                                         setOfferDuplicatesOnly(e.target.checked)
                                     }
-                                    className="accent-[#ec1d24] rounded"
+                                    className="accent-[#22c55e] rounded"
                                 />
                                 <span>Doublons uniquement (×2+)</span>
                             </label>
@@ -990,7 +990,7 @@ export function TradeComposerModal({
                             value={message}
                             onChange={(e) => setMessage(e.target.value)}
                             placeholder="Message optionnel (ex: Doublon dispo pour finir mon set Avengers !)"
-                            className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:border-[#ec1d24]/60 focus:outline-none"
+                            className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:border-[#22c55e]/60 focus:outline-none"
                         />
                         {errorMsg && (
                             <p className="mt-1 text-xs font-semibold text-red-400">
@@ -1014,7 +1014,7 @@ export function TradeComposerModal({
                                 offeredCardIds.length === 0 ||
                                 requestedCardIds.length === 0
                             }
-                            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#ec1d24] via-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 disabled:opacity-45 px-5 py-2.5 font-comic-display text-sm font-bold uppercase tracking-wider text-white shadow-[0_6px_22px_rgba(236,29,36,0.4)] transition cursor-pointer"
+                            className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#16a34a] hover:from-[#16a34a] hover:to-[#22c55e] disabled:opacity-45 px-5 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000000] transition cursor-pointer"
                         >
                             <Send className="h-4 w-4" />
                             <span>

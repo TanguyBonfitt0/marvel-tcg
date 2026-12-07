@@ -461,7 +461,7 @@ export default function SquadBuilderPage() {
     const mainCampCount = camp === 'good' ? squadStats.good : squadStats.bad;
 
     return (
-        <div className="min-h-screen bg-[#07090f] text-white">
+        <div className="min-h-screen bg-[#040906] text-white">
             <Navbar
                 username={
                     viewerProfile?.username ??
@@ -475,7 +475,7 @@ export default function SquadBuilderPage() {
 
             <main className="mx-auto max-w-7xl px-4 sm:px-6 py-6 space-y-6">
                 {/* En-tête du Deckbuilder d'Escouade 6 Cartes */}
-                <section className="rounded-3xl border border-white/15 bg-zinc-950/90 p-5 sm:p-6 shadow-2xl space-y-4">
+                <section className="rounded-3xl border-2 border-black surface-vault p-5 sm:p-6 shadow-[6px_6px_0_#000000] space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
                             <Link
@@ -491,7 +491,7 @@ export default function SquadBuilderPage() {
                             <p className="mt-0.5 text-xs sm:text-sm text-zinc-400">
                                 Choisis ton camp (Héros ou Vilains), recrute jusqu’à 2
                                 mercenaires Anti-Héros (Neutral) et respecte l’équilibrage :{' '}
-                                <strong className="text-amber-300">
+                                <strong className="text-[#a3e635]">
                                     max {MAX_ELITE_85_CARDS} cartes de 85+ OVR
                                 </strong>
                                 .
@@ -502,7 +502,7 @@ export default function SquadBuilderPage() {
                             <button
                                 type="button"
                                 onClick={() => setShowRulesModal((v) => !v)}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-purple-400/45 bg-purple-500/15 hover:bg-purple-500/25 px-3.5 py-2 text-xs font-bold text-purple-200 transition cursor-pointer"
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/45 bg-emerald-500/15 hover:bg-emerald-500/25 px-3.5 py-2 text-xs font-bold text-emerald-200 transition cursor-pointer"
                             >
                                 <BookOpen className="h-4 w-4" />
                                 <span>Pouvoirs & Ententes</span>
@@ -521,7 +521,7 @@ export default function SquadBuilderPage() {
                                 type="button"
                                 disabled={!validation.valid || saving}
                                 onClick={() => void handleSaveSquad(true)}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#ec1d24] to-amber-500 disabled:opacity-40 px-4 py-2 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-lg cursor-pointer hover:brightness-110"
+                                className="inline-flex items-center gap-1.5 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#22c55e] disabled:opacity-40 px-4 py-2 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000000] cursor-pointer hover:brightness-110"
                             >
                                 <Swords className="h-4 w-4" />
                                 <span>Sauvegarder & Jouer</span>
@@ -541,7 +541,7 @@ export default function SquadBuilderPage() {
                                     key={d.id}
                                     className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition ${
                                         active
-                                            ? 'border-[#ec1d24] bg-[#ec1d24]/20 text-white'
+                                            ? 'border-[#22c55e] bg-[#16a34a]/25 text-white'
                                             : 'border-white/15 bg-zinc-900 text-zinc-300 hover:border-white/30'
                                     }`}
                                 >
@@ -716,7 +716,7 @@ export default function SquadBuilderPage() {
                                                 setSearchQuery(e.target.value)
                                             }
                                             placeholder="Rechercher…"
-                                            className="w-36 sm:w-44 rounded-xl border border-white/10 bg-black/60 py-1.5 pl-8 pr-3 text-xs text-white placeholder-zinc-500 focus:border-[#ec1d24] focus:outline-none"
+                                            className="w-36 sm:w-44 rounded-xl border border-white/10 bg-black/60 py-1.5 pl-8 pr-3 text-xs text-white placeholder-zinc-500 focus:border-[#22c55e] focus:outline-none"
                                         />
                                     </div>
 
@@ -963,7 +963,7 @@ export default function SquadBuilderPage() {
                             onChange={(e) => setSquadName(e.target.value)}
                             maxLength={40}
                             placeholder="Nom de l’escouade…"
-                            className="w-full rounded-xl border border-white/15 bg-black/60 px-3 py-2 text-sm font-bold text-white focus:border-[#ec1d24] focus:outline-none"
+                            className="w-full rounded-xl border border-white/15 bg-black/60 px-3 py-2 text-sm font-bold text-white focus:border-[#22c55e] focus:outline-none"
                         />
 
                         {/* Jauges de conformité : Camp + Mercenaires Neutral + Règle max 2 cartes 85+ OVR */}

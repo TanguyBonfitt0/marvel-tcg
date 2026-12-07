@@ -264,7 +264,7 @@ export default function CollectionPage() {
             : 0;
 
     return (
-        <div className="min-h-screen bg-[#07080c] text-zinc-100">
+        <div className="min-h-screen bg-[#040906] text-zinc-100">
             <Navbar
                 isLoggedIn={Boolean(profile)}
                 username={profile?.username}
@@ -273,7 +273,7 @@ export default function CollectionPage() {
 
             <main className="mx-auto max-w-7xl px-4 py-8 space-y-6">
                 {previewOffline && (
-                    <div className="rounded-xl border border-amber-400/35 bg-amber-950/40 px-4 py-3 text-xs sm:text-sm text-amber-200">
+                    <div className="rounded-xl border border-emerald-400/35 bg-emerald-950/40 px-4 py-3 text-xs sm:text-sm text-emerald-200">
                         Aperçu du classeur collector (variables Supabase non configurées sur cet
                         environnement). Clique sur n&apos;importe quelle carte débloquée pour
                         ouvrir le dossier biométrique 3D.
@@ -281,23 +281,26 @@ export default function CollectionPage() {
                 )}
 
                 {/* En-tête de l'Album Collector & Forge Stark */}
-                <section className="relative overflow-hidden rounded-2xl border border-white/10 surface-vault p-6 sm:p-7 space-y-5">
-                    <div className="pointer-events-none absolute inset-0 bg-comic-halftone opacity-25" />
+                <section className="relative overflow-hidden rounded-2xl border-2 border-black surface-vault p-6 sm:p-7 shadow-[6px_6px_0_#000000] space-y-5">
+                    <div className="pointer-events-none absolute inset-0 bg-comic-halftone opacity-35" />
 
                     <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
                         <div className="space-y-1.5">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                                 <span className="marvel-brick px-2 py-0.5 text-xs">
                                     MARVEL
                                 </span>
-                                <span className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-zinc-400">
-                                    CLASSEUR OFFICIEL SÉRIE 01
+                                <span className="doomsday-brick rounded-[3px] px-2 py-0.5 text-[10px]">
+                                    DOOMSDAY
+                                </span>
+                                <span className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-300/85">
+                                    CLASSEUR OFFICIEL • 16 DÉCEMBRE
                                 </span>
                             </div>
-                            <h1 className="font-comic-display italic text-3xl sm:text-4xl font-black text-white leading-none">
-                                ALBUM COLLECTOR & FORGE STARK
+                            <h1 className="font-comic-display italic text-3xl sm:text-4xl font-black text-white leading-none comic-text-outline">
+                                ALBUM COLLECTOR & FORGE MARVEL
                             </h1>
-                            <p className="text-sm text-zinc-400">
+                            <p className="text-sm text-zinc-300">
                                 {ownedMap.size} / {allCards.length} personnages uniques débloqués
                                 ({completionPct}%) • {duplicateCount} doublon(s) en réserve
                             </p>
@@ -306,9 +309,9 @@ export default function CollectionPage() {
                         <div className="flex flex-wrap items-center gap-3">
                             <Link
                                 href="/trades"
-                                className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#ec1d24]/50 bg-[#ec1d24]/15 hover:bg-[#ec1d24]/25 px-4 py-3 font-comic-display text-sm sm:text-base font-bold uppercase tracking-wider text-white transition"
+                                className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-[#16a34a] hover:bg-[#22c55e] px-4 py-3 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000000] transition"
                             >
-                                <ArrowLeftRight className="w-4 h-4 text-[#ec1d24]" />
+                                <ArrowLeftRight className="w-4 h-4 text-[#ecfccb]" />
                                 <span>Échanger mes doublons</span>
                             </Link>
 
@@ -332,10 +335,10 @@ export default function CollectionPage() {
 
                     {/* Barre de progression globale & compteurs par rareté */}
                     <div className="relative z-10 space-y-3 pt-1">
-                        <div className="h-2.5 w-full rounded-full bg-black/60 border border-white/[0.06] overflow-hidden">
+                        <div className="h-2.5 w-full rounded-full bg-black/75 border border-black overflow-hidden">
                             <div
                                 style={{ width: `${completionPct}%` }}
-                                className="h-full rounded-full bg-gradient-to-r from-[#ec1d24] via-amber-500 to-amber-300 transition-all duration-500"
+                                className="h-full rounded-full bg-gradient-to-r from-[#15803d] via-[#22c55e] to-[#a3e635] transition-all duration-500"
                             />
                         </div>
 
@@ -353,7 +356,7 @@ export default function CollectionPage() {
                                         }
                                         className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
                                             rarityFilter === rarity
-                                                ? 'border-white/35 bg-white/[0.09]'
+                                                ? 'border-emerald-400/60 bg-emerald-500/[0.14]'
                                                 : 'border-white/[0.06] bg-black/35 hover:bg-white/[0.05]'
                                         }`}
                                     >
@@ -381,7 +384,7 @@ export default function CollectionPage() {
                 )}
 
                 {/* Barre tactique de recherche, filtres et tri */}
-                <section className="flex flex-col lg:flex-row lg:items-center gap-3 rounded-2xl border border-white/[0.08] surface-vault p-4">
+                <section className="flex flex-col lg:flex-row lg:items-center gap-3 rounded-2xl border border-emerald-500/15 surface-vault p-4">
                     <div className="relative flex-1 min-w-[220px]">
                         <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                         <input
@@ -390,7 +393,7 @@ export default function CollectionPage() {
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             placeholder="Rechercher un héros, vilain ou identité secrète..."
-                            className="w-full rounded-xl border border-white/10 bg-black/50 pl-10 pr-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#ec1d24] focus:outline-none"
+                            className="w-full rounded-xl border border-white/10 bg-black/50 pl-10 pr-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#22c55e] focus:outline-none"
                         />
                     </div>
 
@@ -410,7 +413,7 @@ export default function CollectionPage() {
                                 onClick={() => setOwnershipFilter(tab.id)}
                                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                                     ownershipFilter === tab.id
-                                        ? 'bg-[#ec1d24] text-white'
+                                        ? 'bg-[#16a34a] text-white shadow'
                                         : 'text-zinc-400 hover:text-white'
                                 }`}
                             >
@@ -427,7 +430,7 @@ export default function CollectionPage() {
                             onChange={(e) =>
                                 setRarityFilter(e.target.value as 'all' | CardRarity)
                             }
-                            className="rounded-xl border border-white/10 bg-black/50 px-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#ec1d24] focus:outline-none"
+                            className="rounded-xl border border-white/10 bg-black/50 px-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#22c55e] focus:outline-none"
                         >
                             <option value="all">Toutes raretés</option>
                             <option value="common">Commune</option>
@@ -443,7 +446,7 @@ export default function CollectionPage() {
                                 id="collection-sort-select"
                                 value={sortMode}
                                 onChange={(e) => setSortMode(e.target.value as SortMode)}
-                                className="rounded-xl border border-white/10 bg-black/50 pl-8 pr-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#ec1d24] focus:outline-none"
+                                className="rounded-xl border border-white/10 bg-black/50 pl-8 pr-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#22c55e] focus:outline-none"
                             >
                                 <option value="id">Numéro #</option>
                                 <option value="ovr">Puissance OVR</option>

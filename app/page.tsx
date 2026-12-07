@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { Navbar } from '@/components/ui/Navbar';
+import { DoomsdayClock } from '@/components/doomsday/DoomsdayClock';
 import { MarvelCard } from '@/components/cards/MarvelCard';
 import { CardDetailModal } from '@/components/cards/CardDetailModal';
 import { BoosterPackCard } from '@/components/boosters/BoosterPack3D';
@@ -308,65 +309,71 @@ export default function ShopPage() {
             : 0;
 
     return (
-        <div className="min-h-screen bg-[#07080c] text-zinc-100">
+        <div className="min-h-screen bg-[#040906] text-zinc-100">
             <Navbar
                 isLoggedIn={Boolean(profile)}
                 username={profile?.username}
                 credits={profile?.credits}
             />
 
-            {/* Bandeau Hero Cinématique QG Marvel */}
-            <section className="relative overflow-hidden border-b border-white/[0.08]">
+            {/* Bandeau Hero Cinématique Comics : Citadelle Latvérienne & Doomsday Clock */}
+            <section className="relative overflow-hidden border-b-2 border-black shadow-[0_10px_30px_rgba(0,0,0,0.85)]">
                 <Image
-                    src="/boosters/vault-bg.jpg"
+                    src="/boosters/doomsday-vault-bg.jpg"
                     alt=""
                     fill
                     priority
                     sizes="100vw"
                     aria-hidden="true"
-                    className="pointer-events-none object-cover object-center opacity-35"
+                    className="pointer-events-none object-cover object-center opacity-45"
                 />
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#07080c]/75 via-[#07080c]/65 to-[#07080c]" />
-                <div className="pointer-events-none absolute inset-0 bg-comic-halftone opacity-35" />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#040906]/70 via-[#040906]/55 to-[#040906]" />
+                <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(74,222,128,0.16),transparent_65%)]" />
+                <div className="pointer-events-none absolute inset-0 bg-comic-halftone opacity-40" />
 
-                <div className="relative mx-auto max-w-7xl px-4 pb-10 pt-9 sm:pb-12 sm:pt-12">
+                <div className="relative mx-auto max-w-7xl px-4 pb-10 pt-8 sm:pb-12 sm:pt-11 space-y-7">
                     <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
                         <div className="max-w-2xl space-y-3">
-                            <div className="flex items-center gap-2.5">
+                            <div className="flex flex-wrap items-center gap-2.5">
                                 <span className="marvel-brick px-2 py-0.5 text-sm">
                                     MARVEL
                                 </span>
-                                <span className="h-[1px] w-8 bg-[#ec1d24]" />
-                                <span className="font-mono text-[11px] font-bold uppercase tracking-[0.22em] text-zinc-300">
-                                    ARCHIVES S.H.I.E.L.D. • SÉRIE 01
+                                <span className="doomsday-brick rounded-[3px] px-2.5 py-1 text-[11px]">
+                                    DOOMSDAY
+                                </span>
+                                <span className="h-[1.5px] w-6 bg-[#22c55e]" />
+                                <span className="font-mono text-[11px] font-extrabold uppercase tracking-[0.2em] text-emerald-300">
+                                    ÉDITION SPÉCIALE • 16 DÉCEMBRE
                                 </span>
                             </div>
 
-                            <h1 className="font-comic-display italic text-4xl sm:text-5xl md:text-6xl font-black leading-[0.94] text-white drop-shadow-[0_4px_20px_rgba(0,0,0,0.9)]">
-                                DÉCHIRE D&apos;AUTHENTIQUES BOOSTERS{' '}
-                                <span className="text-[#ec1d24]">MARVEL</span>
+                            <h1 className="font-comic-display italic text-4xl sm:text-5xl md:text-6xl font-black leading-[0.94] text-white comic-text-outline drop-shadow-[0_6px_24px_rgba(0,0,0,0.95)]">
+                                L&apos;ÈRE DE DOOM APPROCHE : BOOSTERS{' '}
+                                <span className="text-[#4ade80]">DOOMSDAY</span>
                             </h1>
 
-                            <p className="text-sm sm:text-base text-zinc-300 max-w-xl leading-relaxed">
-                                Choisis ton sachet scellé en aluminium foil, retourne-le pour
-                                inspecter les taux officiels, déchire la soudure supérieure et
-                                révèle des héros et vilains jusqu&apos;au rang Mythique.
+                            <p className="text-sm sm:text-base text-zinc-200 max-w-xl leading-relaxed">
+                                Le Multivers converge vers le{' '}
+                                <strong className="text-[#a3e635]">16 décembre</strong>. Choisis
+                                ton sachet scellé en aluminium foil, inspecte les taux au dos,
+                                déchire la soudure supérieure et recrute tes héros et vilains
+                                avant l&apos;arrivée de Fatalis.
                             </p>
                         </div>
 
                         {/* Module Progression Album (si connecté) ou Bonus Agent (si visiteur) */}
                         {profile && totalCatalogCount > 0 ? (
-                            <div className="w-full lg:w-80 rounded-2xl border border-white/15 bg-black/65 p-4 backdrop-blur-md shadow-2xl space-y-2.5">
+                            <div className="w-full lg:w-80 rounded-2xl border-2 border-black bg-[#07130c]/90 p-4 backdrop-blur-md shadow-[5px_5px_0_#000000] space-y-2.5">
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-2">
-                                        <Trophy className="w-5 h-5 text-amber-400" />
+                                        <Trophy className="w-5 h-5 text-[#a3e635]" />
                                         <span className="font-comic-display text-base font-extrabold tracking-wider text-white">
                                             Progression Album
                                         </span>
                                     </div>
                                     <Link
                                         href="/collection"
-                                        className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-amber-300 hover:text-amber-200"
+                                        className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-[#4ade80] hover:text-[#a3e635]"
                                     >
                                         Voir <ArrowRight className="w-3 h-3" />
                                     </Link>
@@ -379,34 +386,34 @@ export default function ShopPage() {
                                             / {totalCatalogCount} cartes
                                         </span>
                                     </span>
-                                    <span className="text-xs font-bold text-amber-400">
+                                    <span className="text-xs font-bold text-[#a3e635]">
                                         {completionPct}%
                                     </span>
                                 </div>
 
-                                <div className="h-2 w-full rounded-full bg-zinc-800 overflow-hidden">
+                                <div className="h-2.5 w-full rounded-full border border-black bg-zinc-900 overflow-hidden">
                                     <div
                                         style={{ width: `${completionPct}%` }}
-                                        className="h-full rounded-full bg-gradient-to-r from-[#ec1d24] to-amber-400 transition-all duration-500"
+                                        className="h-full rounded-full bg-gradient-to-r from-[#15803d] via-[#22c55e] to-[#a3e635] transition-all duration-500"
                                     />
                                 </div>
                             </div>
                         ) : (
                             !loadingInit && (
-                                <div className="w-full lg:w-auto rounded-2xl border border-white/15 bg-black/65 p-4 sm:px-5 backdrop-blur-md shadow-2xl flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                                <div className="w-full lg:w-auto rounded-2xl border-2 border-black bg-[#07130c]/90 p-4 sm:px-5 backdrop-blur-md shadow-[5px_5px_0_#000000] flex flex-col sm:flex-row items-start sm:items-center gap-4">
                                     <div className="space-y-0.5">
-                                        <div className="font-comic-display text-lg font-black tracking-wide text-amber-300">
-                                            DOTATION NOUVEL AGENT : 500 CRÉDITS OFFERTS
+                                        <div className="font-comic-display text-lg font-black tracking-wide text-[#a3e635]">
+                                            DOTATION SPÉCIALE DOOMSDAY : 500 CRÉDITS OFFERTS
                                         </div>
                                         <p className="text-xs text-zinc-300">
                                             Crée ton compte gratuitement pour sauvegarder ton album
-                                            et ouvrir tes premiers boosters.
+                                            et ouvrir tes premiers boosters avant le 16 décembre.
                                         </p>
                                     </div>
                                     <Link
                                         id="hero-register-cta"
                                         href="/login"
-                                        className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#ec1d24] hover:bg-red-500 px-4 py-2.5 font-comic-display text-sm font-black tracking-wider text-white transition"
+                                        className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#16a34a] hover:from-[#16a34a] hover:to-[#22c55e] px-4 py-2.5 font-comic-display text-sm font-black tracking-wider text-white shadow-[3px_3px_0_#000000] transition"
                                     >
                                         <span>Rejoindre le QG</span>
                                         <ArrowRight className="w-4 h-4" />
@@ -415,6 +422,9 @@ export default function ShopPage() {
                             )
                         )}
                     </div>
+
+                    {/* DOOMSDAY CLOCK — Compte à rebours officiel jusqu'au 16 décembre */}
+                    <DoomsdayClock />
                 </div>
             </section>
 

@@ -213,31 +213,31 @@ export function MarvelCard({
        ========================================================================= */
     if (locked) {
         return (
-            <div className="relative select-none rounded-2xl p-[2px] bg-gradient-to-b from-zinc-800/80 to-zinc-950 shadow-lg">
-                <div className="relative flex flex-col justify-between overflow-hidden rounded-[14px] bg-[#0a0d14] border border-white/[0.04] min-h-[382px] p-4 bg-comic-halftone">
+            <div className="relative select-none rounded-2xl p-[2px] bg-gradient-to-b from-emerald-950/80 to-[#040906] shadow-lg">
+                <div className="relative flex flex-col justify-between overflow-hidden rounded-[14px] bg-[#060f0a] border border-emerald-500/[0.08] min-h-[382px] p-4 bg-comic-halftone">
                     <div className="flex items-center justify-between">
                         <span className="font-mono text-[10px] font-bold tracking-widest text-zinc-500">
                             {serialNumber}
                         </span>
-                        <span className="rounded border border-zinc-800 bg-zinc-900/90 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">
+                        <span className="rounded border border-emerald-900/60 bg-black/70 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">
                             {theme.label}
                         </span>
                     </div>
 
                     <div className="my-auto flex flex-col items-center justify-center py-8 text-center">
-                        <div className="relative mb-3 flex h-16 w-16 items-center justify-center rounded-2xl border border-zinc-800 bg-zinc-900/80 text-zinc-600 shadow-inner">
+                        <div className="relative mb-3 flex h-16 w-16 items-center justify-center rounded-2xl border border-emerald-900/50 bg-[#0a1810] text-emerald-700/80 shadow-inner">
                             <Lock className="w-7 h-7" />
                         </div>
-                        <span className="font-comic-display text-base font-bold tracking-wider text-zinc-500">
+                        <span className="font-comic-display text-base font-bold tracking-wider text-zinc-400">
                             DOSSIER CLASSIFIÉ
                         </span>
-                        <span className="mt-1 font-mono text-[11px] text-zinc-600 max-w-[160px] truncate">
+                        <span className="mt-1 font-mono text-[11px] text-zinc-500 max-w-[160px] truncate">
                             {card.name}
                         </span>
                     </div>
 
-                    <div className="flex items-center justify-between border-t border-zinc-800/80 pt-2.5 text-[10px] font-mono text-zinc-600">
-                        <span>ARCHIVES S.H.I.E.L.D.</span>
+                    <div className="flex items-center justify-between border-t border-emerald-950/90 pt-2.5 text-[10px] font-mono text-zinc-500">
+                        <span>ARCHIVES DOOMSDAY</span>
                         <span>NON DÉBLOQUÉ</span>
                     </div>
                 </div>

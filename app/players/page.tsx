@@ -480,8 +480,8 @@ export default function PlayersPage() {
                    ========================================================= */}
                 {inspectedPlayer ? (
                     <section className="space-y-6">
-                        <div className="surface-vault relative overflow-hidden rounded-2xl border border-white/15 p-5 sm:p-6">
-                            <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#ec1d24] via-amber-400 to-sky-400" />
+                        <div className="surface-vault relative overflow-hidden rounded-2xl border-2 border-black p-5 sm:p-6 shadow-[6px_6px_0_#000000]">
+                            <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#15803d] via-[#4ade80] to-[#a3e635]" />
 
                             <div className="flex flex-wrap items-center justify-between gap-4">
                                 <div className="space-y-2">
@@ -549,7 +549,7 @@ export default function PlayersPage() {
                                                 null
                                             )
                                         }
-                                        className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#ec1d24] via-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 px-5 py-3 font-comic-display text-sm font-bold uppercase tracking-wider text-white shadow-[0_8px_25px_rgba(236,29,36,0.4)] transition cursor-pointer"
+                                        className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#16a34a] hover:from-[#16a34a] hover:to-[#22c55e] px-5 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] transition cursor-pointer"
                                     >
                                         <ArrowLeftRight className="h-4 w-4" />
                                         <span>
@@ -598,7 +598,7 @@ export default function PlayersPage() {
                                             }
                                             className={`rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                                                 albumFilter === tab.id
-                                                    ? 'bg-[#ec1d24] text-white shadow'
+                                                    ? 'bg-[#16a34a] text-white shadow'
                                                     : 'border border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
                                             }`}
                                         >
@@ -617,7 +617,7 @@ export default function PlayersPage() {
                                                 setAlbumSearch(e.target.value)
                                             }
                                             placeholder="Rechercher une carte…"
-                                            className="rounded-lg border border-white/10 bg-black/50 py-1.5 pl-8 pr-3 text-xs text-white placeholder-zinc-500 focus:border-[#ec1d24]/60 focus:outline-none"
+                                            className="rounded-lg border border-white/10 bg-black/50 py-1.5 pl-8 pr-3 text-xs text-white placeholder-zinc-500 focus:border-[#22c55e]/60 focus:outline-none"
                                         />
                                     </div>
                                     <select
@@ -684,7 +684,7 @@ export default function PlayersPage() {
                                                     className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer ${
                                                         missingForViewer
                                                             ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
-                                                            : 'border-white/10 bg-white/[0.04] text-zinc-200 hover:border-[#ec1d24]/50 hover:bg-[#ec1d24]/15 hover:text-white'
+                                                            : 'border-white/10 bg-white/[0.04] text-zinc-200 hover:border-emerald-400/50 hover:bg-emerald-500/15 hover:text-white'
                                                     }`}
                                                 >
                                                     <ArrowLeftRight className="h-3.5 w-3.5" />
@@ -707,17 +707,17 @@ export default function PlayersPage() {
                        ========================================================= */
                     <>
                         {/* Bandeau Héro Annuaire */}
-                        <section className="surface-vault relative overflow-hidden rounded-2xl border border-white/15 p-6 sm:p-8">
-                            <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#ec1d24] via-amber-400 to-sky-500" />
-                            <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-[#ec1d24]/15 blur-3xl" />
+                        <section className="surface-vault relative overflow-hidden rounded-2xl border-2 border-black p-6 sm:p-8 shadow-[6px_6px_0_#000000]">
+                            <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#15803d] via-[#4ade80] to-[#a3e635]" />
+                            <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-emerald-500/15 blur-3xl" />
 
                             <div className="relative flex flex-wrap items-center justify-between gap-6">
                                 <div className="max-w-2xl space-y-2.5">
-                                    <div className="inline-flex items-center gap-2 rounded-md border border-[#ec1d24]/40 bg-[#ec1d24]/15 px-2.5 py-1 font-mono text-[11px] font-bold uppercase tracking-widest text-red-300">
+                                    <div className="inline-flex items-center gap-2 -skew-x-6 rounded-sm border-2 border-black bg-[#a3e635] px-2.5 py-0.5 font-mono text-[11px] font-black uppercase tracking-widest text-black shadow-[2px_2px_0_#000]">
                                         <Users className="h-3.5 w-3.5" />
-                                        <span>RÉSEAU D’AGENTS S.H.I.E.L.D.</span>
+                                        <span>RÉSEAU D’AGENTS • DOOMSDAY</span>
                                     </div>
-                                    <h1 className="font-comic-display text-3xl sm:text-4xl font-black uppercase tracking-wide text-white">
+                                    <h1 className="font-comic-display italic text-3xl sm:text-4xl font-black uppercase tracking-wide text-white comic-text-outline">
                                         Collectionneurs & Classement Marvel
                                     </h1>
                                     <p className="text-sm text-zinc-300 leading-relaxed">
@@ -749,7 +749,7 @@ export default function PlayersPage() {
 
                                     <Link
                                         href="/trades"
-                                        className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#ec1d24] via-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 px-5 py-3.5 font-comic-display text-sm font-bold uppercase tracking-wider text-white shadow-[0_8px_24px_rgba(236,29,36,0.38)] transition"
+                                        className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#16a34a] hover:from-[#16a34a] hover:to-[#22c55e] px-5 py-3.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] transition"
                                     >
                                         <ArrowLeftRight className="h-4 w-4" />
                                         <span>Ouvrir le Centre d’Échanges</span>
@@ -769,7 +769,7 @@ export default function PlayersPage() {
                                                 setSearchQuery(e.target.value)
                                             }
                                             placeholder="Rechercher un pseudo d’agent…"
-                                            className="w-full rounded-xl border border-white/10 bg-black/55 py-2 pl-9 pr-3 text-xs sm:text-sm text-white placeholder-zinc-500 focus:border-[#ec1d24]/60 focus:outline-none"
+                                            className="w-full rounded-xl border border-white/10 bg-black/55 py-2 pl-9 pr-3 text-xs sm:text-sm text-white placeholder-zinc-500 focus:border-[#22c55e]/60 focus:outline-none"
                                         />
                                     </div>
 
@@ -803,7 +803,7 @@ export default function PlayersPage() {
                                                 e.target.value as PlayerSortMode
                                             )
                                         }
-                                        className="rounded-xl border border-white/15 bg-black/65 px-3 py-2 text-xs font-bold text-white focus:border-[#ec1d24] focus:outline-none"
+                                        className="rounded-xl border border-white/15 bg-black/65 px-3 py-2 text-xs font-bold text-white focus:border-[#22c55e] focus:outline-none"
                                     >
                                         <option value="completion">
                                             Progression d’Album
@@ -943,7 +943,7 @@ export default function PlayersPage() {
                                                     </div>
                                                     <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.07]">
                                                         <div
-                                                            className="h-full rounded-full bg-gradient-to-r from-[#ec1d24] via-amber-400 to-sky-400 transition-all duration-500"
+                                                            className="h-full rounded-full bg-gradient-to-r from-[#15803d] via-[#22c55e] to-[#a3e635] transition-all duration-500"
                                                             style={{
                                                                 width: `${Math.max(
                                                                     3,
@@ -1111,7 +1111,7 @@ export default function PlayersPage() {
                                                                 null
                                                             )
                                                         }
-                                                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#ec1d24] to-rose-600 hover:from-red-500 hover:to-rose-500 px-3 py-2.5 text-xs font-bold text-white shadow-[0_4px_16px_rgba(236,29,36,0.3)] transition cursor-pointer"
+                                                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-black bg-gradient-to-r from-[#15803d] to-[#16a34a] hover:from-[#16a34a] hover:to-[#22c55e] px-3 py-2.5 text-xs font-bold text-white shadow-[2.5px_2.5px_0_#000000] transition cursor-pointer"
                                                     >
                                                         <ArrowLeftRight className="h-3.5 w-3.5" />
                                                         <span>Échanger</span>

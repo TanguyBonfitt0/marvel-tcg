@@ -64,8 +64,9 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
     },
     elite: {
         id: 'elite',
-        name: 'Booster Élite Avengers',
-        description: '5 cartes collector en foil doré avec taux Épique, Légendaire et Mythique survoltés.',
+        name: 'Booster Élite Doomsday',
+        description:
+            '5 cartes collector édition spéciale 16 décembre en foil Latvérien avec taux Épique, Légendaire et Mythique survoltés.',
         cost: 500,
         cardCount: 5,
         weights: {
@@ -88,56 +89,59 @@ export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
         artworkUrl: '/boosters/shield-pack.jpg',
         guaranteeBadge: 'CUMULABLE ×10',
         crimpGradient:
-            'linear-gradient(90deg, #334155 0%, #94a3b8 22%, #cbd5e1 48%, #64748b 78%, #1e293b 100%)',
+            'linear-gradient(90deg, #1e293b 0%, #64748b 22%, #cbd5e1 48%, #475569 78%, #0f172a 100%)',
         foilOverlay:
-            'linear-gradient(135deg, rgba(14, 165, 233, 0.28) 0%, rgba(226, 232, 240, 0.12) 45%, rgba(15, 23, 42, 0.45) 100%)',
-        pedestalGlow: 'radial-gradient(ellipse at center, rgba(14, 165, 233, 0.34), transparent 70%)',
-        sealBg: 'linear-gradient(135deg, #0284c7 0%, #0f172a 100%)',
-        sealText: 'text-sky-200',
+            'linear-gradient(135deg, rgba(20, 184, 166, 0.28) 0%, rgba(226, 232, 240, 0.12) 45%, rgba(6, 24, 18, 0.48) 100%)',
+        pedestalGlow:
+            'radial-gradient(ellipse at center, rgba(45, 212, 191, 0.32), transparent 70%)',
+        sealBg: 'linear-gradient(135deg, #0d9488 0%, #042f2e 100%)',
+        sealText: 'text-teal-100',
         ctaGradient:
-            'bg-gradient-to-r from-sky-600 via-sky-500 to-cyan-500 hover:from-sky-500 hover:to-cyan-400',
-        ctaText: 'text-slate-950',
-        accentHex: '#38bdf8',
+            'bg-gradient-to-r from-teal-500 via-emerald-500 to-teal-400 hover:from-teal-400 hover:to-emerald-400',
+        ctaText: 'text-zinc-950',
+        accentHex: '#2dd4bf',
     },
     standard: {
         editionTag: 'ÉDITION COMICS OFFICIELLE',
         shortTitle: 'MARVEL ORIGINS',
-        seriesLabel: 'TRUE BELIEVERS • SÉRIE 01',
-        lotCode: 'MVL-STD-1961',
+        seriesLabel: 'TRUE BELIEVERS • DOOMSDAY',
+        lotCode: 'MVL-DOOM-1961',
         barcode: '7 59606 01961 8',
         artworkUrl: '/boosters/standard-pack.jpg',
         guaranteeBadge: 'ÉDITION FOIL',
         crimpGradient:
-            'linear-gradient(90deg, #7f1d1d 0%, #ef4444 24%, #fca5a5 50%, #dc2626 76%, #450a0a 100%)',
+            'linear-gradient(90deg, #052e16 0%, #16a34a 24%, #bbf7d0 50%, #15803d 76%, #022c22 100%)',
         foilOverlay:
-            'linear-gradient(135deg, rgba(236, 29, 36, 0.34) 0%, rgba(251, 191, 36, 0.14) 50%, rgba(24, 24, 27, 0.45) 100%)',
-        pedestalGlow: 'radial-gradient(ellipse at center, rgba(236, 29, 36, 0.42), transparent 70%)',
-        sealBg: 'linear-gradient(135deg, #ec1d24 0%, #7f1d1d 100%)',
+            'linear-gradient(135deg, rgba(34, 197, 94, 0.32) 0%, rgba(203, 213, 225, 0.14) 50%, rgba(6, 18, 11, 0.48) 100%)',
+        pedestalGlow:
+            'radial-gradient(ellipse at center, rgba(34, 197, 94, 0.4), transparent 70%)',
+        sealBg: 'linear-gradient(135deg, #16a34a 0%, #052e16 100%)',
         sealText: 'text-white',
         ctaGradient:
-            'bg-gradient-to-r from-[#ec1d24] via-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500',
+            'bg-gradient-to-r from-[#15803d] via-[#16a34a] to-[#22c55e] hover:from-[#16a34a] hover:to-[#4ade80]',
         ctaText: 'text-white',
-        accentHex: '#ec1d24',
+        accentHex: '#22c55e',
     },
     elite: {
-        editionTag: 'COLLECTOR OMEGA FOIL',
-        shortTitle: 'AVENGERS ÉLITE',
-        seriesLabel: 'MASTERPIECES • SÉRIE 01',
-        lotCode: 'AVG-ELT-9999',
-        barcode: '7 59606 09999 3',
-        artworkUrl: '/boosters/elite-pack.jpg',
+        editionTag: 'ÉDITION SPÉCIALE 16 DÉC.',
+        shortTitle: 'AVENGERS DOOMSDAY',
+        seriesLabel: 'LATVÉRIE • OMEGA FOIL',
+        lotCode: 'DOOM-16DEC-26',
+        barcode: '7 59606 16122 6',
+        artworkUrl: '/boosters/doomsday-elite-pack.jpg',
         guaranteeBadge: 'TAUX BOOSTÉS ×3',
         crimpGradient:
-            'linear-gradient(90deg, #78350f 0%, #f59e0b 22%, #fef08a 50%, #d97706 78%, #451a03 100%)',
+            'linear-gradient(90deg, #1e293b 0%, #84cc16 24%, #ecfccb 50%, #22c55e 78%, #052e16 100%)',
         foilOverlay:
-            'linear-gradient(135deg, rgba(251, 191, 36, 0.36) 0%, rgba(236, 29, 36, 0.22) 52%, rgba(24, 15, 5, 0.48) 100%)',
-        pedestalGlow: 'radial-gradient(ellipse at center, rgba(245, 158, 11, 0.45), transparent 70%)',
-        sealBg: 'linear-gradient(135deg, #fbbf24 0%, #b45309 100%)',
-        sealText: 'text-amber-950',
+            'linear-gradient(135deg, rgba(163, 230, 53, 0.34) 0%, rgba(34, 197, 94, 0.24) 52%, rgba(5, 16, 10, 0.5) 100%)',
+        pedestalGlow:
+            'radial-gradient(ellipse at center, rgba(163, 230, 53, 0.44), transparent 70%)',
+        sealBg: 'linear-gradient(135deg, #a3e635 0%, #15803d 100%)',
+        sealText: 'text-zinc-950',
         ctaGradient:
-            'bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 hover:from-amber-300 hover:to-amber-400',
+            'bg-gradient-to-r from-[#4ade80] via-[#a3e635] to-[#22c55e] hover:brightness-110',
         ctaText: 'text-zinc-950',
-        accentHex: '#fbbf24',
+        accentHex: '#a3e635',
     },
 };
 
