@@ -142,8 +142,49 @@ export async function GET(request: NextRequest) {
             }
         }
 
+        // Helper RGPD Art. 21 : liste des utilisateurs ayant choisi de masquer leur profil dans l'annuaire public
+        const hiddenUserIds = new Set<string>();
+        if (serviceRoleReady) {
+            try {
+                let page = 1;
+                while (page <= 10) {
+                    const { data: usersPage, error: usersErr } =
+                        await db.auth.admin.listUsers({
+                            page,
+                            perPage: 1000,
+                        });
+                    if (usersErr || !usersPage?.users?.length) break;
+                    for (const u of usersPage.users) {
+                        const meta = (u.user_metadata || {}) as Record<
+                            string,
+                            unknown
+                        >;
+                        if (meta.rgpd_hide_from_directory === true) {
+                            hiddenUserIds.add(u.id);
+                        }
+                    }
+                    if (usersPage.users.length < 1000) break;
+                    page += 1;
+                }
+            } catch {
+                // Ne pas bloquer l'annuaire en cas d'indisponibilité ponctuelle de l'API Admin Auth
+            }
+        }
+
         // 3. Mode inspection de l'album d'un joueur précis
         if (targetPlayerId) {
+            if (
+                hiddenUserIds.has(targetPlayerId) &&
+                targetPlayerId !== viewerId
+            ) {
+                return NextResponse.json(
+                    {
+                        error: 'Ce joueur a choisi de masquer son album (préférence RGPD).',
+                    },
+                    { status: 404, headers: NO_STORE_HEADERS }
+                );
+            }
+
             const [{ data: targetProf, error: profErr }, rawTargetCards] =
                 await Promise.all([
                     db
@@ -194,7 +235,7 @@ export async function GET(request: NextRequest) {
             );
         }
 
-        // 4. Mode annuaire global : tous les profils + toutes leurs cartes débloquées
+        // 4. Mode annuaire global : tous les profils visibles + toutes leurs cartes débloquées
         const [{ data: profilesData, error: profilesErr }, allUserCards] =
             await Promise.all([
                 db
@@ -214,6 +255,10 @@ export async function GET(request: NextRequest) {
         }
 
         const summaries = (profilesData || [])
+            .filter(
+                (prof) =>
+                    !hiddenUserIds.has(prof.id) || prof.id === viewerId
+            )
             .map((prof) =>
                 buildPublicPlayerSummary(
                     prof,

@@ -1,4 +1,5 @@
 import { MARVEL_CARD_BY_ID } from '@/lib/marvel-catalog';
+import { canUseOptionalLocalStorage } from '@/lib/rgpd';
 import { countSquadStats } from '@/services/conquest-engine';
 import { DEMO_SELF_ID, DEMO_SELF_USERNAME } from '@/lib/trade-helpers';
 import { ArenaDeck, ConquestMatchState, MarvelCard } from '@/types/tcg';
@@ -98,16 +99,24 @@ function createDefaultDemoSquads(): ArenaDeck[] {
     ];
 }
 
+let memoryDemoDecks: ArenaDeck[] | null = null;
+const memoryDemoRooms: Record<string, ConquestMatchState> = {};
+
 export function loadDemoArenaDecks(): ArenaDeck[] {
     if (typeof window === 'undefined') return createDefaultDemoSquads();
+    if (!canUseOptionalLocalStorage()) {
+        if (!memoryDemoDecks) memoryDemoDecks = createDefaultDemoSquads();
+        return memoryDemoDecks;
+    }
     try {
         const raw = window.localStorage.getItem(DEMO_CONQUEST_SQUADS_KEY);
         if (!raw) {
-            const defaults = createDefaultDemoSquads();
+            const defaults = memoryDemoDecks ?? createDefaultDemoSquads();
             window.localStorage.setItem(
                 DEMO_CONQUEST_SQUADS_KEY,
                 JSON.stringify(defaults)
             );
+            memoryDemoDecks = defaults;
             return defaults;
         }
         const parsed = JSON.parse(raw) as ArenaDeck[];
@@ -116,12 +125,13 @@ export function loadDemoArenaDecks(): ArenaDeck[] {
         }
         return parsed;
     } catch {
-        return createDefaultDemoSquads();
+        return memoryDemoDecks ?? createDefaultDemoSquads();
     }
 }
 
 export function saveDemoArenaDecks(decks: ArenaDeck[]): void {
-    if (typeof window === 'undefined') return;
+    memoryDemoDecks = decks;
+    if (typeof window === 'undefined' || !canUseOptionalLocalStorage()) return;
     try {
         window.localStorage.setItem(
             DEMO_CONQUEST_SQUADS_KEY,
@@ -135,25 +145,31 @@ export function saveDemoArenaDecks(decks: ArenaDeck[]): void {
 export function loadDemoConquestRoom(
     roomCode: string
 ): ConquestMatchState | null {
-    if (typeof window === 'undefined') return null;
+    const key = roomCode.toUpperCase();
+    if (typeof window === 'undefined') return memoryDemoRooms[key] ?? null;
+    if (!canUseOptionalLocalStorage()) {
+        return memoryDemoRooms[key] ?? null;
+    }
     try {
         const raw = window.localStorage.getItem(DEMO_CONQUEST_ROOMS_KEY);
-        if (!raw) return null;
+        if (!raw) return memoryDemoRooms[key] ?? null;
         const map = JSON.parse(raw) as Record<string, ConquestMatchState>;
-        return map[roomCode.toUpperCase()] ?? null;
+        return map[key] ?? memoryDemoRooms[key] ?? null;
     } catch {
-        return null;
+        return memoryDemoRooms[key] ?? null;
     }
 }
 
 export function saveDemoConquestRoom(match: ConquestMatchState): void {
-    if (typeof window === 'undefined') return;
+    const key = match.roomCode.toUpperCase();
+    memoryDemoRooms[key] = match;
+    if (typeof window === 'undefined' || !canUseOptionalLocalStorage()) return;
     try {
         const raw = window.localStorage.getItem(DEMO_CONQUEST_ROOMS_KEY);
         const map: Record<string, ConquestMatchState> = raw
             ? (JSON.parse(raw) as Record<string, ConquestMatchState>)
             : {};
-        map[match.roomCode.toUpperCase()] = match;
+        map[key] = match;
         window.localStorage.setItem(
             DEMO_CONQUEST_ROOMS_KEY,
             JSON.stringify(map)

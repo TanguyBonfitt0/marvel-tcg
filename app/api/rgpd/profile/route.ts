@@ -1,0 +1,196 @@
+import { NextResponse } from 'next/server';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
+import { createServerSupabaseClient } from '@/lib/supabase/server';
+import {
+    createAdminSupabaseClient,
+    hasServiceRoleKey,
+} from '@/lib/supabase/admin';
+import { RGPD_POLICY_VERSION } from '@/lib/rgpd';
+
+export const dynamic = 'force-dynamic';
+
+const NO_STORE_HEADERS = {
+    'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+};
+
+/**
+ * Récupère les informations personnelles et préférences RGPD de l'utilisateur connecté.
+ */
+export async function GET() {
+    try {
+        if (!isSupabaseConfigured()) {
+            return NextResponse.json(
+                { configured: false, authenticated: false },
+                { status: 200, headers: NO_STORE_HEADERS }
+            );
+        }
+
+        const supabase = await createServerSupabaseClient();
+        const {
+            data: { user },
+        } = await supabase.auth.getUser();
+
+        if (!user) {
+            return NextResponse.json(
+                { configured: true, authenticated: false },
+                { status: 200, headers: NO_STORE_HEADERS }
+            );
+        }
+
+        const db = hasServiceRoleKey() ? createAdminSupabaseClient() : supabase;
+        const { data: profile } = await db
+            .from('profiles')
+            .select('id, username, credits, created_at')
+            .eq('id', user.id)
+            .single();
+
+        const meta = (user.user_metadata || {}) as Record<string, unknown>;
+
+        return NextResponse.json(
+            {
+                configured: true,
+                authenticated: true,
+                serviceRoleReady: hasServiceRoleKey(),
+                account: {
+                    id: user.id,
+                    email: user.email ?? null,
+                    username:
+                        profile?.username ??
+                        (typeof meta.username === 'string'
+                            ? meta.username
+                            : ''),
+                    credits: profile?.credits ?? 0,
+                    createdAt: profile?.created_at ?? user.created_at,
+                    hideFromDirectory: Boolean(meta.rgpd_hide_from_directory),
+                    consentAt:
+                        typeof meta.rgpd_consent_at === 'string'
+                            ? meta.rgpd_consent_at
+                            : null,
+                    consentVersion:
+                        typeof meta.rgpd_policy_version === 'string'
+                            ? meta.rgpd_policy_version
+                            : null,
+                },
+            },
+            { status: 200, headers: NO_STORE_HEADERS }
+        );
+    } catch (err) {
+        console.error('Erreur GET /api/rgpd/profile:', err);
+        return NextResponse.json(
+            { error: 'Impossible de charger les préférences RGPD.' },
+            { status: 500, headers: NO_STORE_HEADERS }
+        );
+    }
+}
+
+/**
+ * Article 16 (Droit de rectification du pseudo) & Article 21 (Droit d'opposition à l'annuaire public).
+ */
+export async function PATCH(request: Request) {
+    try {
+        if (!isSupabaseConfigured()) {
+            return NextResponse.json(
+                { error: 'Supabase non configuré.' },
+                { status: 503, headers: NO_STORE_HEADERS }
+            );
+        }
+
+        const supabase = await createServerSupabaseClient();
+        const {
+            data: { user },
+            error: authErr,
+        } = await supabase.auth.getUser();
+
+        if (authErr || !user) {
+            return NextResponse.json(
+                { error: 'Connexion requise.' },
+                { status: 401, headers: NO_STORE_HEADERS }
+            );
+        }
+
+        const body = (await request.json().catch(() => ({}))) as {
+            username?: unknown;
+            hideFromDirectory?: unknown;
+            acknowledgePolicy?: unknown;
+        };
+
+        const currentMeta = (user.user_metadata || {}) as Record<
+            string,
+            unknown
+        >;
+        const nextMeta: Record<string, unknown> = { ...currentMeta };
+        let updatedUsername: string | undefined;
+
+        if (typeof body.username === 'string') {
+            const cleaned = body.username.trim();
+            if (cleaned.length < 3 || cleaned.length > 24) {
+                return NextResponse.json(
+                    {
+                        error: 'Le nom de code doit contenir entre 3 et 24 caractères.',
+                    },
+                    { status: 400, headers: NO_STORE_HEADERS }
+                );
+            }
+            updatedUsername = cleaned;
+            nextMeta.username = cleaned;
+        }
+
+        if (typeof body.hideFromDirectory === 'boolean') {
+            nextMeta.rgpd_hide_from_directory = body.hideFromDirectory;
+            nextMeta.rgpd_privacy_updated_at = new Date().toISOString();
+        }
+
+        if (body.acknowledgePolicy === true) {
+            nextMeta.rgpd_consent_at = new Date().toISOString();
+            nextMeta.rgpd_policy_version = RGPD_POLICY_VERSION;
+        }
+
+        const db = hasServiceRoleKey() ? createAdminSupabaseClient() : supabase;
+
+        if (updatedUsername) {
+            const { error: profErr } = await db
+                .from('profiles')
+                .update({ username: updatedUsername })
+                .eq('id', user.id);
+
+            if (profErr) {
+                return NextResponse.json(
+                    {
+                        error:
+                            profErr.code === '23505'
+                                ? 'Ce nom de code est déjà utilisé par un autre agent.'
+                                : 'Impossible de mettre à jour le nom de code.',
+                    },
+                    { status: 400, headers: NO_STORE_HEADERS }
+                );
+            }
+        }
+
+        const { error: metaErr } = await supabase.auth.updateUser({
+            data: nextMeta,
+        });
+
+        if (metaErr) {
+            throw metaErr;
+        }
+
+        return NextResponse.json(
+            {
+                ok: true,
+                username: updatedUsername ?? (currentMeta.username as string),
+                hideFromDirectory: Boolean(nextMeta.rgpd_hide_from_directory),
+                consentAt:
+                    typeof nextMeta.rgpd_consent_at === 'string'
+                        ? nextMeta.rgpd_consent_at
+                        : null,
+            },
+            { status: 200, headers: NO_STORE_HEADERS }
+        );
+    } catch (err) {
+        console.error('Erreur PATCH /api/rgpd/profile:', err);
+        return NextResponse.json(
+            { error: 'Erreur lors de la mise à jour de tes préférences RGPD.' },
+            { status: 500, headers: NO_STORE_HEADERS }
+        );
+    }
+}

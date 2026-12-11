@@ -6,6 +6,8 @@ import {
   JetBrains_Mono,
 } from 'next/font/google';
 import './globals.css';
+import { CookieConsentBanner } from '@/components/rgpd/CookieConsentBanner';
+import { SiteFooter } from '@/components/rgpd/SiteFooter';
 
 const anton = Anton({
   weight: '400',
@@ -56,8 +58,10 @@ export default function RootLayout({
       lang="fr"
       className={`dark ${anton.variable} ${barlowCondensed.variable} ${jakarta.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="bg-[#040906] text-zinc-100 antialiased min-h-screen selection:bg-[#16a34a] selection:text-white">
-        {children}
+      <body className="bg-[#040906] text-zinc-100 antialiased min-h-screen flex flex-col selection:bg-[#16a34a] selection:text-white">
+        <div className="flex-1">{children}</div>
+        <SiteFooter />
+        <CookieConsentBanner />
       </body>
     </html>
   );

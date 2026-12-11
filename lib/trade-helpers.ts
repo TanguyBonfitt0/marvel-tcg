@@ -1,5 +1,6 @@
 import { remapDuplicateCardId } from '@/lib/legacy-card-map';
 import { MARVEL_CARD_BY_ID } from '@/lib/marvel-catalog';
+import { canUseOptionalLocalStorage } from '@/lib/rgpd';
 import { RARITY_METADATA } from '@/services/tcg-config';
 import {
     CardRarity,
@@ -457,27 +458,46 @@ function createInitialDemoState(): DemoCommunityState {
     };
 }
 
+let memoryDemoCommunityState: DemoCommunityState | null = null;
+
 export function loadDemoCommunityState(): DemoCommunityState {
     if (typeof window === 'undefined') {
         return createInitialDemoState();
     }
+    if (!canUseOptionalLocalStorage()) {
+        if (!memoryDemoCommunityState) {
+            memoryDemoCommunityState = createInitialDemoState();
+        }
+        return memoryDemoCommunityState;
+    }
     try {
         const raw = window.localStorage.getItem(DEMO_STORAGE_KEY);
         if (!raw) {
-            const initial = createInitialDemoState();
-            window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(initial));
+            const initial =
+                memoryDemoCommunityState ?? createInitialDemoState();
+            window.localStorage.setItem(
+                DEMO_STORAGE_KEY,
+                JSON.stringify(initial)
+            );
+            memoryDemoCommunityState = initial;
             return initial;
         }
         return JSON.parse(raw) as DemoCommunityState;
     } catch {
-        return createInitialDemoState();
+        return memoryDemoCommunityState ?? createInitialDemoState();
     }
 }
 
 export function saveDemoCommunityState(nextState: DemoCommunityState): void {
+    memoryDemoCommunityState = nextState;
     if (typeof window === 'undefined') return;
     try {
-        window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(nextState));
+        if (canUseOptionalLocalStorage()) {
+            window.localStorage.setItem(
+                DEMO_STORAGE_KEY,
+                JSON.stringify(nextState)
+            );
+        }
         window.dispatchEvent(new Event('marvel-tcg-trades-updated'));
     } catch {
         // Ignore quota errors in restricted environments

@@ -8,6 +8,7 @@ import { motion } from 'framer-motion';
 import { createClient } from '@/lib/supabase/client';
 import { FoilBoosterVisual } from '@/components/boosters/BoosterPack3D';
 import { DoomsdayNavbarStrip } from '@/components/doomsday/DoomsdayClock';
+import { RGPD_POLICY_VERSION } from '@/lib/rgpd';
 import { PackType } from '@/types/tcg';
 import { ArrowLeft, Clock, Coins, Recycle, ShieldCheck, Sparkles } from 'lucide-react';
 
@@ -20,6 +21,7 @@ export default function LoginPage() {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [username, setUsername] = useState('');
+    const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
     const [loading, setLoading] = useState(false);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [infoMsg, setInfoMsg] = useState<string | null>(null);
@@ -28,6 +30,14 @@ export default function LoginPage() {
         e.preventDefault();
         setErrorMsg(null);
         setInfoMsg(null);
+
+        if (mode === 'register' && !acceptedPrivacy) {
+            setErrorMsg(
+                'Tu dois accepter la Politique de Confidentialité (RGPD) et confirmer avoir au moins 15 ans pour créer ton compte.'
+            );
+            return;
+        }
+
         setLoading(true);
 
         try {
@@ -41,11 +51,20 @@ export default function LoginPage() {
                 router.refresh();
             } else {
                 const cleanUsername = username.trim();
+                const consentMetadata: Record<string, unknown> = {
+                    rgpd_consent_at: new Date().toISOString(),
+                    rgpd_policy_version: RGPD_POLICY_VERSION,
+                    rgpd_hide_from_directory: false,
+                };
+                if (cleanUsername) {
+                    consentMetadata.username = cleanUsername;
+                }
+
                 const { data, error } = await supabase.auth.signUp({
                     email,
                     password,
                     options: {
-                        data: cleanUsername ? { username: cleanUsername } : undefined,
+                        data: consentMetadata,
                     },
                 });
                 if (error) throw error;
@@ -310,6 +329,38 @@ export default function LoginPage() {
                                 />
                             </div>
 
+                            {mode === 'register' && (
+                                <label
+                                    htmlFor="auth-rgpd-consent"
+                                    className="flex items-start gap-2.5 rounded-xl border border-emerald-500/25 bg-emerald-950/25 p-3 text-xs text-zinc-200 leading-relaxed cursor-pointer select-none"
+                                >
+                                    <input
+                                        id="auth-rgpd-consent"
+                                        type="checkbox"
+                                        required
+                                        checked={acceptedPrivacy}
+                                        onChange={(e) =>
+                                            setAcceptedPrivacy(e.target.checked)
+                                        }
+                                        className="mt-0.5 h-4 w-4 shrink-0 accent-[#22c55e] rounded"
+                                    />
+                                    <span>
+                                        J&apos;ai lu et j&apos;accepte la{' '}
+                                        <Link
+                                            href="/confidentialite"
+                                            className="font-bold text-[#4ade80] underline underline-offset-2 hover:text-[#a3e635]"
+                                        >
+                                            Politique de Confidentialité (RGPD)
+                                        </Link>{' '}
+                                        concernant l&apos;utilisation de mon
+                                        email et de mon pseudo pour gérer mon
+                                        compte. Je confirme avoir au moins{' '}
+                                        <strong>15 ans</strong> (ou disposer de
+                                        l&apos;accord parental).
+                                    </span>
+                                </label>
+                            )}
+
                             {errorMsg && (
                                 <div className="rounded-xl border border-red-500/40 bg-red-950/60 px-3.5 py-2.5 text-xs text-red-200">
                                     {errorMsg}
@@ -325,7 +376,10 @@ export default function LoginPage() {
                             <button
                                 id="auth-submit-btn"
                                 type="submit"
-                                disabled={loading}
+                                disabled={
+                                    loading ||
+                                    (mode === 'register' && !acceptedPrivacy)
+                                }
                                 className="w-full flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#16a34a] hover:from-[#16a34a] hover:to-[#22c55e] disabled:opacity-50 py-3 font-comic-display text-base font-black tracking-wider text-white shadow-[4px_4px_0_#000000] transition cursor-pointer"
                             >
                                 <Sparkles className="w-4 h-4" />
@@ -337,6 +391,19 @@ export default function LoginPage() {
                                           : 'Activer mon compte (+500 Crédits)'}
                                 </span>
                             </button>
+
+                            <p className="text-[11px] text-zinc-400 text-center leading-snug pt-1">
+                                Tes données ne sont jamais revendues ni utilisées
+                                à des fins publicitaires. Accès, export JSON et
+                                suppression en 1 clic sur{' '}
+                                <Link
+                                    href="/confidentialite"
+                                    className="text-emerald-300 underline hover:text-[#a3e635]"
+                                >
+                                    Confidentialité & RGPD
+                                </Link>
+                                .
+                            </p>
                         </form>
                     </div>
                 </div>
