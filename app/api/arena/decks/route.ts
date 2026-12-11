@@ -6,6 +6,12 @@ import {
     hasServiceRoleKey,
 } from '@/lib/supabase/admin';
 import { fetchLiveCatalogCards } from '@/lib/server-cards';
+import {
+    assertSameOrigin,
+    checkRateLimit,
+    isValidUuid,
+    rateLimitResponse,
+} from '@/lib/security';
 import { deduplicateInventoryItems } from '@/lib/trade-helpers';
 import {
     deleteUserArenaDeck,
@@ -122,6 +128,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
     try {
+        const csrfErr = assertSameOrigin(request);
+        if (csrfErr) return csrfErr;
+
         if (!isSupabaseConfigured() || !hasServiceRoleKey()) {
             return NextResponse.json(
                 {
@@ -136,6 +145,13 @@ export async function POST(request: Request) {
             typeof body.id === 'string' && body.id.trim()
                 ? body.id.trim()
                 : null;
+        if (rawId && !isValidUuid(rawId)) {
+            return NextResponse.json(
+                { error: 'Identifiant d’escouade invalide.' },
+                { status: 400 }
+            );
+        }
+
         const name =
             typeof body.name === 'string' && body.name.trim()
                 ? body.name.trim().slice(0, 40)
@@ -165,6 +181,11 @@ export async function POST(request: Request) {
                 { error: 'Non authentifié.' },
                 { status: 401 }
             );
+        }
+
+        const rate = checkRateLimit('arena-decks', user.id, 20, 60_000);
+        if (!rate.allowed) {
+            return rateLimitResponse(rate.retryAfterSeconds);
         }
 
         const admin = createAdminSupabaseClient();
@@ -254,18 +275,21 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: NextRequest) {
     try {
+        const csrfErr = assertSameOrigin(request);
+        if (csrfErr) return csrfErr;
+
+        const deckId = request.nextUrl.searchParams.get('id');
+        if (!deckId || !isValidUuid(deckId)) {
+            return NextResponse.json(
+                { error: 'ID de l’escouade manquant ou invalide.' },
+                { status: 400 }
+            );
+        }
+
         if (!isSupabaseConfigured() || !hasServiceRoleKey()) {
             return NextResponse.json(
                 { error: 'Non configuré.' },
                 { status: 503 }
-            );
-        }
-
-        const deckId = request.nextUrl.searchParams.get('id');
-        if (!deckId) {
-            return NextResponse.json(
-                { error: 'ID de l’escouade manquant.' },
-                { status: 400 }
             );
         }
 
@@ -279,6 +303,11 @@ export async function DELETE(request: NextRequest) {
                 { error: 'Non authentifié.' },
                 { status: 401 }
             );
+        }
+
+        const rate = checkRateLimit('arena-decks', user.id, 20, 60_000);
+        if (!rate.allowed) {
+            return rateLimitResponse(rate.retryAfterSeconds);
         }
 
         const admin = createAdminSupabaseClient();

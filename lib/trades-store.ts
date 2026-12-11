@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isValidUuid } from '@/lib/security';
 import { TradeOffer, TradeStatus } from '@/types/tcg';
 
 const TRADES_BUCKET = 'marvel-tcg-trades';
@@ -166,6 +167,8 @@ export async function getPendingTradeById(
     admin: SupabaseClient,
     tradeId: string
 ): Promise<TradeOffer | null> {
+    if (!isValidUuid(tradeId)) return null;
+
     if (await hasNativeTradesTable(admin)) {
         const { data, error } = await admin
             .from('trades')
@@ -196,6 +199,10 @@ export async function createTradeRecord(
     admin: SupabaseClient,
     offer: TradeOffer
 ): Promise<void> {
+    if (!isValidUuid(offer.id)) {
+        throw new Error('Identifiant d’offre invalide.');
+    }
+
     if (await hasNativeTradesTable(admin)) {
         const { error } = await admin.from('trades').insert({
             id: offer.id,
@@ -228,10 +235,118 @@ export async function createTradeRecord(
     if (error) throw error;
 }
 
+/**
+ * Verrouille/réclame atomiquement une offre `pending` AVANT tout transfert de cartes.
+ * - En SQL : UPDATE ... WHERE id = $1 AND status = 'pending' RETURNING id
+ * - En Storage : upload de `history/<id>.json` avec `upsert: false` (échoue si déjà réclamée)
+ * Retourne `true` si cet appel a gagné le verrou exclusif, `false` si une requête concurrente a gagné.
+ */
+export async function claimPendingTradeRecord(
+    admin: SupabaseClient,
+    resolvedOffer: TradeOffer
+): Promise<boolean> {
+    if (!isValidUuid(resolvedOffer.id)) {
+        return false;
+    }
+
+    if (await hasNativeTradesTable(admin)) {
+        const { data, error } = await admin
+            .from('trades')
+            .update({
+                status: resolvedOffer.status,
+                resolved_at: resolvedOffer.resolvedAt,
+                accepted_by_id: resolvedOffer.acceptedById,
+                accepted_by_username: resolvedOffer.acceptedByUsername,
+            })
+            .eq('id', resolvedOffer.id)
+            .eq('status', 'pending')
+            .select('id')
+            .maybeSingle();
+
+        if (error) throw error;
+        return Boolean(data);
+    }
+
+    await ensureTradesBucket(admin);
+    const payload = JSON.stringify(resolvedOffer);
+
+    // `upsert: false` garantit qu'une seule requête concurrente peut créer l'entrée d'historique
+    const { error: uploadErr } = await admin.storage
+        .from(TRADES_BUCKET)
+        .upload(`history/${resolvedOffer.id}.json`, payload, {
+            contentType: 'application/json',
+            upsert: false,
+        });
+
+    if (uploadErr) {
+        const msg = uploadErr.message.toLowerCase();
+        if (
+            msg.includes('already exists') ||
+            msg.includes('duplicate') ||
+            msg.includes('resource already exists')
+        ) {
+            return false;
+        }
+        throw uploadErr;
+    }
+
+    const { error: removeErr } = await admin.storage
+        .from(TRADES_BUCKET)
+        .remove([`pending/${resolvedOffer.id}.json`]);
+
+    if (removeErr) {
+        console.warn('Avertissement suppression offre pending:', removeErr);
+    }
+
+    return true;
+}
+
+/**
+ * Annule la réclamation d'une offre si le transfert d'inventaire échoue de façon inattendue.
+ */
+export async function revertClaimedTradeRecord(
+    admin: SupabaseClient,
+    originalPendingOffer: TradeOffer
+): Promise<void> {
+    if (!isValidUuid(originalPendingOffer.id)) return;
+
+    if (await hasNativeTradesTable(admin)) {
+        await admin
+            .from('trades')
+            .update({
+                status: 'pending',
+                resolved_at: null,
+                accepted_by_id: null,
+                accepted_by_username: null,
+            })
+            .eq('id', originalPendingOffer.id);
+        return;
+    }
+
+    await ensureTradesBucket(admin);
+    await admin.storage
+        .from(TRADES_BUCKET)
+        .upload(
+            `pending/${originalPendingOffer.id}.json`,
+            JSON.stringify(originalPendingOffer),
+            {
+                contentType: 'application/json',
+                upsert: true,
+            }
+        );
+    await admin.storage
+        .from(TRADES_BUCKET)
+        .remove([`history/${originalPendingOffer.id}.json`]);
+}
+
 export async function resolveTradeRecord(
     admin: SupabaseClient,
     offer: TradeOffer
 ): Promise<void> {
+    if (!isValidUuid(offer.id)) {
+        throw new Error('Identifiant d’offre invalide.');
+    }
+
     if (await hasNativeTradesTable(admin)) {
         const { error } = await admin
             .from('trades')

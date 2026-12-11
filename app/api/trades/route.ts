@@ -8,6 +8,12 @@ import {
 } from '@/lib/supabase/admin';
 import { fetchLiveCatalogCards } from '@/lib/server-cards';
 import {
+    assertSameOrigin,
+    checkRateLimit,
+    isValidUuid,
+    rateLimitResponse,
+} from '@/lib/security';
+import {
     countCardOccurrences,
     deduplicateInventoryItems,
     enrichTradeOffer,
@@ -212,6 +218,9 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: Request) {
     try {
+        const csrfErr = assertSameOrigin(request);
+        if (csrfErr) return csrfErr;
+
         if (!isSupabaseConfigured() || !hasServiceRoleKey()) {
             return NextResponse.json(
                 {
@@ -226,6 +235,13 @@ export async function POST(request: Request) {
             typeof body.receiverId === 'string' && body.receiverId.trim()
                 ? body.receiverId.trim()
                 : null;
+        if (rawReceiverId && !isValidUuid(rawReceiverId)) {
+            return NextResponse.json(
+                { error: 'Identifiant du joueur destinataire invalide.' },
+                { status: 400 }
+            );
+        }
+
         const rawMessage =
             typeof body.message === 'string' && body.message.trim()
                 ? body.message.trim().slice(0, 90)
@@ -242,6 +258,11 @@ export async function POST(request: Request) {
                 { error: 'Tu dois être connecté pour proposer un échange.' },
                 { status: 401 }
             );
+        }
+
+        const rate = checkRateLimit('trade-create', user.id, 15, 60_000);
+        if (!rate.allowed) {
+            return rateLimitResponse(rate.retryAfterSeconds);
         }
 
         if (rawReceiverId && rawReceiverId === user.id) {

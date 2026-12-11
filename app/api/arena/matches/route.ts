@@ -6,6 +6,13 @@ import {
     hasServiceRoleKey,
 } from '@/lib/supabase/admin';
 import { fetchLiveCatalogCards } from '@/lib/server-cards';
+import {
+    assertSameOrigin,
+    checkRateLimit,
+    isValidRoomCode,
+    rateLimitResponse,
+    withResourceLock,
+} from '@/lib/security';
 import { deduplicateInventoryItems } from '@/lib/trade-helpers';
 import {
     listOpenChallengeRooms,
@@ -50,6 +57,11 @@ export async function GET(request: NextRequest) {
             );
         }
 
+        const rate = checkRateLimit('arena-match-read', user.id, 120, 60_000);
+        if (!rate.allowed) {
+            return rateLimitResponse(rate.retryAfterSeconds);
+        }
+
         const admin = createAdminSupabaseClient();
         const listOpen = request.nextUrl.searchParams.get('list') === 'open';
         const code = request.nextUrl.searchParams.get('code');
@@ -62,9 +74,9 @@ export async function GET(request: NextRequest) {
             );
         }
 
-        if (!code) {
+        if (!code || !isValidRoomCode(code)) {
             return NextResponse.json(
-                { error: 'Code de salon manquant.' },
+                { error: 'Code de salon manquant ou invalide (4 caractères alphanumériques).' },
                 { status: 400, headers: NO_STORE_HEADERS }
             );
         }
@@ -103,6 +115,9 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: Request) {
     try {
+        const csrfErr = assertSameOrigin(request);
+        if (csrfErr) return csrfErr;
+
         if (!isSupabaseConfigured() || !hasServiceRoleKey()) {
             return NextResponse.json(
                 {
@@ -126,6 +141,11 @@ export async function POST(request: Request) {
                 { error: 'Tu dois être connecté pour jouer en PvP.' },
                 { status: 401 }
             );
+        }
+
+        const rate = checkRateLimit('arena-match-write', user.id, 40, 60_000);
+        if (!rate.allowed) {
+            return rateLimitResponse(rate.retryAfterSeconds);
         }
 
         const admin = createAdminSupabaseClient();
@@ -222,106 +242,116 @@ export async function POST(request: Request) {
                 typeof body.roomCode === 'string'
                     ? body.roomCode.trim().toUpperCase()
                     : '';
-            if (code.length !== 4) {
+            if (!isValidRoomCode(code)) {
                 return NextResponse.json(
-                    { error: 'Le code du salon doit comporter 4 lettres.' },
+                    {
+                        error: 'Le code du salon doit comporter 4 caractères alphanumériques.',
+                    },
                     { status: 400 }
                 );
             }
 
-            const existingRoom = await loadConquestRoomByCode(admin, code);
-            if (!existingRoom) {
-                return NextResponse.json(
-                    { error: `Aucun salon actif trouvé pour le code ${code}.` },
-                    { status: 404 }
-                );
-            }
-
-            // Reconnexion transparente si le joueur est déjà dans le salon
-            if (existingRoom.playerA.playerId === user.id) {
-                return NextResponse.json({
-                    roomCode: existingRoom.roomCode,
-                    viewerSide: 'playerA' as MatchSideKey,
-                    match: sanitizeMatchForViewer(existingRoom, user.id),
-                });
-            }
-            if (existingRoom.playerB?.playerId === user.id) {
-                return NextResponse.json({
-                    roomCode: existingRoom.roomCode,
-                    viewerSide: 'playerB' as MatchSideKey,
-                    match: sanitizeMatchForViewer(existingRoom, user.id),
-                });
-            }
-
-            if (existingRoom.status !== 'waiting_opponent') {
-                return NextResponse.json(
-                    { error: `Le salon ${code} est déjà complet ou terminé.` },
-                    { status: 400 }
-                );
-            }
-
-            const camp = (body.camp === 'bad' ? 'bad' : 'good') as PlayableCamp;
-            const cardIds: number[] = Array.isArray(body.cardIds)
-                ? body.cardIds.map(Number)
-                : [];
-
-            const { cardMap } = await fetchLiveCatalogCards(admin);
-            const [{ data: prof }, { data: invRows }] = await Promise.all([
-                admin
-                    .from('profiles')
-                    .select('id, username')
-                    .eq('id', user.id)
-                    .single(),
-                admin
-                    .from('user_cards')
-                    .select('card_id, quantity')
-                    .eq('user_id', user.id)
-                    .gt('quantity', 0)
-                    .range(0, 4999),
-            ]);
-
-            const cleanInv = deduplicateInventoryItems(
-                (invRows || []).map((r) => ({
-                    cardId: r.card_id,
-                    quantity: r.quantity,
-                })),
-                cardMap
-            );
-            const ownedIds = new Set(cleanInv.map((i) => i.cardId));
-
-            const squadCards: MarvelCard[] = [];
-            for (const id of cardIds) {
-                const c = cardMap.get(id);
-                if (!c) {
+            return await withResourceLock(`arena-room:${code}`, async () => {
+                const existingRoom = await loadConquestRoomByCode(admin, code);
+                if (!existingRoom) {
                     return NextResponse.json(
-                        { error: `Carte #${id} introuvable.` },
+                        {
+                            error: `Aucun salon actif trouvé pour le code ${code}.`,
+                        },
+                        { status: 404 }
+                    );
+                }
+
+                // Reconnexion transparente si le joueur est déjà dans le salon
+                if (existingRoom.playerA.playerId === user.id) {
+                    return NextResponse.json({
+                        roomCode: existingRoom.roomCode,
+                        viewerSide: 'playerA' as MatchSideKey,
+                        match: sanitizeMatchForViewer(existingRoom, user.id),
+                    });
+                }
+                if (existingRoom.playerB?.playerId === user.id) {
+                    return NextResponse.json({
+                        roomCode: existingRoom.roomCode,
+                        viewerSide: 'playerB' as MatchSideKey,
+                        match: sanitizeMatchForViewer(existingRoom, user.id),
+                    });
+                }
+
+                if (existingRoom.status !== 'waiting_opponent') {
+                    return NextResponse.json(
+                        {
+                            error: `Le salon ${code} est déjà complet ou terminé.`,
+                        },
                         { status: 400 }
                     );
                 }
-                squadCards.push(c);
-            }
 
-            const check = validate6CardSquad(squadCards, camp, ownedIds);
-            if (!check.valid) {
-                return NextResponse.json(
-                    { error: check.errors[0] || 'Escouade invalide.' },
-                    { status: 400 }
+                const camp = (
+                    body.camp === 'bad' ? 'bad' : 'good'
+                ) as PlayableCamp;
+                const cardIds: number[] = Array.isArray(body.cardIds)
+                    ? body.cardIds.map(Number)
+                    : [];
+
+                const { cardMap } = await fetchLiveCatalogCards(admin);
+                const [{ data: prof }, { data: invRows }] = await Promise.all([
+                    admin
+                        .from('profiles')
+                        .select('id, username')
+                        .eq('id', user.id)
+                        .single(),
+                    admin
+                        .from('user_cards')
+                        .select('card_id, quantity')
+                        .eq('user_id', user.id)
+                        .gt('quantity', 0)
+                        .range(0, 4999),
+                ]);
+
+                const cleanInv = deduplicateInventoryItems(
+                    (invRows || []).map((r) => ({
+                        cardId: r.card_id,
+                        quantity: r.quantity,
+                    })),
+                    cardMap
                 );
-            }
+                const ownedIds = new Set(cleanInv.map((i) => i.cardId));
 
-            const startedMatch = attachPlayerBToRoom(existingRoom, {
-                id: user.id,
-                username: prof?.username || 'Agent_B',
-                camp,
-                squadCards,
-            });
+                const squadCards: MarvelCard[] = [];
+                for (const id of cardIds) {
+                    const c = cardMap.get(id);
+                    if (!c) {
+                        return NextResponse.json(
+                            { error: `Carte #${id} introuvable.` },
+                            { status: 400 }
+                        );
+                    }
+                    squadCards.push(c);
+                }
 
-            await saveConquestRoom(admin, startedMatch);
+                const check = validate6CardSquad(squadCards, camp, ownedIds);
+                if (!check.valid) {
+                    return NextResponse.json(
+                        { error: check.errors[0] || 'Escouade invalide.' },
+                        { status: 400 }
+                    );
+                }
 
-            return NextResponse.json({
-                roomCode: startedMatch.roomCode,
-                viewerSide: 'playerB' as MatchSideKey,
-                match: sanitizeMatchForViewer(startedMatch, user.id),
+                const startedMatch = attachPlayerBToRoom(existingRoom, {
+                    id: user.id,
+                    username: prof?.username || 'Agent_B',
+                    camp,
+                    squadCards,
+                });
+
+                await saveConquestRoom(admin, startedMatch);
+
+                return NextResponse.json({
+                    roomCode: startedMatch.roomCode,
+                    viewerSide: 'playerB' as MatchSideKey,
+                    match: sanitizeMatchForViewer(startedMatch, user.id),
+                });
             });
         }
 
@@ -333,70 +363,79 @@ export async function POST(request: Request) {
                 typeof body.roomCode === 'string'
                     ? body.roomCode.trim().toUpperCase()
                     : '';
+            if (!isValidRoomCode(code)) {
+                return NextResponse.json(
+                    { error: 'Code de salon invalide.' },
+                    { status: 400 }
+                );
+            }
+
             const placements: Array<{
                 instanceId: string;
                 locationIndex: 0 | 1 | 2;
             }> = Array.isArray(body.placements) ? body.placements : [];
 
-            const room = await loadConquestRoomByCode(admin, code);
-            if (!room) {
-                return NextResponse.json(
-                    { error: 'Salon introuvable.' },
-                    { status: 404 }
+            return await withResourceLock(`arena-room:${code}`, async () => {
+                const room = await loadConquestRoomByCode(admin, code);
+                if (!room) {
+                    return NextResponse.json(
+                        { error: 'Salon introuvable.' },
+                        { status: 404 }
+                    );
+                }
+
+                const sideKey: MatchSideKey | null =
+                    room.playerA.playerId === user.id
+                        ? 'playerA'
+                        : room.playerB?.playerId === user.id
+                        ? 'playerB'
+                        : null;
+
+                if (!sideKey || !room.playerB) {
+                    return NextResponse.json(
+                        { error: 'Tu ne participes pas à ce match.' },
+                        { status: 403 }
+                    );
+                }
+
+                if (room.status !== 'in_progress') {
+                    return NextResponse.json({
+                        turnResolved: false,
+                        viewerSide: sideKey,
+                        match: sanitizeMatchForViewer(room, user.id),
+                    });
+                }
+
+                const applied = applySubmittedTurnPlacements(
+                    room,
+                    sideKey,
+                    placements
                 );
-            }
+                if (!applied.valid) {
+                    return NextResponse.json(
+                        { error: applied.reason || 'Placements invalides.' },
+                        { status: 400 }
+                    );
+                }
 
-            const sideKey: MatchSideKey | null =
-                room.playerA.playerId === user.id
-                    ? 'playerA'
-                    : room.playerB?.playerId === user.id
-                    ? 'playerB'
-                    : null;
+                let finalState = applied.state;
+                let turnResolved = false;
 
-            if (!sideKey || !room.playerB) {
-                return NextResponse.json(
-                    { error: 'Tu ne participes pas à ce match.' },
-                    { status: 403 }
-                );
-            }
+                if (
+                    finalState.playerA.lockedTurn === finalState.turn &&
+                    finalState.playerB?.lockedTurn === finalState.turn
+                ) {
+                    finalState = resolveSimultaneousTurn(finalState);
+                    turnResolved = true;
+                }
 
-            if (room.status !== 'in_progress') {
+                await saveConquestRoom(admin, finalState);
+
                 return NextResponse.json({
-                    turnResolved: false,
+                    turnResolved,
                     viewerSide: sideKey,
-                    match: sanitizeMatchForViewer(room, user.id),
+                    match: sanitizeMatchForViewer(finalState, user.id),
                 });
-            }
-
-            const applied = applySubmittedTurnPlacements(
-                room,
-                sideKey,
-                placements
-            );
-            if (!applied.valid) {
-                return NextResponse.json(
-                    { error: applied.reason || 'Placements invalides.' },
-                    { status: 400 }
-                );
-            }
-
-            let finalState = applied.state;
-            let turnResolved = false;
-
-            if (
-                finalState.playerA.lockedTurn === finalState.turn &&
-                finalState.playerB?.lockedTurn === finalState.turn
-            ) {
-                finalState = resolveSimultaneousTurn(finalState);
-                turnResolved = true;
-            }
-
-            await saveConquestRoom(admin, finalState);
-
-            return NextResponse.json({
-                turnResolved,
-                viewerSide: sideKey,
-                match: sanitizeMatchForViewer(finalState, user.id),
             });
         }
 

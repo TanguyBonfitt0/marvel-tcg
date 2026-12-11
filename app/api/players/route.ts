@@ -8,6 +8,12 @@ import {
 } from '@/lib/supabase/admin';
 import { fetchLiveCatalogCards } from '@/lib/server-cards';
 import {
+    checkRateLimit,
+    getClientIp,
+    isValidUuid,
+    rateLimitResponse,
+} from '@/lib/security';
+import {
     buildPublicPlayerSummary,
     deduplicateInventoryItems,
 } from '@/lib/trade-helpers';
@@ -93,6 +99,20 @@ async function fetchSingleUserCards(
 
 export async function GET(request: NextRequest) {
     try {
+        const ip = getClientIp(request);
+        const rate = checkRateLimit('players-directory', ip, 30, 60_000);
+        if (!rate.allowed) {
+            return rateLimitResponse(rate.retryAfterSeconds);
+        }
+
+        const targetPlayerId = request.nextUrl.searchParams.get('playerId');
+        if (targetPlayerId && !isValidUuid(targetPlayerId)) {
+            return NextResponse.json(
+                { error: 'Identifiant joueur invalide.' },
+                { status: 400, headers: NO_STORE_HEADERS }
+            );
+        }
+
         if (!isSupabaseConfigured()) {
             return NextResponse.json(
                 {
@@ -107,8 +127,6 @@ export async function GET(request: NextRequest) {
                 { headers: NO_STORE_HEADERS }
             );
         }
-
-        const targetPlayerId = request.nextUrl.searchParams.get('playerId');
 
         const serverClient = await createServerSupabaseClient();
         const {

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import {
     MARVEL_CARD_BY_ID,
     normalizeCardRarity,
@@ -9,6 +10,12 @@ import {
     hasServiceRoleKey,
 } from '@/lib/supabase/admin';
 import { repairDuplicateCardsInSupabase } from '@/lib/server-cards';
+import {
+    assertSameOrigin,
+    checkRateLimit,
+    rateLimitResponse,
+    withResourceLock,
+} from '@/lib/security';
 import { RECYCLE_VALUES } from '@/services/tcg-config';
 import { CardRarity } from '@/types/tcg';
 
@@ -47,15 +54,54 @@ function resolveRowRarity(
     return 'common';
 }
 
+/**
+ * Crédite un joueur de manière atomique via CAS (jusqu'à 3 tentatives en cas de concurrence).
+ */
+async function addCreditsAtomically(
+    admin: SupabaseClient,
+    userId: string,
+    delta: number
+): Promise<number> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+        const { data: prof, error: readErr } = await admin
+            .from('profiles')
+            .select('credits')
+            .eq('id', userId)
+            .single();
+        if (readErr || !prof) throw readErr || new Error('Profil introuvable.');
+
+        const currentCredits = Number(prof.credits) || 0;
+        const nextCredits = currentCredits + delta;
+
+        const { data: updated, error: updErr } = await admin
+            .from('profiles')
+            .update({ credits: nextCredits })
+            .eq('id', userId)
+            .eq('credits', currentCredits)
+            .select('credits')
+            .maybeSingle();
+
+        if (updErr) throw updErr;
+        if (updated) {
+            return Number(updated.credits);
+        }
+    }
+    throw new Error('Conflit concurrent persistant lors du crédit du profil.');
+}
+
 export async function POST(request: Request) {
     try {
+        const csrfErr = assertSameOrigin(request);
+        if (csrfErr) return csrfErr;
+
         const body = await request.json().catch(() => ({}));
         const mode = body.mode as
             | 'single'
             | 'all-duplicates'
             | 'by-rarities'
             | undefined;
-        const cardId = body.cardId as number | undefined;
+        const cardId =
+            body.cardId !== undefined ? Number(body.cardId) : undefined;
         const rawRarities = Array.isArray(body.rarities)
             ? (body.rarities as unknown[])
             : undefined;
@@ -73,155 +119,217 @@ export async function POST(request: Request) {
             );
         }
 
+        const rate = checkRateLimit('recycle', user.id, 15, 60_000);
+        if (!rate.allowed) {
+            return rateLimitResponse(rate.retryAfterSeconds);
+        }
+
         const admin = hasServiceRoleKey()
             ? createAdminSupabaseClient()
             : supabase;
-        if (hasServiceRoleKey()) {
-            await repairDuplicateCardsInSupabase(admin);
-        }
 
-        const { data: profile } = await admin
-            .from('profiles')
-            .select('credits')
-            .eq('id', user.id)
-            .single();
-
-        if (!profile) {
-            return NextResponse.json(
-                { error: 'Profil introuvable.' },
-                { status: 404 }
-            );
-        }
-
-        // Récupérer l'inventaire avec la rareté et les stats réelles des cartes en BDD
-        const { data: userCards, error: invError } = await admin
-            .from('user_cards')
-            .select(
-                'id, card_id, quantity, card:cards(rarity, intelligence, strength, speed, durability, power, combat)'
-            )
-            .eq('user_id', user.id)
-            .gt('quantity', 1)
-            .range(0, 4999);
-
-        if (invError) throw invError;
-
-        let earnedCredits = 0;
-        let recycledCount = 0;
-        const recycledByRarity: Partial<Record<CardRarity, number>> = {};
-
-        if (mode === 'single') {
-            if (!cardId) {
-                return NextResponse.json(
-                    { error: 'cardId manquant.' },
-                    { status: 400 }
-                );
+        return await withResourceLock(`economy:${user.id}`, async () => {
+            if (hasServiceRoleKey()) {
+                await repairDuplicateCardsInSupabase(admin);
             }
-            const target = (userCards || []).find(
-                (row) => row.card_id === cardId
-            );
-            if (!target || target.quantity <= 1) {
+
+            const { data: profile } = await admin
+                .from('profiles')
+                .select('credits')
+                .eq('id', user.id)
+                .single();
+
+            if (!profile) {
                 return NextResponse.json(
-                    { error: 'Aucun doublon disponible pour cette carte.' },
-                    { status: 400 }
+                    { error: 'Profil introuvable.' },
+                    { status: 404 }
                 );
             }
 
-            const rarity = resolveRowRarity(
-                target.card_id,
-                target.card as JoinedCardStats | JoinedCardStats[] | null
-            );
-            earnedCredits = RECYCLE_VALUES[rarity];
-            recycledCount = 1;
-            recycledByRarity[rarity] = 1;
-
-            const { error: updErr } = await admin
+            const { data: userCards, error: invError } = await admin
                 .from('user_cards')
-                .update({ quantity: target.quantity - 1 })
-                .eq('id', target.id)
-                .eq('user_id', user.id);
-            if (updErr) throw updErr;
-        } else if (mode === 'all-duplicates' || mode === 'by-rarities') {
-            let allowedRarities: Set<CardRarity> | null = null;
+                .select(
+                    'id, card_id, quantity, card:cards(rarity, intelligence, strength, speed, durability, power, combat)'
+                )
+                .eq('user_id', user.id)
+                .gt('quantity', 1)
+                .range(0, 4999);
 
-            if (mode === 'by-rarities' || rawRarities !== undefined) {
-                const parsed = (rawRarities || []).filter(
-                    (r): r is CardRarity =>
-                        typeof r === 'string' &&
-                        ALL_VALID_RARITIES.has(r as CardRarity)
+            if (invError) throw invError;
+
+            let earnedCredits = 0;
+            let recycledCount = 0;
+            const recycledByRarity: Partial<Record<CardRarity, number>> = {};
+
+            if (mode === 'single') {
+                if (
+                    cardId === undefined ||
+                    !Number.isInteger(cardId) ||
+                    cardId <= 0
+                ) {
+                    return NextResponse.json(
+                        { error: 'cardId invalide.' },
+                        { status: 400 }
+                    );
+                }
+                const target = (userCards || []).find(
+                    (row) => row.card_id === cardId
                 );
-                if (parsed.length === 0) {
+                if (!target || target.quantity <= 1) {
+                    return NextResponse.json(
+                        { error: 'Aucun doublon disponible pour cette carte.' },
+                        { status: 400 }
+                    );
+                }
+
+                // Décrément atomique avec CAS exact sur quantity
+                const { data: updatedRow, error: updErr } = await admin
+                    .from('user_cards')
+                    .update({ quantity: target.quantity - 1 })
+                    .eq('id', target.id)
+                    .eq('user_id', user.id)
+                    .eq('quantity', target.quantity)
+                    .gt('quantity', 1)
+                    .select('id')
+                    .maybeSingle();
+
+                if (updErr) throw updErr;
+                if (!updatedRow) {
                     return NextResponse.json(
                         {
-                            error: 'Sélectionne au moins une rareté à forger.',
+                            error: 'Ce doublon vient déjà d’être forgé ou modifié.',
+                        },
+                        { status: 409 }
+                    );
+                }
+
+                const rarity = resolveRowRarity(
+                    target.card_id,
+                    target.card as JoinedCardStats | JoinedCardStats[] | null
+                );
+                earnedCredits = RECYCLE_VALUES[rarity];
+                recycledCount = 1;
+                recycledByRarity[rarity] = 1;
+            } else if (mode === 'all-duplicates' || mode === 'by-rarities') {
+                let allowedRarities: Set<CardRarity> | null = null;
+
+                if (mode === 'by-rarities' || rawRarities !== undefined) {
+                    const parsed = (rawRarities || []).filter(
+                        (r): r is CardRarity =>
+                            typeof r === 'string' &&
+                            ALL_VALID_RARITIES.has(r as CardRarity)
+                    );
+                    if (parsed.length === 0) {
+                        return NextResponse.json(
+                            {
+                                error: 'Sélectionne au moins une rareté à forger.',
+                            },
+                            { status: 400 }
+                        );
+                    }
+                    allowedRarities = new Set(parsed);
+                }
+
+                interface CandidateRow {
+                    id: string | number;
+                    quantity: number;
+                    duplicates: number;
+                    rarity: CardRarity;
+                }
+
+                const candidateById = new Map<string, CandidateRow>();
+                const idsByQuantity = new Map<number, Array<string | number>>();
+
+                for (const row of userCards || []) {
+                    const duplicates = row.quantity - 1;
+                    if (duplicates <= 0) continue;
+
+                    const rarity = resolveRowRarity(
+                        row.card_id,
+                        row.card as JoinedCardStats | JoinedCardStats[] | null
+                    );
+
+                    if (allowedRarities && !allowedRarities.has(rarity)) {
+                        continue;
+                    }
+
+                    candidateById.set(String(row.id), {
+                        id: row.id,
+                        quantity: row.quantity,
+                        duplicates,
+                        rarity,
+                    });
+
+                    const bucket = idsByQuantity.get(row.quantity) || [];
+                    bucket.push(row.id);
+                    idsByQuantity.set(row.quantity, bucket);
+                }
+
+                if (candidateById.size === 0) {
+                    return NextResponse.json(
+                        {
+                            error: 'Aucun doublon correspondant aux raretés sélectionnées.',
                         },
                         { status: 400 }
                     );
                 }
-                allowedRarities = new Set(parsed);
-            }
 
-            const targetRowIds: number[] = [];
+                // Mise à jour CAS groupée par quantité exacte : seuls les doublons réellement consommés sont crédités
+                const CHUNK_SIZE = 200;
+                for (const [qty, rowIds] of idsByQuantity.entries()) {
+                    for (let i = 0; i < rowIds.length; i += CHUNK_SIZE) {
+                        const batchIds = rowIds.slice(i, i + CHUNK_SIZE);
+                        const { data: updatedRows, error: batchErr } =
+                            await admin
+                                .from('user_cards')
+                                .update({ quantity: 1 })
+                                .in('id', batchIds)
+                                .eq('user_id', user.id)
+                                .eq('quantity', qty)
+                                .select('id');
 
-            for (const row of userCards || []) {
-                const duplicates = row.quantity - 1;
-                if (duplicates <= 0) continue;
+                        if (batchErr) throw batchErr;
 
-                const rarity = resolveRowRarity(
-                    row.card_id,
-                    row.card as JoinedCardStats | JoinedCardStats[] | null
-                );
-
-                if (allowedRarities && !allowedRarities.has(rarity)) {
-                    continue;
+                        for (const updated of updatedRows || []) {
+                            const meta = candidateById.get(String(updated.id));
+                            if (!meta) continue;
+                            earnedCredits +=
+                                meta.duplicates * RECYCLE_VALUES[meta.rarity];
+                            recycledCount += meta.duplicates;
+                            recycledByRarity[meta.rarity] =
+                                (recycledByRarity[meta.rarity] || 0) +
+                                meta.duplicates;
+                        }
+                    }
                 }
 
-                earnedCredits += duplicates * RECYCLE_VALUES[rarity];
-                recycledCount += duplicates;
-                recycledByRarity[rarity] =
-                    (recycledByRarity[rarity] || 0) + duplicates;
-                targetRowIds.push(row.id);
+                if (recycledCount === 0) {
+                    return NextResponse.json(
+                        {
+                            error: 'Opération concurrente détectée : ces doublons ont déjà été forgés.',
+                        },
+                        { status: 409 }
+                    );
+                }
+            } else {
+                return NextResponse.json(
+                    { error: 'Mode invalide.' },
+                    { status: 400 }
+                );
             }
 
-            // Mise à jour groupée rapide en base (conserve 1 exemplaire dans l'album)
-            const CHUNK_SIZE = 200;
-            for (let i = 0; i < targetRowIds.length; i += CHUNK_SIZE) {
-                const batchIds = targetRowIds.slice(i, i + CHUNK_SIZE);
-                const { error: batchErr } = await admin
-                    .from('user_cards')
-                    .update({ quantity: 1 })
-                    .in('id', batchIds)
-                    .eq('user_id', user.id);
-                if (batchErr) throw batchErr;
-            }
-        } else {
-            return NextResponse.json(
-                { error: 'Mode invalide.' },
-                { status: 400 }
+            const newCredits = await addCreditsAtomically(
+                admin,
+                user.id,
+                earnedCredits
             );
-        }
 
-        if (recycledCount === 0) {
-            return NextResponse.json(
-                {
-                    error: 'Aucun doublon correspondant aux raretés sélectionnées.',
-                },
-                { status: 400 }
-            );
-        }
-
-        const newCredits = profile.credits + earnedCredits;
-
-        const { error: profErr } = await admin
-            .from('profiles')
-            .update({ credits: newCredits })
-            .eq('id', user.id);
-        if (profErr) throw profErr;
-
-        return NextResponse.json({
-            recycledCount,
-            earnedCredits,
-            credits: newCredits,
-            recycledByRarity,
+            return NextResponse.json({
+                recycledCount,
+                earnedCredits,
+                credits: newCredits,
+                recycledByRarity,
+            });
         });
     } catch (err) {
         console.error('Erreur /api/recycle:', err);

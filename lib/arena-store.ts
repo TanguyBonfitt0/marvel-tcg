@@ -5,6 +5,7 @@ import {
     OpenChallengeRoomSummary,
     PlayableCamp,
 } from '@/types/tcg';
+import { isValidRoomCode, isValidUuid } from '@/lib/security';
 import { normalizePlayableCamp, SQUAD_SIZE } from '@/services/conquest-engine';
 
 const ARENA_BUCKET = 'marvel-tcg-arena';
@@ -58,6 +59,7 @@ export async function listUserArenaDecks(
     admin: SupabaseClient,
     userId: string
 ): Promise<ArenaDeck[]> {
+    if (!isValidUuid(userId)) return [];
     await ensureArenaBucket(admin);
     const folder = `${SQUADS_PREFIX}/${userId}`;
     const { data: files, error } = await admin.storage
@@ -103,6 +105,9 @@ export async function saveUserArenaDeck(
     admin: SupabaseClient,
     deck: ArenaDeck
 ): Promise<void> {
+    if (!isValidUuid(deck.userId) || !isValidUuid(deck.id)) {
+        throw new Error('Identifiant utilisateur ou escouade invalide.');
+    }
     await ensureArenaBucket(admin);
     const path = `${SQUADS_PREFIX}/${deck.userId}/${deck.id}.json`;
     const payload: ArenaDeck = {
@@ -124,6 +129,9 @@ export async function deleteUserArenaDeck(
     userId: string,
     deckId: string
 ): Promise<void> {
+    if (!isValidUuid(userId) || !isValidUuid(deckId)) {
+        throw new Error('Identifiant utilisateur ou escouade invalide.');
+    }
     await ensureArenaBucket(admin);
     await admin.storage
         .from(ARENA_BUCKET)
@@ -139,7 +147,7 @@ export async function loadConquestRoomByCode(
     rawCode: string
 ): Promise<ConquestMatchState | null> {
     const code = rawCode.trim().toUpperCase();
-    if (!code) return null;
+    if (!isValidRoomCode(code)) return null;
 
     if (await hasArenaMatchesTable(admin)) {
         const { data } = await admin
@@ -171,6 +179,9 @@ export async function saveConquestRoom(
     match: ConquestMatchState
 ): Promise<void> {
     const code = match.roomCode.trim().toUpperCase();
+    if (!isValidRoomCode(code)) {
+        throw new Error('Code de salon invalide.');
+    }
 
     if (await hasArenaMatchesTable(admin)) {
         const { error } = await admin.from('arena_matches').upsert(

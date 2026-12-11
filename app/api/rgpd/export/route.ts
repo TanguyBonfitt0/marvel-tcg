@@ -10,6 +10,7 @@ import { deduplicateInventoryItems } from '@/lib/trade-helpers';
 import { listUserArenaDecks } from '@/lib/arena-store';
 import { listStoredTrades } from '@/lib/trades-store';
 import { RGPD_POLICY_VERSION } from '@/lib/rgpd';
+import { checkRateLimit, rateLimitResponse } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,6 +44,11 @@ export async function GET() {
                 },
                 { status: 401, headers: NO_STORE_HEADERS }
             );
+        }
+
+        const rate = checkRateLimit('rgpd-export', user.id, 5, 5 * 60_000);
+        if (!rate.allowed) {
+            return rateLimitResponse(rate.retryAfterSeconds);
         }
 
         const serviceRole = hasServiceRoleKey();

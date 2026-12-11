@@ -24,3 +24,7 @@ CREATE INDEX IF NOT EXISTS idx_arena_matches_room_code ON public.arena_matches (
 CREATE INDEX IF NOT EXISTS idx_arena_matches_open ON public.arena_matches (status, is_public, created_at DESC);
 
 ALTER PUBLICATION supabase_realtime ADD TABLE public.arena_matches;
+
+-- Sécurité : accès exclusif via le backend Next.js (`service_role`) pour protéger les mains cachées dans `state_json`
+ALTER TABLE public.arena_matches ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.arena_matches FROM anon, authenticated;

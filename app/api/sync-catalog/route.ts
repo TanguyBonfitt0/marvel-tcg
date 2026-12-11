@@ -1,51 +1,139 @@
 import { NextResponse } from 'next/server';
-import { createAdminSupabaseClient, hasServiceRoleKey } from '@/lib/supabase/admin';
+import {
+    createAdminSupabaseClient,
+    hasServiceRoleKey,
+} from '@/lib/supabase/admin';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
+import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { MARVEL_CATALOG } from '@/lib/marvel-catalog';
 import {
     fetchLiveCatalogCards,
     repairDuplicateCardsInSupabase,
 } from '@/lib/server-cards';
+import {
+    assertSameOrigin,
+    checkRateLimit,
+    getClientIp,
+    rateLimitResponse,
+    safeTimingEqual,
+    withResourceLock,
+} from '@/lib/security';
 
-export async function POST() {
+const SYNC_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes entre deux synchros complètes
+let lastSyncCompletedAt = 0;
+
+function hasValidAdminSecret(request: Request): boolean {
+    const expected = process.env.ADMIN_SYNC_SECRET?.trim();
+    if (!expected) return false;
+    const provided =
+        request.headers.get('x-admin-sync-secret')?.trim() || '';
+    if (!provided) return false;
+    return safeTimingEqual(provided, expected);
+}
+
+export async function POST(request: Request) {
     try {
-        if (!hasServiceRoleKey()) {
-            return NextResponse.json(
-                { error: 'SUPABASE_SERVICE_ROLE_KEY manquant.' },
-                { status: 500 }
-            );
+        const isAdminAuthorized = hasValidAdminSecret(request);
+        if (!isAdminAuthorized) {
+            const csrfErr = assertSameOrigin(request);
+            if (csrfErr) return csrfErr;
         }
 
-        const admin = createAdminSupabaseClient();
+        const ip = getClientIp(request);
+        const rate = checkRateLimit('sync-catalog', ip, 4, 60_000);
+        if (!rate.allowed) {
+            return rateLimitResponse(rate.retryAfterSeconds);
+        }
 
-        // Vérifier uniquement le cas d'une base totalement vide (0 carte)
-        const { count } = await admin
-            .from('cards')
-            .select('*', { count: 'exact', head: true });
+        // Sans secret admin explicite, on exige un utilisateur connecté AVANT toute vérification de configuration
+        if (!isAdminAuthorized) {
+            if (!isSupabaseConfigured()) {
+                return NextResponse.json(
+                    { error: 'Accès non autorisé à la synchronisation.' },
+                    { status: 401 }
+                );
+            }
+            const supabase = await createServerSupabaseClient();
+            const {
+                data: { user },
+                error: authErr,
+            } = await supabase.auth.getUser();
 
-        if ((count ?? 0) === 0) {
-            const chunkSize = 100;
-            for (let i = 0; i < MARVEL_CATALOG.length; i += chunkSize) {
-                const chunk = MARVEL_CATALOG.slice(i, i + chunkSize);
-                const { error } = await admin
-                    .from('cards')
-                    .upsert(chunk, { onConflict: 'id', ignoreDuplicates: true });
-                if (error) throw error;
+            if (authErr || !user) {
+                return NextResponse.json(
+                    { error: 'Accès non autorisé à la synchronisation.' },
+                    { status: 401 }
+                );
             }
         }
 
-        // Transférer les trouvailles sur IDs doublons (> 390 -> 1..390) et supprimer les doublons > 390
-        const repair = await repairDuplicateCardsInSupabase(admin);
-        const { cards } = await fetchLiveCatalogCards(admin);
+        if (!hasServiceRoleKey()) {
+            return NextResponse.json(
+                { error: 'Service de synchronisation indisponible.' },
+                { status: 503 }
+            );
+        }
 
-        return NextResponse.json({
-            synced: true,
-            ...repair,
-            totalCatalogCount: cards.length,
+        return await withResourceLock('global:sync-catalog', async () => {
+            const now = Date.now();
+            if (
+                !isAdminAuthorized &&
+                now - lastSyncCompletedAt < SYNC_COOLDOWN_MS
+            ) {
+                return NextResponse.json(
+                    {
+                        error: 'Synchronisation déjà effectuée récemment.',
+                    },
+                    { status: 429 }
+                );
+            }
+
+            const admin = createAdminSupabaseClient();
+
+            const { count } = await admin
+                .from('cards')
+                .select('*', { count: 'exact', head: true });
+
+            // Un utilisateur standard ne peut déclencher la synchro que pour l'initialisation d'une BDD vide
+            if (!isAdminAuthorized && (count ?? 0) > 0) {
+                return NextResponse.json(
+                    {
+                        error: 'Catalogue déjà initialisé. Clé administrateur requise pour forcer une resynchronisation.',
+                    },
+                    { status: 403 }
+                );
+            }
+
+            if ((count ?? 0) === 0) {
+                const chunkSize = 100;
+                for (let i = 0; i < MARVEL_CATALOG.length; i += chunkSize) {
+                    const chunk = MARVEL_CATALOG.slice(i, i + chunkSize);
+                    const { error } = await admin
+                        .from('cards')
+                        .upsert(chunk, {
+                            onConflict: 'id',
+                            ignoreDuplicates: true,
+                        });
+                    if (error) throw error;
+                }
+            }
+
+            const repair = await repairDuplicateCardsInSupabase(admin);
+            const { cards } = await fetchLiveCatalogCards(admin);
+            lastSyncCompletedAt = Date.now();
+
+            return NextResponse.json({
+                synced: true,
+                ...repair,
+                totalCatalogCount: cards.length,
+            });
         });
     } catch (err) {
         console.error('Erreur /api/sync-catalog:', err);
         return NextResponse.json(
-            { error: 'Impossible de nettoyer / synchroniser le catalogue Marvel.' },
+            {
+                error: 'Impossible de nettoyer / synchroniser le catalogue Marvel.',
+            },
             { status: 500 }
         );
     }

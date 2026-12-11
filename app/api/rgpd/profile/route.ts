@@ -6,6 +6,11 @@ import {
     hasServiceRoleKey,
 } from '@/lib/supabase/admin';
 import { RGPD_POLICY_VERSION } from '@/lib/rgpd';
+import {
+    assertSameOrigin,
+    checkRateLimit,
+    rateLimitResponse,
+} from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -88,6 +93,9 @@ export async function GET() {
  */
 export async function PATCH(request: Request) {
     try {
+        const csrfErr = assertSameOrigin(request);
+        if (csrfErr) return csrfErr;
+
         if (!isSupabaseConfigured()) {
             return NextResponse.json(
                 { error: 'Supabase non configuré.' },
@@ -106,6 +114,11 @@ export async function PATCH(request: Request) {
                 { error: 'Connexion requise.' },
                 { status: 401, headers: NO_STORE_HEADERS }
             );
+        }
+
+        const rate = checkRateLimit('rgpd-profile-patch', user.id, 15, 60_000);
+        if (!rate.allowed) {
+            return rateLimitResponse(rate.retryAfterSeconds);
         }
 
         const body = (await request.json().catch(() => ({}))) as {

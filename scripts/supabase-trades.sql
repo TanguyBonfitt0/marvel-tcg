@@ -21,3 +21,7 @@ CREATE TABLE IF NOT EXISTS public.trades (
 CREATE INDEX IF NOT EXISTS idx_trades_status_created ON public.trades (status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_trades_sender ON public.trades (sender_id);
 CREATE INDEX IF NOT EXISTS idx_trades_receiver ON public.trades (receiver_id);
+
+-- Sécurité : accès exclusif via le backend Next.js (`service_role`)
+ALTER TABLE public.trades ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.trades FROM anon, authenticated;

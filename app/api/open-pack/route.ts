@@ -6,6 +6,12 @@ import {
 } from '@/lib/supabase/admin';
 import { fetchLiveCatalogCards } from '@/lib/server-cards';
 import {
+    assertSameOrigin,
+    checkRateLimit,
+    rateLimitResponse,
+    withResourceLock,
+} from '@/lib/security';
+import {
     consumeFreePackCharge,
     drawCardsFromPool,
     getFreePackStackState,
@@ -15,6 +21,9 @@ import { OpenedCardResult, PackType } from '@/types/tcg';
 
 export async function POST(request: Request) {
     try {
+        const csrfErr = assertSameOrigin(request);
+        if (csrfErr) return csrfErr;
+
         const body = await request.json().catch(() => ({}));
         const packType = body.packType as PackType;
         const requestedCount =
@@ -56,151 +65,221 @@ export async function POST(request: Request) {
             );
         }
 
+        const rate = checkRateLimit('open-pack', user.id, 20, 60_000);
+        if (!rate.allowed) {
+            return rateLimitResponse(rate.retryAfterSeconds);
+        }
+
         const admin = hasServiceRoleKey()
             ? createAdminSupabaseClient()
             : supabase;
         const packDef = PACK_DEFINITIONS[packType];
 
-        // 2. Récupérer le profil du joueur et TOUTES les cartes de Supabase (1..390 + toutes les cartes ajoutées #391+)
-        const [{ data: profile, error: profileError }, { cards: poolCards }] =
-            await Promise.all([
+        return await withResourceLock(`economy:${user.id}`, async () => {
+            // 2. Récupérer le profil du joueur et TOUTES les cartes de Supabase
+            const [
+                { data: profile, error: profileError },
+                { cards: poolCards },
+            ] = await Promise.all([
                 admin.from('profiles').select('*').eq('id', user.id).single(),
                 fetchLiveCatalogCards(admin),
             ]);
 
-        if (profileError || !profile) {
-            return NextResponse.json(
-                { error: 'Profil joueur introuvable.' },
-                { status: 404 }
-            );
-        }
-
-        // 3. Vérifier les conditions (stack rechargeable 10 min / max 10 pour le gratuit, crédits pour les autres)
-        let updatedCredits = profile.credits;
-        let updatedLastFreePack = profile.last_free_pack;
-
-        if (packType === 'free') {
-            const nowMs = Date.now();
-            const consumed = consumeFreePackCharge(
-                profile.last_free_pack,
-                nowMs,
-                packCount
-            );
-
-            if (!consumed) {
-                const stackState = getFreePackStackState(
-                    profile.last_free_pack,
-                    nowMs
+            if (profileError || !profile) {
+                return NextResponse.json(
+                    { error: 'Profil joueur introuvable.' },
+                    { status: 404 }
                 );
-                if (stackState.available <= 0) {
-                    const totalSec = Math.ceil(
-                        stackState.nextChargeRemainingMs / 1000
+            }
+
+            // 3. Vérifier les conditions & effectuer le débit ATOMIQUE (CAS) AVANT d'attribuer les cartes
+            let updatedCredits = profile.credits;
+            let updatedLastFreePack = profile.last_free_pack;
+
+            if (packType === 'free') {
+                const nowMs = Date.now();
+                const consumed = consumeFreePackCharge(
+                    profile.last_free_pack,
+                    nowMs,
+                    packCount
+                );
+
+                if (!consumed) {
+                    const stackState = getFreePackStackState(
+                        profile.last_free_pack,
+                        nowMs
                     );
-                    const mins = Math.floor(totalSec / 60);
-                    const secs = totalSec % 60;
+                    if (stackState.available <= 0) {
+                        const totalSec = Math.ceil(
+                            stackState.nextChargeRemainingMs / 1000
+                        );
+                        const mins = Math.floor(totalSec / 60);
+                        const secs = totalSec % 60;
+                        return NextResponse.json(
+                            {
+                                error: `Réserve S.H.I.E.L.D. vide (0/${stackState.maxStack}). Prochain booster dans ${mins}m ${String(secs).padStart(2, '0')}s.`,
+                            },
+                            { status: 429 }
+                        );
+                    }
+
                     return NextResponse.json(
                         {
-                            error: `Réserve S.H.I.E.L.D. vide (0/${stackState.maxStack}). Prochain booster dans ${mins}m ${String(secs).padStart(2, '0')}s.`,
+                            error: `Réserve S.H.I.E.L.D. insuffisante pour ouvrir ×${packCount} (${stackState.available}/${stackState.maxStack} disponible(s)).`,
                         },
-                        { status: 429 }
+                        { status: 400 }
                     );
                 }
 
-                return NextResponse.json(
-                    {
-                        error: `Réserve S.H.I.E.L.D. insuffisante pour ouvrir ×${packCount} (${stackState.available}/${stackState.maxStack} disponible(s)).`,
-                    },
-                    { status: 400 }
-                );
-            }
+                updatedLastFreePack = consumed.nextLastFreePackIso;
 
-            updatedLastFreePack = consumed.nextLastFreePackIso;
-        } else {
-            if (profile.credits < packDef.cost) {
-                return NextResponse.json(
-                    { error: 'Crédits S.H.I.E.L.D. insuffisants.' },
-                    { status: 400 }
-                );
-            }
-            updatedCredits = profile.credits - packDef.cost;
-        }
+                let freeCasQuery = admin
+                    .from('profiles')
+                    .update({ last_free_pack: updatedLastFreePack })
+                    .eq('id', user.id);
 
-        const drawnCards = drawCardsFromPool(poolCards, packDef, packCount);
+                if (
+                    profile.last_free_pack === null ||
+                    profile.last_free_pack === undefined
+                ) {
+                    freeCasQuery = freeCasQuery.is('last_free_pack', null);
+                } else {
+                    freeCasQuery = freeCasQuery.eq(
+                        'last_free_pack',
+                        profile.last_free_pack
+                    );
+                }
 
-        // 5. Récupérer les cartes déjà possédées parmi celles tirées
-        const uniqueCardIds = Array.from(new Set(drawnCards.map((c) => c.id)));
-        const { data: existingRows } = await admin
-            .from('user_cards')
-            .select('id, card_id, quantity')
-            .eq('user_id', user.id)
-            .in('card_id', uniqueCardIds);
+                const { data: casFreeRow, error: casFreeErr } =
+                    await freeCasQuery.select('id').maybeSingle();
 
-        const existingMap = new Map<number, { id: string; quantity: number }>();
-        for (const row of existingRows || []) {
-            existingMap.set(row.card_id, { id: row.id, quantity: row.quantity });
-        }
-
-        // 6. Construire le résultat et préparer la mise à jour d'inventaire
-        const results: OpenedCardResult[] = [];
-
-        for (const card of drawnCards) {
-            const current = existingMap.get(card.id);
-            if (!current) {
-                existingMap.set(card.id, { id: '', quantity: 1 });
-                results.push({ card, quantity: 1, isNew: true });
+                if (casFreeErr) throw casFreeErr;
+                if (!casFreeRow) {
+                    return NextResponse.json(
+                        {
+                            error: 'Opération simultanée détectée sur ta réserve de boosters. Réessaie dans un instant.',
+                        },
+                        { status: 409 }
+                    );
+                }
             } else {
-                const nextQty = current.quantity + 1;
-                existingMap.set(card.id, { id: current.id, quantity: nextQty });
-                results.push({ card, quantity: nextQty, isNew: false });
+                if (profile.credits < packDef.cost) {
+                    return NextResponse.json(
+                        { error: 'Crédits S.H.I.E.L.D. insuffisants.' },
+                        { status: 400 }
+                    );
+                }
+                updatedCredits = profile.credits - packDef.cost;
+
+                const { data: casPaidRow, error: casPaidErr } = await admin
+                    .from('profiles')
+                    .update({ credits: updatedCredits })
+                    .eq('id', user.id)
+                    .eq('credits', profile.credits)
+                    .gte('credits', packDef.cost)
+                    .select('id, credits')
+                    .maybeSingle();
+
+                if (casPaidErr) throw casPaidErr;
+                if (!casPaidRow) {
+                    return NextResponse.json(
+                        {
+                            error: 'Opération simultanée détectée sur tes crédits. Réessaie dans un instant.',
+                        },
+                        { status: 409 }
+                    );
+                }
             }
-        }
 
-        // 7. Sauvegarder l'inventaire et mettre à jour le profil en parallèle
-        const nowIso = new Date().toISOString();
-        const toInsert: Array<{ user_id: string; card_id: number; quantity: number }> = [];
-        const updatePromises: PromiseLike<unknown>[] = [];
+            // 4. Tirage des cartes (uniquement après validation atomique du paiement/charge)
+            const drawnCards = drawCardsFromPool(poolCards, packDef, packCount);
 
-        for (const [cardId, info] of existingMap.entries()) {
-            if (info.id) {
-                updatePromises.push(
-                    admin
-                        .from('user_cards')
-                        .update({ quantity: info.quantity, obtained_at: nowIso })
-                        .eq('id', info.id)
-                );
-            } else {
-                toInsert.push({
-                    user_id: user.id,
-                    card_id: cardId,
-                    quantity: info.quantity,
+            // 5. Récupérer les cartes déjà possédées parmi celles tirées
+            const uniqueCardIds = Array.from(
+                new Set(drawnCards.map((c) => c.id))
+            );
+            const { data: existingRows } = await admin
+                .from('user_cards')
+                .select('id, card_id, quantity')
+                .eq('user_id', user.id)
+                .in('card_id', uniqueCardIds);
+
+            const existingMap = new Map<
+                number,
+                { id: string; quantity: number }
+            >();
+            for (const row of existingRows || []) {
+                existingMap.set(row.card_id, {
+                    id: row.id,
+                    quantity: row.quantity,
                 });
             }
-        }
 
-        if (toInsert.length > 0) {
-            updatePromises.push(admin.from('user_cards').insert(toInsert));
-        }
+            // 6. Construire le résultat et préparer la mise à jour d'inventaire
+            const results: OpenedCardResult[] = [];
 
-        const profileUpdatePromise = admin
-            .from('profiles')
-            .update({
+            for (const card of drawnCards) {
+                const current = existingMap.get(card.id);
+                if (!current) {
+                    existingMap.set(card.id, { id: '', quantity: 1 });
+                    results.push({ card, quantity: 1, isNew: true });
+                } else {
+                    const nextQty = current.quantity + 1;
+                    existingMap.set(card.id, {
+                        id: current.id,
+                        quantity: nextQty,
+                    });
+                    results.push({ card, quantity: nextQty, isNew: false });
+                }
+            }
+
+            // 7. Sauvegarder l'inventaire
+            const nowIso = new Date().toISOString();
+            const toInsert: Array<{
+                user_id: string;
+                card_id: number;
+                quantity: number;
+            }> = [];
+            const updatePromises: PromiseLike<unknown>[] = [];
+
+            for (const [cardId, info] of existingMap.entries()) {
+                if (info.id) {
+                    updatePromises.push(
+                        admin
+                            .from('user_cards')
+                            .update({
+                                quantity: info.quantity,
+                                obtained_at: nowIso,
+                            })
+                            .eq('id', info.id)
+                            .eq('user_id', user.id)
+                    );
+                } else {
+                    toInsert.push({
+                        user_id: user.id,
+                        card_id: cardId,
+                        quantity: info.quantity,
+                    });
+                }
+            }
+
+            if (toInsert.length > 0) {
+                updatePromises.push(admin.from('user_cards').insert(toInsert));
+            }
+
+            const settled = await Promise.all(updatePromises);
+            for (const res of settled) {
+                const err = (res as { error?: unknown })?.error;
+                if (err) throw err;
+            }
+
+            return NextResponse.json({
+                packType,
+                packCount,
+                cards: results,
                 credits: updatedCredits,
-                last_free_pack: updatedLastFreePack,
-            })
-            .eq('id', user.id);
-
-        const settled = await Promise.all([...updatePromises, profileUpdatePromise]);
-        const profileResult = settled[settled.length - 1] as { error?: unknown };
-        if (profileResult?.error) {
-            throw profileResult.error;
-        }
-
-        return NextResponse.json({
-            packType,
-            packCount,
-            cards: results,
-            credits: updatedCredits,
-            lastFreePack: updatedLastFreePack,
+                lastFreePack: updatedLastFreePack,
+            });
         });
     } catch (err) {
         console.error('Erreur /api/open-pack:', err);

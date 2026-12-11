@@ -7,6 +7,11 @@ import {
 } from '@/lib/supabase/admin';
 import { deleteUserArenaDeck, listUserArenaDecks } from '@/lib/arena-store';
 import { listStoredTrades, resolveTradeRecord } from '@/lib/trades-store';
+import {
+    assertSameOrigin,
+    checkRateLimit,
+    rateLimitResponse,
+} from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +26,9 @@ const NO_STORE_HEADERS = {
  */
 export async function DELETE(request: Request) {
     try {
+        const csrfErr = assertSameOrigin(request);
+        if (csrfErr) return csrfErr;
+
         if (!isSupabaseConfigured()) {
             return NextResponse.json(
                 { error: 'Supabase non configuré.' },
@@ -55,6 +63,11 @@ export async function DELETE(request: Request) {
                 { error: 'Connexion requise pour supprimer ton compte.' },
                 { status: 401, headers: NO_STORE_HEADERS }
             );
+        }
+
+        const rate = checkRateLimit('rgpd-account-delete', user.id, 3, 5 * 60_000);
+        if (!rate.allowed) {
+            return rateLimitResponse(rate.retryAfterSeconds);
         }
 
         const serviceRole = hasServiceRoleKey();
