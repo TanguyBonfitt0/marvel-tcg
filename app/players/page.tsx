@@ -759,8 +759,8 @@ export default function PlayersPage() {
 
                             {/* Barre de recherche & tri */}
                             <div className="relative mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
-                                <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[240px]">
-                                    <div className="relative flex-1 max-w-sm min-w-[200px]">
+                                <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0 sm:min-w-[240px]">
+                                    <div className="relative flex-1 w-full sm:max-w-sm min-w-0 sm:min-w-[200px]">
                                         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
                                         <input
                                             type="text"

@@ -615,7 +615,7 @@ function PackOpeningCeremonyInner({
                                             ease: 'easeOut',
                                         }}
                                         style={{ background: vis.crimpGradient }}
-                                        className="absolute top-0 z-50 h-8 w-[276px] sm:w-[300px] booster-serrated-top shadow-2xl"
+                                        className="absolute top-0 z-50 h-8 w-[252px] sm:w-[300px] booster-serrated-top shadow-2xl"
                                     >
                                         <div className="absolute inset-0 booster-crimp-ridges" />
                                     </motion.div>

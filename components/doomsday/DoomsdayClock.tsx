@@ -77,7 +77,7 @@ function LatverianChronoDial({
     const doomHandAngle = 328 + ((proximityPct - 72) / 28) * 30;
 
     return (
-        <div className="relative flex h-36 w-36 sm:h-40 sm:w-40 shrink-0 items-center justify-center select-none">
+        <div className="relative flex h-28 w-28 sm:h-40 sm:w-40 shrink-0 items-center justify-center select-none">
             {/* Halo émeraude de vitrail cathédrale derrière le cadran */}
             <div
                 aria-hidden="true"
@@ -303,7 +303,7 @@ function DoomCountdownDigitBlock({
     return (
         <div className="flex flex-col items-center gap-1.5">
             <div
-                className={`relative flex h-[74px] sm:h-[88px] w-full min-w-[66px] sm:min-w-[86px] items-center justify-center overflow-hidden rounded-xl border-[2.5px] border-black px-2 shadow-[4px_4px_0_#000000] ${
+                className={`relative flex h-[62px] sm:h-[88px] w-full min-w-0 sm:min-w-[86px] items-center justify-center overflow-hidden rounded-xl border-[2.5px] border-black px-1 sm:px-2 shadow-[4px_4px_0_#000000] ${
                     highlight
                         ? 'bg-gradient-to-b from-[#143821] via-[#0a2013] to-[#040c07]'
                         : 'bg-gradient-to-b from-[#16271c] via-[#0b150f] to-[#050a07]'
@@ -328,7 +328,7 @@ function DoomCountdownDigitBlock({
                         animate={{ y: 0, opacity: 1 }}
                         exit={{ y: 14, opacity: 0 }}
                         transition={{ duration: 0.2, ease: 'easeOut' }}
-                        className={`relative z-10 font-mono text-3xl sm:text-5xl font-black tracking-tight tabular-nums comic-text-outline ${
+                        className={`relative z-10 font-mono text-2xl sm:text-5xl font-black tracking-tight tabular-nums comic-text-outline ${
                             highlight
                                 ? 'text-[#4ade80] drop-shadow-[0_0_18px_rgba(74,222,128,0.55)]'
                                 : 'text-zinc-100 drop-shadow-[0_2px_10px_rgba(74,222,128,0.2)]'
@@ -340,7 +340,7 @@ function DoomCountdownDigitBlock({
             </div>
 
             <span
-                className={`-skew-x-6 rounded-[3px] border-[1.5px] border-black px-2 py-0.5 font-comic-display text-[10px] sm:text-xs font-black tracking-[0.16em] shadow-[2px_2px_0_#000000] ${
+                className={`-skew-x-6 rounded-[3px] border-[1.5px] border-black px-1.5 sm:px-2 py-0.5 font-comic-display text-[9px] sm:text-xs font-black tracking-[0.12em] sm:tracking-[0.16em] shadow-[2px_2px_0_#000000] ${
                     highlight
                         ? 'bg-[#4ade80] text-black'
                         : 'bg-[#0e2015] text-emerald-200'
@@ -378,7 +378,7 @@ export function DoomsdayClock() {
         <section
             id="doomsday-clock"
             aria-label="Doomsday Clock — Compte à rebours jusqu'au 16 décembre"
-            className="relative overflow-hidden rounded-2xl surface-comic-doom p-4 sm:p-6"
+            className="relative overflow-hidden rounded-2xl surface-comic-doom p-3.5 sm:p-6"
         >
             {/* Motif architectural de vitrail gothique vert inspiré de l'affiche Avengers: Doomsday */}
             <svg
@@ -416,7 +416,7 @@ export function DoomsdayClock() {
             <div className="pointer-events-none absolute inset-0 bg-comic-halftone-doom opacity-40" />
 
             {/* En-tête Comics de la Doomsday Clock */}
-            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2.5 border-b-2 border-black/80 pb-3.5">
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b-2 border-black/80 pb-3 sm:pb-3.5">
                 <div className="flex flex-wrap items-center gap-2">
                     <span className="-skew-x-6 border-2 border-black bg-[#a3e635] px-2.5 py-0.5 font-comic-display text-xs sm:text-sm font-black tracking-wider text-black shadow-[2.5px_2.5px_0_#000000]">
                         ★ DOOMSDAY CLOCK ★
@@ -426,22 +426,22 @@ export function DoomsdayClock() {
                     </span>
                 </div>
 
-                <div className="flex items-center gap-2 font-mono text-[10px] sm:text-xs font-extrabold uppercase tracking-[0.18em] text-emerald-300">
+                <div className="flex items-center gap-2 font-mono text-[10px] sm:text-xs font-extrabold uppercase tracking-[0.14em] sm:tracking-[0.18em] text-emerald-300">
                     <span className="inline-block h-2 w-2 rounded-full border border-black bg-[#a3e635] shadow-[0_0_8px_#a3e635]" />
                     <span>ÉCHÉANCE : 16 DÉCEMBRE</span>
                 </div>
             </div>
 
             {/* Corps : Cadran Latvérien à gauche + 4 Monolithes de Décompte à droite */}
-            <div className="relative z-10 mt-4 flex flex-col md:flex-row items-center justify-between gap-5 lg:gap-7">
-                <div className="flex items-center gap-4 sm:gap-5">
+            <div className="relative z-10 mt-4 flex flex-col md:flex-row items-center justify-between gap-4 sm:gap-5 lg:gap-7">
+                <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-3 sm:gap-5">
                     <LatverianChronoDial
                         seconds={state.seconds}
                         proximityPct={state.midnightProximityPct}
                         mounted={mounted}
                     />
 
-                    <div className="max-w-[230px] space-y-1.5">
+                    <div className="max-w-[260px] sm:max-w-[230px] space-y-1.5">
                         <div className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#a3e635]">
                             PROTOCOLE LATVÉRIE
                         </div>
@@ -462,7 +462,7 @@ export function DoomsdayClock() {
                 <div
                     role="timer"
                     aria-live="off"
-                    className="grid w-full md:w-auto grid-cols-4 gap-2 sm:gap-3 items-start"
+                    className="grid w-full md:w-auto grid-cols-4 gap-1.5 sm:gap-3 items-start"
                 >
                     <DoomCountdownDigitBlock value={daysText} label="JOURS" />
                     <DoomCountdownDigitBlock value={hoursText} label="HEURES" />
@@ -477,11 +477,11 @@ export function DoomsdayClock() {
 
             {/* Pied de case Comics : Encadré narratif jaune/chartreuse + Jauge Minuit */}
             <div className="relative z-10 mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t-2 border-black/80 pt-3.5">
-                <div className="-skew-x-3 self-start rounded-[3px] border-2 border-black bg-[#ecfccb] px-3 py-1 text-[11px] sm:text-xs font-extrabold uppercase tracking-wide text-zinc-950 shadow-[3px_3px_0_#000000]">
+                <div className="-skew-x-3 self-start rounded-[3px] border-2 border-black bg-[#ecfccb] px-2.5 sm:px-3 py-1 text-[10px] sm:text-xs font-extrabold uppercase tracking-wide text-zinc-950 shadow-[3px_3px_0_#000000]">
                     « LE 16 DÉCEMBRE, TOUS LES MONDES PLIERONT DEVANT DOOM. »
                 </div>
 
-                <div className="flex items-center gap-2.5 min-w-[210px] sm:w-64">
+                <div className="flex items-center gap-2.5 w-full sm:w-64 sm:min-w-[210px]">
                     <span className="shrink-0 font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-300">
                         INCURSION {mounted ? `${state.midnightProximityPct}%` : '---'}
                     </span>
@@ -516,13 +516,13 @@ export function DoomsdayNavbarStrip() {
     const st = computeDoomsdayCountdown(nowMs ?? Date.UTC(2026, 11, 7, 12, 0, 0));
 
     return (
-        <div className="border-b border-emerald-400/20 bg-[#020604] px-4 py-1.5">
-            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 text-[11px]">
-                <div className="flex items-center gap-2">
-                    <span className="-skew-x-6 border border-black bg-[#a3e635] px-1.5 py-[1px] font-comic-display text-[10px] font-black tracking-wider text-black shadow-[1.5px_1.5px_0_#000]">
+        <div className="border-b border-emerald-400/20 bg-[#020604] px-3 sm:px-4 py-1 sm:py-1.5">
+            <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 text-[11px]">
+                <div className="flex items-center gap-2 min-w-0">
+                    <span className="hidden sm:inline-block -skew-x-6 border border-black bg-[#a3e635] px-1.5 py-[1px] font-comic-display text-[10px] font-black tracking-wider text-black shadow-[1.5px_1.5px_0_#000]">
                         ÉVÉNEMENT COMICS
                     </span>
-                    <span className="font-comic-display text-xs sm:text-sm font-black tracking-[0.14em] text-emerald-300">
+                    <span className="truncate font-comic-display text-[11px] sm:text-sm font-black tracking-[0.1em] sm:tracking-[0.14em] text-emerald-300">
                         AVENGERS : DOOMSDAY
                     </span>
                     <span className="hidden sm:inline font-mono text-[10px] text-zinc-400">
@@ -533,12 +533,12 @@ export function DoomsdayNavbarStrip() {
                 <Link
                     href="/#doomsday-clock"
                     id="navbar-doomsday-clock-link"
-                    className="group inline-flex items-center gap-2 rounded-md border border-emerald-500/35 bg-[#08180e] hover:bg-[#0d2616] px-2.5 py-0.5 font-mono text-[11px] font-bold text-zinc-100 transition"
+                    className="group shrink-0 inline-flex items-center gap-1.5 sm:gap-2 rounded-md border border-emerald-500/35 bg-[#08180e] hover:bg-[#0d2616] px-2 sm:px-2.5 py-0.5 font-mono text-[10px] sm:text-[11px] font-bold text-zinc-100 transition"
                 >
-                    <span className="text-[10px] uppercase tracking-wider text-emerald-400">
+                    <span className="hidden sm:inline text-[10px] uppercase tracking-wider text-emerald-400">
                         Doomsday Clock
                     </span>
-                    <span className="text-emerald-500/50">|</span>
+                    <span className="hidden sm:inline text-emerald-500/50">|</span>
                     {mounted && st.isArrived ? (
                         <span className="font-extrabold text-[#a3e635]">
                             JOUR J • 16 DÉC.

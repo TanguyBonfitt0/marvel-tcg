@@ -347,7 +347,7 @@ export default function ShopPage() {
                                 </span>
                             </div>
 
-                            <h1 className="font-comic-display italic text-4xl sm:text-5xl md:text-6xl font-black leading-[0.94] text-white comic-text-outline drop-shadow-[0_6px_24px_rgba(0,0,0,0.95)]">
+                            <h1 className="font-comic-display italic text-3xl sm:text-5xl md:text-6xl font-black leading-[0.94] text-white comic-text-outline drop-shadow-[0_6px_24px_rgba(0,0,0,0.95)]">
                                 L&apos;ÈRE DE DOOM APPROCHE : BOOSTERS{' '}
                                 <span className="text-[#4ade80]">DOOMSDAY</span>
                             </h1>
@@ -400,9 +400,9 @@ export default function ShopPage() {
                             </div>
                         ) : (
                             !loadingInit && (
-                                <div className="w-full lg:w-auto rounded-2xl border-2 border-black bg-[#07130c]/90 p-4 sm:px-5 backdrop-blur-md shadow-[5px_5px_0_#000000] flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                                <div className="w-full lg:w-auto rounded-2xl border-2 border-black bg-[#07130c]/90 p-4 sm:px-5 backdrop-blur-md shadow-[5px_5px_0_#000000] flex flex-col sm:flex-row items-start sm:items-center gap-3.5 sm:gap-4">
                                     <div className="space-y-0.5">
-                                        <div className="font-comic-display text-lg font-black tracking-wide text-[#a3e635]">
+                                        <div className="font-comic-display text-base sm:text-lg font-black tracking-wide text-[#a3e635]">
                                             DOTATION SPÉCIALE DOOMSDAY : 500 CRÉDITS OFFERTS
                                         </div>
                                         <p className="text-xs text-zinc-300">
@@ -413,7 +413,7 @@ export default function ShopPage() {
                                     <Link
                                         id="hero-register-cta"
                                         href="/login"
-                                        className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#16a34a] hover:from-[#16a34a] hover:to-[#22c55e] px-4 py-2.5 font-comic-display text-sm font-black tracking-wider text-white shadow-[3px_3px_0_#000000] transition"
+                                        className="w-full sm:w-auto justify-center shrink-0 inline-flex items-center gap-1.5 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#16a34a] hover:from-[#16a34a] hover:to-[#22c55e] px-4 py-2.5 font-comic-display text-sm font-black tracking-wider text-white shadow-[3px_3px_0_#000000] transition"
                                     >
                                         <span>Rejoindre le QG</span>
                                         <ArrowRight className="w-4 h-4" />
@@ -428,7 +428,7 @@ export default function ShopPage() {
                 </div>
             </section>
 
-            <main className="mx-auto max-w-7xl px-4 py-10 space-y-12">
+            <main className="mx-auto max-w-7xl px-3 sm:px-4 py-7 sm:py-10 space-y-9 sm:space-y-12">
                 {/* Message d'erreur ou d'info */}
                 {bannerMsg && (
                     <div

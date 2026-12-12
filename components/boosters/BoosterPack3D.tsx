@@ -88,7 +88,7 @@ export function FoilBoosterVisual({
 
     const dimensions =
         size === 'lg'
-            ? 'w-[276px] sm:w-[300px] h-[440px] sm:h-[472px]'
+            ? 'w-[252px] sm:w-[300px] h-[402px] sm:h-[472px]'
             : 'w-[258px] sm:w-[272px] h-[416px] sm:h-[436px]';
 
     const rarityOrder = ['mythic', 'legendary', 'epic', 'rare', 'common'] as const;

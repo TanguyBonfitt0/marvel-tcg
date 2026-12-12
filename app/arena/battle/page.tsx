@@ -1003,7 +1003,7 @@ function ConquestBattleContent() {
                         </div>
 
                         {/* Timeline Comics des 5 Tours & Budgets OVR */}
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1 sm:gap-1.5 max-w-full overflow-x-auto no-scrollbar">
                             {[1, 2, 3, 4, 5].map((t) => {
                                 const b = TURN_OVR_BUDGETS[t];
                                 const isCurrent = match.turn === t;
@@ -1011,7 +1011,7 @@ function ConquestBattleContent() {
                                 return (
                                     <div
                                         key={t}
-                                        className={`rounded-lg border-2 border-black px-2.5 py-0.5 text-center font-mono transition ${
+                                        className={`shrink-0 rounded-lg border-2 border-black px-2 sm:px-2.5 py-0.5 text-center font-mono transition ${
                                             isCurrent
                                                 ? 'bg-amber-300 text-slate-950 shadow-[2px_2px_0_#000] scale-105'
                                                 : isPast
@@ -1201,7 +1201,7 @@ function ConquestBattleContent() {
                                     submittingTurn
                                 }
                                 onClick={() => void handleValidateTurn()}
-                                className={`inline-flex items-center gap-2 rounded-xl border-[2.5px] border-black px-5 py-2 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider transition-all ${
+                                className={`w-full sm:w-auto justify-center inline-flex items-center gap-2 rounded-xl border-[2.5px] border-black px-5 py-2 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider transition-all ${
                                     isTurnLocked || submittingTurn
                                         ? 'bg-sky-900 text-sky-200 cursor-wait'
                                         : match.status !== 'in_progress'
@@ -1221,7 +1221,7 @@ function ConquestBattleContent() {
                         </div>
 
                         {/* Main Collector du joueur (6 cartes dès le départ) */}
-                        <div className="flex items-center justify-center gap-2.5 sm:gap-3 overflow-x-auto pt-1 pb-0.5">
+                        <div className="flex items-center justify-start md:justify-center gap-2.5 sm:gap-3 overflow-x-auto no-scrollbar pt-1 pb-0.5">
                             {mySide.hand.length === 0 ? (
                                 <p className="py-3 font-mono text-xs text-zinc-400">
                                     Toutes les cartes de ton escouade ont été déployées sur

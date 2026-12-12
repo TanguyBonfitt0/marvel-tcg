@@ -32,6 +32,7 @@ function buildContentSecurityPolicy(): string {
     "font-src 'self' data:",
     `connect-src ${Array.from(connectSources).join(' ')}`,
     "worker-src 'self' blob:",
+    "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

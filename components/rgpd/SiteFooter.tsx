@@ -8,7 +8,7 @@ import { Cookie, Download, ShieldCheck } from 'lucide-react';
 export function SiteFooter() {
     return (
         <footer className="mt-12 border-t border-emerald-500/20 bg-[#030704] text-zinc-400">
-            <div className="mx-auto max-w-7xl px-4 py-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div className="mx-auto max-w-7xl px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:py-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                 <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="marvel-brick px-1.5 py-0.5 text-xs">

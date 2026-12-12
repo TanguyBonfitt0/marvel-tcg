@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import {
   Anton,
   Barlow_Condensed,
@@ -8,6 +8,7 @@ import {
 import './globals.css';
 import { CookieConsentBanner } from '@/components/rgpd/CookieConsentBanner';
 import { SiteFooter } from '@/components/rgpd/SiteFooter';
+import { MobilePwaInstallPrompt } from '@/components/pwa/MobilePwaInstallPrompt';
 
 const anton = Anton({
   weight: '400',
@@ -38,13 +39,40 @@ const jetbrainsMono = JetBrains_Mono({
   display: 'swap',
 });
 
+export const viewport: Viewport = {
+  themeColor: '#040906',
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+};
+
 export const metadata: Metadata = {
   title: 'MARVEL TCG : DOOMSDAY — Compte à Rebours 16 Décembre & Boosters Comics',
   description:
     'Édition spéciale Avengers : Doomsday (16 décembre). Suis la Doomsday Clock en direct, déchire de véritables boosters métallisés Marvel Comics et prépare ton escouade face à Fatalis.',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'Marvel TCG',
+  },
+  formatDetection: {
+    telephone: false,
+  },
   icons: {
-    icon: '/marvel.ico',
+    icon: [
+      { url: '/marvel.ico' },
+      { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+    ],
     shortcut: '/favicon.ico',
+    apple: [
+      {
+        url: '/icons/apple-touch-icon.png',
+        sizes: '180x180',
+        type: 'image/png',
+      },
+    ],
   },
 };
 
@@ -61,6 +89,7 @@ export default function RootLayout({
       <body className="bg-[#040906] text-zinc-100 antialiased min-h-screen flex flex-col selection:bg-[#16a34a] selection:text-white">
         <div className="flex-1">{children}</div>
         <SiteFooter />
+        <MobilePwaInstallPrompt />
         <CookieConsentBanner />
       </body>
     </html>

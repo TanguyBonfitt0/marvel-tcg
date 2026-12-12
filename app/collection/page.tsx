@@ -921,8 +921,8 @@ export default function CollectionPage() {
                 )}
 
                 {/* Barre tactique de recherche, filtres et tri */}
-                <section className="flex flex-col lg:flex-row lg:items-center gap-3 rounded-2xl border border-emerald-500/15 surface-vault p-4">
-                    <div className="relative flex-1 min-w-[220px]">
+                <section className="flex flex-col lg:flex-row lg:items-center gap-3 rounded-2xl border border-emerald-500/15 surface-vault p-3.5 sm:p-4">
+                    <div className="relative flex-1 min-w-0 sm:min-w-[220px]">
                         <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                         <input
                             id="collection-search-input"
@@ -935,7 +935,7 @@ export default function CollectionPage() {
                     </div>
 
                     {/* Filtre de possession */}
-                    <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-white/[0.08] bg-black/40 p-1">
+                    <div className="grid grid-cols-4 sm:flex sm:flex-wrap items-center gap-1 sm:gap-1.5 rounded-xl border border-white/[0.08] bg-black/40 p-1">
                         {(
                             [
                                 { id: 'all', label: 'Toutes' },
@@ -948,7 +948,7 @@ export default function CollectionPage() {
                                 key={tab.id}
                                 type="button"
                                 onClick={() => setOwnershipFilter(tab.id)}
-                                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                                className={`rounded-lg px-1.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-center truncate transition cursor-pointer ${
                                     ownershipFilter === tab.id
                                         ? 'bg-[#16a34a] text-white shadow'
                                         : 'text-zinc-400 hover:text-white'
@@ -960,7 +960,7 @@ export default function CollectionPage() {
                     </div>
 
                     {/* Sélecteur Rareté & Tri */}
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                         <select
                             id="collection-rarity-select"
                             value={rarityFilter}
@@ -969,7 +969,7 @@ export default function CollectionPage() {
                                     e.target.value as 'all' | CardRarity
                                 )
                             }
-                            className="rounded-xl border border-white/10 bg-black/50 px-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#22c55e] focus:outline-none"
+                            className="w-full sm:w-auto rounded-xl border border-white/10 bg-black/50 px-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#22c55e] focus:outline-none"
                         >
                             <option value="all">Toutes raretés</option>
                             <option value="common">Commune</option>
@@ -979,7 +979,7 @@ export default function CollectionPage() {
                             <option value="mythic">Mythique</option>
                         </select>
 
-                        <div className="relative flex items-center">
+                        <div className="relative flex items-center w-full sm:w-auto">
                             <ArrowUpDown className="w-3.5 h-3.5 text-zinc-400 absolute left-3 pointer-events-none" />
                             <select
                                 id="collection-sort-select"
@@ -987,7 +987,7 @@ export default function CollectionPage() {
                                 onChange={(e) =>
                                     setSortMode(e.target.value as SortMode)
                                 }
-                                className="rounded-xl border border-white/10 bg-black/50 pl-8 pr-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#22c55e] focus:outline-none"
+                                className="w-full sm:w-auto rounded-xl border border-white/10 bg-black/50 pl-8 pr-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#22c55e] focus:outline-none"
                             >
                                 <option value="id">Numéro #</option>
                                 <option value="ovr">Puissance OVR</option>

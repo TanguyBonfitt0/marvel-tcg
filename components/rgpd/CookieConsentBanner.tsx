@@ -143,11 +143,11 @@ export function CookieConsentBanner() {
                         animate={{ y: 0, opacity: 1 }}
                         exit={{ y: 30, opacity: 0 }}
                         transition={{ duration: 0.22 }}
-                        className="fixed inset-x-3 bottom-3 sm:inset-x-6 sm:bottom-5 z-50 mx-auto max-w-5xl rounded-2xl surface-comic-doom p-4 sm:p-5"
+                        className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:inset-x-6 md:bottom-5 z-50 mx-auto max-w-5xl rounded-2xl surface-comic-doom p-3.5 sm:p-5"
                     >
                         <div className="pointer-events-none absolute inset-0 rounded-2xl bg-comic-halftone-doom opacity-25" />
 
-                        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4">
                             <div className="space-y-1.5 max-w-2xl">
                                 <div className="flex flex-wrap items-center gap-2">
                                     <span className="inline-flex items-center gap-1.5 -skew-x-6 border-2 border-black bg-[#a3e635] px-2.5 py-0.5 font-comic-display text-xs font-black tracking-wider text-black shadow-[2px_2px_0_#000]">
@@ -185,12 +185,12 @@ export function CookieConsentBanner() {
                             </div>
 
                             {/* 3 boutons de même hiérarchie visuelle (exigence CNIL) */}
-                            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+                            <div className="grid grid-cols-2 sm:flex sm:flex-nowrap items-center gap-2 shrink-0">
                                 <button
                                     id="rgpd-banner-refuse-btn"
                                     type="button"
                                     onClick={handleRefuseAll}
-                                    className="flex-1 sm:flex-none rounded-xl border-2 border-black bg-[#0d1f15] hover:bg-[#143020] px-4 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] transition cursor-pointer"
+                                    className="sm:flex-none rounded-xl border-2 border-black bg-[#0d1f15] hover:bg-[#143020] px-3 sm:px-4 py-2.5 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] transition cursor-pointer"
                                 >
                                     Tout refuser
                                 </button>
@@ -199,7 +199,7 @@ export function CookieConsentBanner() {
                                     id="rgpd-banner-customize-btn"
                                     type="button"
                                     onClick={() => setShowModal(true)}
-                                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-black bg-[#0d1f15] hover:bg-[#143020] px-4 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-emerald-200 shadow-[3px_3px_0_#000] transition cursor-pointer"
+                                    className="sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-black bg-[#0d1f15] hover:bg-[#143020] px-3 sm:px-4 py-2.5 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-emerald-200 shadow-[3px_3px_0_#000] transition cursor-pointer"
                                 >
                                     <SlidersHorizontal className="w-3.5 h-3.5" />
                                     <span>Personnaliser</span>
@@ -209,7 +209,7 @@ export function CookieConsentBanner() {
                                     id="rgpd-banner-accept-btn"
                                     type="button"
                                     onClick={handleAcceptAll}
-                                    className="flex-1 sm:flex-none rounded-xl border-2 border-black bg-[#16a34a] hover:bg-[#22c55e] px-4 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] transition cursor-pointer"
+                                    className="col-span-2 sm:col-span-1 sm:flex-none rounded-xl border-2 border-black bg-[#16a34a] hover:bg-[#22c55e] px-3 sm:px-4 py-2.5 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] transition cursor-pointer"
                                 >
                                     Tout accepter
                                 </button>

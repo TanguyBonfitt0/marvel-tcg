@@ -414,3 +414,39 @@
 .animate-spin-rays {
   animation: spinSlowRays 18s linear infinite;
 }
+
+/* ==========================================================================
+   OPTIMISATIONS ERGONOMIQUES STRICTEMENT MOBILE (< 768px)
+   Aucune règle ici ne s'applique sur la version ordinateur (>= 768px).
+   ========================================================================== */
+@media (max-width: 767px) {
+  html,
+  body {
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
+  /* Empêche le zoom automatique intempestif d'iOS Safari sur les champs texte */
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="search"],
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

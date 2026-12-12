@@ -981,9 +981,9 @@ export function TradeComposerModal({
                 {/* Pied de modale : Message + Validation */}
                 <form
                     onSubmit={handleSubmit}
-                    className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-black/60 px-5 py-3.5"
+                    className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 border-t border-white/10 bg-black/60 px-4 sm:px-5 py-3 sm:py-3.5"
                 >
-                    <div className="flex-1 min-w-[220px]">
+                    <div className="flex-1 min-w-0 sm:min-w-[220px]">
                         <input
                             type="text"
                             maxLength={90}
@@ -999,7 +999,7 @@ export function TradeComposerModal({
                         )}
                     </div>
 
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center justify-end gap-2.5">
                         <button
                             type="button"
                             onClick={onClose}
