@@ -10,6 +10,8 @@ export interface PackDefinition {
     cooldownMinutes?: number;
     maxStack?: number;
     weights: Record<CardRarity, number>;
+    /** Si défini, remplace `weights` exclusivement pour la dernière carte (slot #5) de chaque booster */
+    lastSlotWeights?: Record<CardRarity, number>;
 }
 
 export interface PackVisualTheme {
@@ -81,14 +83,21 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
         id: 'incursion',
         name: 'Booster Incursion Doomsday',
         description:
-            'Édition Limitée 16 Décembre • 5 cartes issues de la Faille Multiverselle : 0 % Communes et taux Épique, Légendaire & Mythique explosifs.',
-        cost: 750,
+            'Édition Spéciale 16 Décembre (1er offert puis 1 500 CR) • 4 cartes Commune/Rare/Épique + 5e carte Légendaire (95 %) ou Mythique (5 %) garantie !',
+        cost: 1500,
         cardCount: 5,
         weights: {
+            common: 25,
+            rare: 40,
+            epic: 35,
+            legendary: 0,
+            mythic: 0,
+        },
+        lastSlotWeights: {
             common: 0,
-            rare: 32,
-            epic: 48,
-            legendary: 15,
+            rare: 0,
+            epic: 0,
+            legendary: 95,
             mythic: 5,
         },
     },
@@ -161,11 +170,11 @@ export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
     incursion: {
         editionTag: '★ FAILLE 16 DÉC. • INCURSION ★',
         shortTitle: 'INCURSION DOOM',
-        seriesLabel: 'MULTIVERS 616-838 • 0% COMMUNE',
+        seriesLabel: '1er OFFERT • LÉG./MYTH. GARANTIE',
         lotCode: 'INC-616-838-16D',
         barcode: '7 59606 61683 8',
         artworkUrl: '/boosters/doomsday-incursion-pack.jpg',
-        guaranteeBadge: '0% COMMUNE • MYTHIQUE ×5',
+        guaranteeBadge: '5e CARTE : LÉG. 95% / MYTH. 5%',
         crimpGradient:
             'linear-gradient(90deg, #022c22 0%, #22c55e 18%, #bef264 42%, #fde047 56%, #4ade80 78%, #052e16 100%)',
         foilOverlay:
@@ -428,7 +437,6 @@ export function drawCardsFromPool(
     packCount: number = 1
 ): MarvelCard[] {
     const safePackCount = Math.max(1, Math.floor(packCount));
-    const totalCardsToDraw = pack.cardCount * safePackCount;
     const normalizedAll = allCards.map((c) => normalizeMarvelCard(c));
 
     const byRarity: Record<CardRarity, MarvelCard[]> = {
@@ -445,17 +453,24 @@ export function drawCardsFromPool(
 
     const drawn: MarvelCard[] = [];
 
-    for (let i = 0; i < totalCardsToDraw; i++) {
-        const targetRarity = rollRarity(pack.weights);
+    for (let p = 0; p < safePackCount; p++) {
+        for (let slot = 0; slot < pack.cardCount; slot++) {
+            const isLastSlot = slot === pack.cardCount - 1;
+            const slotWeights =
+                isLastSlot && pack.lastSlotWeights
+                    ? pack.lastSlotWeights
+                    : pack.weights;
+            const targetRarity = rollRarity(slotWeights);
 
-        // Sécurité si jamais un pool de rareté est vide
-        let pool = byRarity[targetRarity];
-        if (!pool || pool.length === 0) {
-            pool = normalizedAll;
+            // Sécurité si jamais un pool de rareté est vide
+            let pool = byRarity[targetRarity];
+            if (!pool || pool.length === 0) {
+                pool = normalizedAll;
+            }
+
+            const chosen = pool[Math.floor(Math.random() * pool.length)];
+            drawn.push(chosen);
         }
-
-        const chosen = pool[Math.floor(Math.random() * pool.length)];
-        drawn.push(chosen);
     }
 
     return drawn;

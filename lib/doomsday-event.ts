@@ -14,6 +14,8 @@ export interface DoomsdayEventStatus {
     isRealLive: boolean;
     /** True si le navigateur dispose du cookie signé d'aperçu administrateur */
     isPreview: boolean;
+    /** True si le joueur n'a pas encore réclamé son 1er Booster Incursion offert */
+    incursionFreeAvailable: boolean;
     serverNowMs: number;
     unlockAtMs: number;
     unlockAtIso: string;

@@ -81,6 +81,7 @@ export default function ShopPage() {
     const [doomsdayStatusLoaded, setDoomsdayStatusLoaded] = useState(false);
     const [doomsdayServerOffsetMs, setDoomsdayServerOffsetMs] = useState(0);
     const [isDoomsdayPreview, setIsDoomsdayPreview] = useState(false);
+    const [incursionFreeAvailable, setIncursionFreeAvailable] = useState(true);
 
     useEffect(() => {
         const interval = setInterval(() => setNowMs(Date.now()), 1000);
@@ -96,6 +97,9 @@ export default function ShopPage() {
                 if (data) {
                     setDoomsdayServerOffsetMs(data.serverNowMs - Date.now());
                     setIsDoomsdayPreview(Boolean(data.isPreview));
+                    if (typeof data.incursionFreeAvailable === 'boolean') {
+                        setIncursionFreeAvailable(data.incursionFreeAvailable);
+                    }
                 }
                 setDoomsdayStatusLoaded(true);
             })
@@ -236,6 +240,13 @@ export default function ShopPage() {
     async function handleOpenPack(packType: PackType, packCount: number = 1) {
         setBannerMsg(null);
 
+        // En mode Aperçu Admin (avant le 16 décembre), le Booster Incursion est 100 % simulé :
+        // aucun crédit débité, aucune carte ajoutée à ton vrai compte !
+        if (packType === 'incursion' && isDoomsdayPreview) {
+            handleDemoOpen('incursion', 1);
+            return;
+        }
+
         if (!profile) {
             router.push('/login');
             return;
@@ -273,6 +284,16 @@ export default function ShopPage() {
                 card: normalizeMarvelCard(entry.card),
             }));
             setOpenedCards(pulled);
+
+            if (data.simulated) {
+                setCeremonyDemo(true);
+                return;
+            }
+
+            if (typeof data.incursionFreeAvailable === 'boolean') {
+                setIncursionFreeAvailable(data.incursionFreeAvailable);
+            }
+
             setProfile((prev) =>
                 prev
                     ? {
@@ -366,8 +387,10 @@ export default function ShopPage() {
                         <div className="flex items-center gap-2">
                             <Eye className="h-4 w-4 shrink-0" />
                             <span>
-                                MODE APERÇU ADMIN (16 DÉCEMBRE) — Les joueurs ne
-                                voient rien avant le 16/12 à 00h00 (Paris).
+                                MODE APERÇU ADMIN (16 DÉCEMBRE) — Simulation
+                                uniquement (0 CR débité, aucune carte ajoutée à
+                                ton compte). Invisible aux joueurs avant le
+                                16/12 à 00h00 (Paris).
                             </span>
                         </div>
                         <a
@@ -439,13 +462,16 @@ export default function ShopPage() {
                                         <strong className="text-[#a3e635]">
                                             16 décembre
                                         </strong>{' '}
-                                        a brisé le Multivers ! Déchire le{' '}
+                                        a brisé le Multivers ! Réclame ton{' '}
                                         <strong className="text-[#4ade80]">
-                                            Booster Spécial Incursion Doomsday
+                                            1er Booster Incursion Doomsday OFFERT
                                         </strong>{' '}
-                                        (0 % Communes, taux Légendaire &amp;
-                                        Mythique explosifs) et forge ton
-                                        escouade ultime.
+                                        (puis 1 500 CR) avec une{' '}
+                                        <strong className="text-amber-300">
+                                            5e carte Légendaire (95 %) ou
+                                            Mythique (5 %) garantie
+                                        </strong>
+                                        .
                                     </>
                                 ) : (
                                     <>
@@ -569,7 +595,7 @@ export default function ShopPage() {
                             <div className="pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-[#22c55e]/20 blur-3xl" />
 
                             <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-7 items-center">
-                                {/* Colonne Infos & Taux Explosifs */}
+                                {/* Colonne Infos & Taux Garantis */}
                                 <div className="lg:col-span-7 space-y-5">
                                     <div className="flex flex-wrap items-center gap-2">
                                         <span className="-skew-x-6 inline-flex items-center gap-1.5 border-2 border-black bg-[#a3e635] px-3 py-1 font-comic-display text-xs sm:text-sm font-black tracking-wider text-black shadow-[3px_3px_0_#000]">
@@ -577,7 +603,7 @@ export default function ShopPage() {
                                             ÉVÉNEMENT 16 DÉCEMBRE • DÉVERROUILLÉ
                                         </span>
                                         <span className="rounded-md border border-[#4ade80]/45 bg-[#071c10] px-2.5 py-1 font-mono text-[10px] font-extrabold uppercase tracking-widest text-[#4ade80]">
-                                            FAILLE 616-838
+                                            1er BOOSTER OFFERT !
                                         </span>
                                     </div>
 
@@ -590,65 +616,66 @@ export default function ShopPage() {
                                         </h2>
                                         <p className="text-sm sm:text-base text-zinc-200 leading-relaxed max-w-xl">
                                             La Doomsday Clock a sonné minuit !
-                                            Une brèche multiverselle s&apos;est
-                                            ouverte sur Battleworld : ce sachet
-                                            collector exclusif élimine{' '}
+                                            Ton{' '}
                                             <strong className="text-[#a3e635]">
-                                                100 % des cartes Communes
+                                                premier sachet est 100 % OFFERT
                                             </strong>{' '}
-                                            et propulse tes chances de Mythique
-                                            à{' '}
+                                            (puis 1 500 CR). Les 4 premières
+                                            cartes tirent parmi Commune, Rare ou
+                                            Épique, et la{' '}
                                             <strong className="text-amber-300">
-                                                ×5 par rapport au Booster Élite
-                                            </strong>
-                                            .
+                                                5e et dernière carte est
+                                                obligatoirement Légendaire (95
+                                                %) ou Mythique (5 %)
+                                            </strong>{' '}
+                                            !
                                         </p>
                                     </div>
 
-                                    {/* 4 Cartouches de Taux Exclusifs */}
+                                    {/* 4 Cartouches de Règles Exclusives */}
                                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                                         <div className="rounded-xl border-2 border-black bg-black/65 p-3 shadow-[3px_3px_0_#000]">
-                                            <div className="font-mono text-[10px] font-bold uppercase text-zinc-400">
-                                                Communes
+                                            <div className="font-mono text-[10px] font-bold uppercase text-emerald-300">
+                                                Tarif Spécial
                                             </div>
                                             <div className="mt-0.5 font-comic-display text-2xl font-black text-[#a3e635]">
-                                                0 %
+                                                1er OFFERT
                                             </div>
-                                            <div className="font-mono text-[9px] text-emerald-300">
-                                                Rare minimum
+                                            <div className="font-mono text-[9px] text-zinc-400">
+                                                Puis 1 500 CR
                                             </div>
                                         </div>
                                         <div className="rounded-xl border-2 border-black bg-black/65 p-3 shadow-[3px_3px_0_#000]">
                                             <div className="font-mono text-[10px] font-bold uppercase text-purple-300">
-                                                Épique
+                                                Cartes 1 à 4
                                             </div>
                                             <div className="mt-0.5 font-comic-display text-2xl font-black text-purple-300">
-                                                48 %
+                                                C / R / É
                                             </div>
                                             <div className="font-mono text-[9px] text-zinc-400">
-                                                Taux survolté
+                                                25% • 40% • 35%
                                             </div>
                                         </div>
                                         <div className="rounded-xl border-2 border-black bg-black/65 p-3 shadow-[3px_3px_0_#000]">
                                             <div className="font-mono text-[10px] font-bold uppercase text-amber-300">
-                                                Légendaire
+                                                5e Carte
                                             </div>
                                             <div className="mt-0.5 font-comic-display text-2xl font-black text-amber-300">
-                                                15 %
+                                                95 % LÉG.
                                             </div>
                                             <div className="font-mono text-[9px] text-amber-200/80">
-                                                ×3 vs Élite
+                                                Légendaire garantie
                                             </div>
                                         </div>
                                         <div className="rounded-xl border-2 border-black bg-gradient-to-b from-red-950/75 to-black/80 p-3 shadow-[3px_3px_0_#000]">
                                             <div className="font-mono text-[10px] font-bold uppercase text-red-300">
-                                                Mythique
+                                                Jackpot 5e
                                             </div>
                                             <div className="mt-0.5 font-comic-display text-2xl font-black text-[#facc15]">
-                                                5 %
+                                                5 % MYTH.
                                             </div>
                                             <div className="font-mono text-[9px] text-red-300">
-                                                ×5 vs Élite !
+                                                Remplace la Lég. !
                                             </div>
                                         </div>
                                     </div>
@@ -666,7 +693,11 @@ export default function ShopPage() {
                                         isLoggedIn={Boolean(profile)}
                                         isCoolingDown={false}
                                         cooldownText=""
+                                        isFirstFree={incursionFreeAvailable}
+                                        previewSandbox={isDoomsdayPreview}
                                         notEnoughCredits={
+                                            !isDoomsdayPreview &&
+                                            !incursionFreeAvailable &&
                                             profile !== null &&
                                             profile.credits <
                                                 PACK_DEFINITIONS.incursion.cost

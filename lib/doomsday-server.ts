@@ -51,6 +51,7 @@ export function getServerDoomsdayStatus(
         isLive: isRealLive || isPreview,
         isRealLive,
         isPreview,
+        incursionFreeAvailable: true,
         serverNowMs,
         unlockAtMs: DOOMSDAY_UNLOCK_MS,
         unlockAtIso: DOOMSDAY_UNLOCK_ISO,

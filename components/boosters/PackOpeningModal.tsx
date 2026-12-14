@@ -544,7 +544,7 @@ function PackOpeningCeremonyInner({
                                 </h2>
                                 {packType === 'incursion' && (
                                     <span className="-skew-x-6 rounded border-2 border-black bg-[#a3e635] px-2 py-0.5 font-comic-display text-xs font-black tracking-wider text-black shadow-[2px_2px_0_#000]">
-                                        ★ FAILLE INCURSION • 0% COMMUNE ★
+                                        ★ FAILLE INCURSION • 5e CARTE LÉG./MYTH. ★
                                     </span>
                                 )}
                                 {safePackCount > 1 && (
@@ -555,7 +555,8 @@ function PackOpeningCeremonyInner({
                                 )}
                                 {isDemo && (
                                     <span className="rounded border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-amber-300">
-                                        Simulation Aperçu
+                                        Simulation Aperçu • 0 CR débité (hors
+                                        album)
                                     </span>
                                 )}
                             </div>
@@ -565,7 +566,7 @@ function PackOpeningCeremonyInner({
                                     : safePackCount > 1
                                       ? `Clique sur la pile de ${safePackCount} sachets pour tout déchirer d’un coup`
                                       : packType === 'incursion'
-                                        ? 'Déchire la faille multiverselle pour libérer 5 cartes sans aucune Commune'
+                                        ? '4 cartes Commune/Rare/Épique + 5e carte Légendaire (95 %) ou Mythique (5 %) garantie'
                                         : 'Clique sur le sachet pour déchirer immédiatement'}
                             </p>
                         </div>
