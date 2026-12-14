@@ -38,13 +38,12 @@ export async function POST(request: Request) {
             );
         }
 
-        // Verrou serveur anti-triche : le Booster Incursion Doomsday est bloqué avant le 16 décembre 00:00 (Paris)
-        const doomsdayStatus =
-            packType === 'incursion'
-                ? getServerDoomsdayStatus(await cookies())
-                : null;
+        // Verrou serveur anti-triche :
+        // - Le Booster Incursion Doomsday est bloqué avant le 16 décembre 00:00 (Paris) (sauf Aperçu Admin)
+        // - Toutes les cartes id > 393 ne sortent en réel qu'à partir du 16 décembre 00:00 (Paris)
+        const doomsdayStatus = getServerDoomsdayStatus(await cookies());
 
-        if (packType === 'incursion' && (!doomsdayStatus || !doomsdayStatus.isLive)) {
+        if (packType === 'incursion' && !doomsdayStatus.isLive) {
             return NextResponse.json(
                 {
                     error: 'Ce booster n’est pas disponible pour le moment.',
@@ -95,7 +94,6 @@ export async function POST(request: Request) {
         // Simulation 100 % bac à sable — ZÉRO crédit débité, ZÉRO carte écrite en base, ZÉRO consommation du 1er offert !
         if (
             packType === 'incursion' &&
-            doomsdayStatus &&
             !doomsdayStatus.isRealLive &&
             doomsdayStatus.isPreview
         ) {
@@ -105,7 +103,7 @@ export async function POST(request: Request) {
                     .select('credits, last_free_pack')
                     .eq('id', user.id)
                     .single(),
-                fetchLiveCatalogCards(admin),
+                fetchLiveCatalogCards(admin, { includeUnreleased: true }),
             ]);
 
             const simulatedCards: OpenedCardResult[] = drawCardsFromPool(
@@ -133,13 +131,16 @@ export async function POST(request: Request) {
         }
 
         return await withResourceLock(`economy:${user.id}`, async () => {
-            // 2. Récupérer le profil du joueur et TOUTES les cartes de Supabase
+            // 2. Récupérer le profil du joueur et les cartes officiellement sorties
+            //    (les cartes id > 393 ne sont incluses qu'une fois l'heure réelle du 16/12 00:00 Paris atteinte)
             const [
                 { data: profile, error: profileError },
                 { cards: poolCards },
             ] = await Promise.all([
                 admin.from('profiles').select('*').eq('id', user.id).single(),
-                fetchLiveCatalogCards(admin),
+                fetchLiveCatalogCards(admin, {
+                    includeUnreleased: doomsdayStatus.isRealLive,
+                }),
             ]);
 
             if (profileError || !profile) {

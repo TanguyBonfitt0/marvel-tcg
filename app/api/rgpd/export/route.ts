@@ -61,7 +61,7 @@ export async function GET() {
             decks,
             tradesBundle,
         ] = await Promise.all([
-            fetchLiveCatalogCards(db),
+            fetchLiveCatalogCards(db, { includeUnreleased: true }),
             db.from('profiles').select('*').eq('id', user.id).single(),
             db
                 .from('user_cards')

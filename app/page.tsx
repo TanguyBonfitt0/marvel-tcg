@@ -28,6 +28,8 @@ import {
 } from '@/services/tcg-config';
 import {
     DoomsdayEventStatus,
+    PRE_DOOMSDAY_MAX_CARD_ID,
+    filterReleasedCards,
     isDoomsdayLiveAt,
 } from '@/lib/doomsday-event';
 import {
@@ -136,15 +138,28 @@ export default function ShopPage() {
                 }
 
                 if (loadedCards.length === 0) {
-                    const { data: directCards } = await supabase
+                    const isUnlockedNow = isDoomsdayLiveAt(Date.now());
+                    let fallbackQuery = supabase
                         .from('cards')
                         .select('*')
-                        .order('id', { ascending: true })
-                        .range(0, 4999);
+                        .order('id', { ascending: true });
+                    if (!isUnlockedNow) {
+                        fallbackQuery = fallbackQuery.lte(
+                            'id',
+                            PRE_DOOMSDAY_MAX_CARD_ID
+                        );
+                    }
+                    const { data: directCards } = await fallbackQuery.range(
+                        0,
+                        4999
+                    );
 
                     if (directCards && directCards.length > 0) {
-                        loadedCards = (directCards as MarvelCardType[]).map(
-                            (c) => normalizeMarvelCard(c)
+                        loadedCards = filterReleasedCards(
+                            (directCards as MarvelCardType[]).map((c) =>
+                                normalizeMarvelCard(c)
+                            ),
+                            isUnlockedNow
                         );
                     } else {
                         await fetch('/api/sync-catalog', {
@@ -198,6 +213,12 @@ export default function ShopPage() {
                 if (!cancelled) {
                     const uniqueIds = new Set<number>();
                     for (const r of ownedRows || []) {
+                        if (
+                            r.card_id > PRE_DOOMSDAY_MAX_CARD_ID &&
+                            !validCardIds.has(r.card_id)
+                        ) {
+                            continue;
+                        }
                         const resolvedId = remapDuplicateCardId(
                             r.card_id,
                             validCardIds
@@ -355,6 +376,28 @@ export default function ShopPage() {
         doomsdayStatusLoaded &&
         (isDoomsdayPreview ||
             isDoomsdayLiveAt(nowMs + doomsdayServerOffsetMs));
+
+    // À minuit le 16 décembre (bascule en direct sans recharger la page), rafraîchir le catalogue pour inclure les cartes #394+
+    useEffect(() => {
+        if (!supabaseReady || !isDoomsdayEventLive) return;
+        let cancelled = false;
+        fetch('/api/cards', { cache: 'no-store' })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data: { cards?: MarvelCardType[] } | null) => {
+                if (cancelled || !data || !Array.isArray(data.cards)) return;
+                if (data.cards.length > 0) {
+                    const normalized = data.cards.map((c) =>
+                        normalizeMarvelCard(c)
+                    );
+                    setLiveCatalogCards(normalized);
+                    setTotalCatalogCount(normalized.length);
+                }
+            })
+            .catch(() => undefined);
+        return () => {
+            cancelled = true;
+        };
+    }, [supabaseReady, isDoomsdayEventLive]);
 
     const packList: PackType[] = ['free', 'standard', 'elite'];
     const rarityTiers: CardRarity[] = [

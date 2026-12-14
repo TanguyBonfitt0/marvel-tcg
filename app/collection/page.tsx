@@ -17,6 +17,11 @@ import {
     RECYCLE_VALUES,
 } from '@/services/tcg-config';
 import {
+    PRE_DOOMSDAY_MAX_CARD_ID,
+    filterReleasedCards,
+    isDoomsdayLiveAt,
+} from '@/lib/doomsday-event';
+import {
     CardRarity,
     MarvelCard as MarvelCardType,
     PlayerProfile,
@@ -183,30 +188,52 @@ export default function CollectionPage() {
             }
 
             if (liveCards.length === 0) {
-                const { data: cardsData } = await supabase
+                const isUnlockedNow = isDoomsdayLiveAt(Date.now());
+                let directQuery = supabase
                     .from('cards')
                     .select('*')
-                    .order('id', { ascending: true })
-                    .range(0, 4999);
+                    .order('id', { ascending: true });
+                if (!isUnlockedNow) {
+                    directQuery = directQuery.lte(
+                        'id',
+                        PRE_DOOMSDAY_MAX_CARD_ID
+                    );
+                }
+                const { data: cardsData } = await directQuery.range(0, 4999);
 
                 if (cardsData && cardsData.length > 0) {
-                    liveCards = (cardsData as MarvelCardType[]).map((c) =>
-                        normalizeMarvelCard(c)
+                    liveCards = filterReleasedCards(
+                        (cardsData as MarvelCardType[]).map((c) =>
+                            normalizeMarvelCard(c)
+                        ),
+                        isUnlockedNow
                     );
                 } else {
                     await fetch('/api/sync-catalog', {
                         method: 'POST',
                     }).catch(() => undefined);
 
-                    const { data: syncedCards } = await supabase
+                    let syncedQuery = supabase
                         .from('cards')
                         .select('*')
-                        .order('id', { ascending: true })
-                        .range(0, 4999);
+                        .order('id', { ascending: true });
+                    if (!isUnlockedNow) {
+                        syncedQuery = syncedQuery.lte(
+                            'id',
+                            PRE_DOOMSDAY_MAX_CARD_ID
+                        );
+                    }
+                    const { data: syncedCards } = await syncedQuery.range(
+                        0,
+                        4999
+                    );
 
                     if (syncedCards) {
-                        liveCards = (syncedCards as MarvelCardType[]).map((c) =>
-                            normalizeMarvelCard(c)
+                        liveCards = filterReleasedCards(
+                            (syncedCards as MarvelCardType[]).map((c) =>
+                                normalizeMarvelCard(c)
+                            ),
+                            isUnlockedNow
                         );
                     }
                 }
@@ -218,6 +245,12 @@ export default function CollectionPage() {
             const map = new Map<number, number>();
             for (const row of initialInv || []) {
                 if (row.quantity <= 0) continue;
+                if (
+                    row.card_id > PRE_DOOMSDAY_MAX_CARD_ID &&
+                    !validIds.has(row.card_id)
+                ) {
+                    continue;
+                }
                 const resolvedId = remapDuplicateCardId(row.card_id, validIds);
                 if (validIds.has(resolvedId)) {
                     map.set(

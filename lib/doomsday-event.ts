@@ -21,6 +21,29 @@ export interface DoomsdayEventStatus {
     unlockAtIso: string;
 }
 
+/**
+ * Dernier ID de carte disponible avant l'événement du 16 décembre 2026.
+ * Toutes les cartes ayant un `id > 393` (#394, #395, ...) ne sortent qu'à partir
+ * du 16 décembre 2026 à 00:00:00 (heure de Paris).
+ */
+export const PRE_DOOMSDAY_MAX_CARD_ID = 393;
+
 export function isDoomsdayLiveAt(nowMs: number): boolean {
     return nowMs >= DOOMSDAY_UNLOCK_MS;
+}
+
+export function isCardReleasedAt(
+    cardId: number,
+    isDoomsdayUnlocked: boolean
+): boolean {
+    if (cardId <= PRE_DOOMSDAY_MAX_CARD_ID) return true;
+    return isDoomsdayUnlocked;
+}
+
+export function filterReleasedCards<T extends { id: number }>(
+    cards: T[],
+    isDoomsdayUnlocked: boolean
+): T[] {
+    if (isDoomsdayUnlocked) return cards;
+    return cards.filter((c) => c.id <= PRE_DOOMSDAY_MAX_CARD_ID);
 }

@@ -1,3 +1,4 @@
+import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
@@ -6,6 +7,7 @@ import {
     hasServiceRoleKey,
 } from '@/lib/supabase/admin';
 import { MARVEL_CATALOG } from '@/lib/marvel-catalog';
+import { getServerDoomsdayStatus } from '@/lib/doomsday-server';
 import { fetchLiveCatalogCards } from '@/lib/server-cards';
 
 export const dynamic = 'force-dynamic';
@@ -27,11 +29,15 @@ export async function GET() {
             );
         }
 
+        const doomsdayStatus = getServerDoomsdayStatus(await cookies());
+
         const db = hasServiceRoleKey()
             ? createAdminSupabaseClient()
             : await createServerSupabaseClient();
 
-        const { cards } = await fetchLiveCatalogCards(db);
+        const { cards } = await fetchLiveCatalogCards(db, {
+            includeUnreleased: doomsdayStatus.isLive,
+        });
 
         return NextResponse.json(
             {

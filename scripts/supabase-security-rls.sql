@@ -26,7 +26,10 @@ CREATE POLICY "cards_select_public"
     ON public.cards
     FOR SELECT
     TO anon, authenticated
-    USING (true);
+    USING (
+        id <= 393
+        OR now() >= timestamptz '2026-12-16 00:00:00+01'
+    );
 
 REVOKE INSERT, UPDATE, DELETE ON public.cards FROM anon, authenticated;
 

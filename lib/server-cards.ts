@@ -9,6 +9,10 @@ import {
     normalizeMarvelCard,
 } from '@/lib/marvel-catalog';
 import {
+    filterReleasedCards,
+    isDoomsdayLiveAt,
+} from '@/lib/doomsday-event';
+import {
     createAdminSupabaseClient,
     hasServiceRoleKey,
 } from '@/lib/supabase/admin';
@@ -476,13 +480,23 @@ export async function repairDuplicateCardsInSupabase(
     return activeRepairPromise;
 }
 
+export interface FetchLiveCatalogOptions {
+    /**
+     * Si `true`, inclut aussi les cartes réservées à l'événement du 16 décembre (`id > 393`).
+     * Par défaut : automatiquement activé dès que l'heure serveur réelle dépasse le 16/12/2026 00:00:00 (Paris).
+     */
+    includeUnreleased?: boolean;
+}
+
 /**
  * Charge l'intégralité des vraies cartes depuis Supabase `public.cards`
- * (les 390 cartes de base + toutes les cartes ajoutées à la main après #390 : #391, #392, etc.),
- * en utilisant à 100 % les noms, raretés, alignements, images et stats de la base de données.
+ * (les 390 cartes de base + les cartes ajoutées après #390),
+ * en masquant strictement toutes les cartes `id > 393` avant le 16 décembre 2026 à 00:00:00 (Paris)
+ * sauf si `options.includeUnreleased` est explicitement activé (ex: mode Aperçu Admin).
  */
 export async function fetchLiveCatalogCards(
-    db: SupabaseClient
+    db: SupabaseClient,
+    options?: FetchLiveCatalogOptions
 ): Promise<{
     cards: MarvelCard[];
     cardMap: Map<number, MarvelCard>;
@@ -491,9 +505,13 @@ export async function fetchLiveCatalogCards(
         await repairDuplicateCardsInSupabase();
     }
 
+    const includeUnreleased =
+        options?.includeUnreleased ?? isDoomsdayLiveAt(Date.now());
+
     const liveCards = await fetchAllCardRows(db);
 
-    const finalCards = liveCards.length > 0 ? liveCards : MARVEL_CATALOG;
+    const baseCards = liveCards.length > 0 ? liveCards : MARVEL_CATALOG;
+    const finalCards = filterReleasedCards(baseCards, includeUnreleased);
     const cardMap = new Map<number, MarvelCard>(
         finalCards.map((c) => [c.id, c])
     );
