@@ -681,8 +681,8 @@ export default function ShopPage() {
                                     </div>
 
                                     <div className="-skew-x-3 inline-block rounded-[3px] border-2 border-black bg-[#ecfccb] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-zinc-950 shadow-[3px_3px_0_#000]">
-                                        « DES MONDES S’ENTRECHOQUENT — SEULES
-                                        LES LÉGENDES SURVIVENT. »
+                                        « VOUS MENEZ DES VIES QUI ONT ÉTÉ
+                                        VOLÉES. »
                                     </div>
                                 </div>
 
