@@ -173,7 +173,7 @@ export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
         seriesLabel: '1er OFFERT • LÉG./MYTH. GARANTIE',
         lotCode: 'INC-616-838-16D',
         barcode: '7 59606 61683 8',
-        artworkUrl: '/boosters/doomsday-incursion-pack.jpg',
+        artworkUrl: '/boosters/doomsday-incursion-comic-v2.jpg',
         guaranteeBadge: '5e CARTE : LÉG. 95% / MYTH. 5%',
         crimpGradient:
             'linear-gradient(90deg, #022c22 0%, #22c55e 18%, #bef264 42%, #fde047 56%, #4ade80 78%, #052e16 100%)',
