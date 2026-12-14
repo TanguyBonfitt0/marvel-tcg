@@ -77,6 +77,21 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
             mythic: 1,
         },
     },
+    incursion: {
+        id: 'incursion',
+        name: 'Booster Incursion Doomsday',
+        description:
+            'Édition Limitée 16 Décembre • 5 cartes issues de la Faille Multiverselle : 0 % Communes et taux Épique, Légendaire & Mythique explosifs.',
+        cost: 750,
+        cardCount: 5,
+        weights: {
+            common: 0,
+            rare: 32,
+            epic: 48,
+            legendary: 15,
+            mythic: 5,
+        },
+    },
 };
 
 export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
@@ -142,6 +157,27 @@ export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
             'bg-gradient-to-r from-[#4ade80] via-[#a3e635] to-[#22c55e] hover:brightness-110',
         ctaText: 'text-zinc-950',
         accentHex: '#a3e635',
+    },
+    incursion: {
+        editionTag: '★ FAILLE 16 DÉC. • INCURSION ★',
+        shortTitle: 'INCURSION DOOM',
+        seriesLabel: 'MULTIVERS 616-838 • 0% COMMUNE',
+        lotCode: 'INC-616-838-16D',
+        barcode: '7 59606 61683 8',
+        artworkUrl: '/boosters/doomsday-incursion-pack.jpg',
+        guaranteeBadge: '0% COMMUNE • MYTHIQUE ×5',
+        crimpGradient:
+            'linear-gradient(90deg, #022c22 0%, #22c55e 18%, #bef264 42%, #fde047 56%, #4ade80 78%, #052e16 100%)',
+        foilOverlay:
+            'linear-gradient(135deg, rgba(190, 242, 100, 0.38) 0%, rgba(34, 197, 94, 0.3) 45%, rgba(250, 204, 21, 0.22) 72%, rgba(4, 12, 7, 0.52) 100%)',
+        pedestalGlow:
+            'radial-gradient(ellipse at center, rgba(163, 230, 53, 0.58), rgba(34, 197, 94, 0.22) 45%, transparent 72%)',
+        sealBg: 'linear-gradient(135deg, #bef264 0%, #22c55e 52%, #052e16 100%)',
+        sealText: 'text-zinc-950',
+        ctaGradient:
+            'bg-gradient-to-r from-[#a3e635] via-[#4ade80] to-[#facc15] hover:brightness-110',
+        ctaText: 'text-zinc-950',
+        accentHex: '#bef264',
     },
 };
 

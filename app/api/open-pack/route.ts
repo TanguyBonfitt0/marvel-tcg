@@ -1,3 +1,4 @@
+import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import {
@@ -5,6 +6,7 @@ import {
     hasServiceRoleKey,
 } from '@/lib/supabase/admin';
 import { fetchLiveCatalogCards } from '@/lib/server-cards';
+import { getServerDoomsdayStatus } from '@/lib/doomsday-server';
 import {
     assertSameOrigin,
     checkRateLimit,
@@ -34,6 +36,19 @@ export async function POST(request: Request) {
                 { error: 'Type de booster invalide.' },
                 { status: 400 }
             );
+        }
+
+        // Verrou serveur anti-triche : le Booster Incursion Doomsday est bloqué avant le 16 décembre 00:00 (Paris)
+        if (packType === 'incursion') {
+            const doomsdayStatus = getServerDoomsdayStatus(await cookies());
+            if (!doomsdayStatus.isLive) {
+                return NextResponse.json(
+                    {
+                        error: 'Ce booster n’est pas disponible pour le moment.',
+                    },
+                    { status: 403 }
+                );
+            }
         }
 
         const packCount = packType === 'free' ? requestedCount : 1;

@@ -3,6 +3,10 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
+import {
+    DOOMSDAY_UNLOCK_MS,
+    DoomsdayEventStatus,
+} from '@/lib/doomsday-event';
 
 export interface DoomsdayCountdownState {
     days: number;
@@ -16,20 +20,19 @@ export interface DoomsdayCountdownState {
 }
 
 /**
- * Cible officielle : 16 décembre 2026 à 00:00:00 (heure locale).
+ * Cible officielle synchronisée avec le serveur : 16 décembre 2026 à 00:00:00 (heure de Paris, CET).
  */
-export function getDoomsdayTargetDate(referenceNowMs: number): Date {
-    const ref = new Date(referenceNowMs);
-    const year = ref.getFullYear() <= 2026 ? 2026 : ref.getFullYear();
-    return new Date(year, 11, 16, 0, 0, 0, 0);
+export function getDoomsdayTargetDate(): Date {
+    return new Date(DOOMSDAY_UNLOCK_MS);
 }
 
 export function computeDoomsdayCountdown(
-    nowMs: number
+    nowMs: number,
+    forceArrived = false
 ): DoomsdayCountdownState {
-    const target = getDoomsdayTargetDate(nowMs).getTime();
-    const diffMs = Math.max(0, target - nowMs);
-    const isArrived = diffMs <= 0;
+    const target = DOOMSDAY_UNLOCK_MS;
+    const diffMs = forceArrived ? 0 : Math.max(0, target - nowMs);
+    const isArrived = forceArrived || diffMs <= 0;
 
     const totalSeconds = Math.floor(diffMs / 1000);
     const days = Math.floor(totalSeconds / 86400);
@@ -352,11 +355,19 @@ function DoomCountdownDigitBlock({
     );
 }
 
+export interface DoomsdayClockProps {
+    forceArrived?: boolean;
+    serverOffsetMs?: number;
+}
+
 /**
- * Composant principal : DOOMSDAY CLOCK (Décompte officiel jusqu'au 16 décembre).
- * Mariage de la DA verte métallique & vitraux gothiques d'Avengers: Doomsday et de l'encrage Marvel Comics.
+ * Composant principal : DOOMSDAY CLOCK (Décompte officiel jusqu'au 16 décembre 00:00 Paris).
+ * Bascule automatiquement en mode « INCURSION DÉCLENCHÉE » à 00:00:00 sans rechargement.
  */
-export function DoomsdayClock() {
+export function DoomsdayClock({
+    forceArrived = false,
+    serverOffsetMs = 0,
+}: DoomsdayClockProps = {}) {
     const [nowMs, setNowMs] = useState<number | null>(null);
 
     useEffect(() => {
@@ -367,12 +378,15 @@ export function DoomsdayClock() {
     }, []);
 
     const mounted = nowMs !== null;
-    const state = computeDoomsdayCountdown(nowMs ?? Date.UTC(2026, 11, 7, 12, 0, 0));
+    const syncedNowMs = (nowMs ?? Date.UTC(2026, 11, 14, 12, 0, 0)) + serverOffsetMs;
+    const state = computeDoomsdayCountdown(syncedNowMs, forceArrived);
 
     const daysText = mounted ? pad2(state.days) : '--';
     const hoursText = mounted ? pad2(state.hours) : '--';
     const minsText = mounted ? pad2(state.minutes) : '--';
     const secsText = mounted ? pad2(state.seconds) : '--';
+
+    const showArrived = mounted && state.isArrived;
 
     return (
         <section
@@ -419,7 +433,9 @@ export function DoomsdayClock() {
             <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b-2 border-black/80 pb-3 sm:pb-3.5">
                 <div className="flex flex-wrap items-center gap-2">
                     <span className="-skew-x-6 border-2 border-black bg-[#a3e635] px-2.5 py-0.5 font-comic-display text-xs sm:text-sm font-black tracking-wider text-black shadow-[2.5px_2.5px_0_#000000]">
-                        ★ DOOMSDAY CLOCK ★
+                        {showArrived
+                            ? '★ INCURSION DÉCLENCHÉE ★'
+                            : '★ DOOMSDAY CLOCK ★'}
                     </span>
                     <span className="doomsday-brick rounded-[3px] px-2.5 py-1 text-[10px] sm:text-xs">
                         DOOMSDAY
@@ -428,7 +444,11 @@ export function DoomsdayClock() {
 
                 <div className="flex items-center gap-2 font-mono text-[10px] sm:text-xs font-extrabold uppercase tracking-[0.14em] sm:tracking-[0.18em] text-emerald-300">
                     <span className="inline-block h-2 w-2 rounded-full border border-black bg-[#a3e635] shadow-[0_0_8px_#a3e635]" />
-                    <span>ÉCHÉANCE : 16 DÉCEMBRE</span>
+                    <span>
+                        {showArrived
+                            ? 'FAILLE ACTIVE • 16 DÉCEMBRE'
+                            : 'ÉCHÉANCE : 16 DÉCEMBRE'}
+                    </span>
                 </div>
             </div>
 
@@ -443,16 +463,18 @@ export function DoomsdayClock() {
 
                     <div className="max-w-[260px] sm:max-w-[230px] space-y-1.5">
                         <div className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#a3e635]">
-                            PROTOCOLE LATVÉRIE
+                            {showArrived
+                                ? 'ALERTE MULTIVERS • MINUIT'
+                                : 'PROTOCOLE LATVÉRIE'}
                         </div>
                         <h2 className="font-comic-display italic text-2xl sm:text-3xl font-black leading-[0.94] text-white comic-text-outline">
-                            {state.isArrived && mounted
-                                ? 'L’HEURE DE FATALIS A SONNÉ !'
+                            {showArrived
+                                ? 'L’INCURSION DOOMSDAY A COMMENCÉ !'
                                 : 'AVANT L’ARRIVÉE DE DOOMSDAY'}
                         </h2>
                         <p className="text-xs text-zinc-300 leading-snug">
-                            {state.isArrived && mounted
-                                ? 'Avengers : Doomsday est arrivé. Les failles du Multivers sont ouvertes !'
+                            {showArrived
+                                ? 'La Faille Multiverselle est ouverte ! Le Booster Spécial Incursion Doomsday est désormais déverrouillé ci-dessous.'
                                 : 'Chaque seconde rapproche le Multivers Marvel de la collision finale du 16 décembre.'}
                         </p>
                     </div>
@@ -475,25 +497,37 @@ export function DoomsdayClock() {
                 </div>
             </div>
 
-            {/* Pied de case Comics : Encadré narratif jaune/chartreuse + Jauge Minuit */}
+            {/* Pied de case Comics : Encadré narratif jaune/chartreuse + Jauge Minuit (ou CTA Incursion) */}
             <div className="relative z-10 mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t-2 border-black/80 pt-3.5">
                 <div className="-skew-x-3 self-start rounded-[3px] border-2 border-black bg-[#ecfccb] px-2.5 sm:px-3 py-1 text-[10px] sm:text-xs font-extrabold uppercase tracking-wide text-zinc-950 shadow-[3px_3px_0_#000000]">
-                    « LE 16 DÉCEMBRE, TOUS LES MONDES PLIERONT DEVANT DOOM. »
+                    {showArrived
+                        ? '« LA FAILLE EST OUVERTE — OUVRE LE BOOSTER INCURSION ! »'
+                        : '« LE 16 DÉCEMBRE, TOUS LES MONDES PLIERONT DEVANT DOOM. »'}
                 </div>
 
-                <div className="flex items-center gap-2.5 w-full sm:w-64 sm:min-w-[210px]">
-                    <span className="shrink-0 font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-                        INCURSION {mounted ? `${state.midnightProximityPct}%` : '---'}
-                    </span>
-                    <div className="h-2.5 flex-1 overflow-hidden rounded-sm border-[1.5px] border-black bg-black/85">
-                        <div
-                            style={{
-                                width: `${mounted ? state.midnightProximityPct : 85}%`,
-                            }}
-                            className="h-full bg-gradient-to-r from-[#15803d] via-[#22c55e] to-[#a3e635] transition-all duration-700"
-                        />
+                {showArrived ? (
+                    <a
+                        href="#incursion-event-section"
+                        className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#a3e635] via-[#4ade80] to-[#22c55e] px-4 py-1.5 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-zinc-950 shadow-[3px_3px_0_#000000] transition hover:brightness-110"
+                    >
+                        <span>Voir le Booster Incursion ↓</span>
+                    </a>
+                ) : (
+                    <div className="flex items-center gap-2.5 w-full sm:w-64 sm:min-w-[210px]">
+                        <span className="shrink-0 font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                            INCURSION{' '}
+                            {mounted ? `${state.midnightProximityPct}%` : '---'}
+                        </span>
+                        <div className="h-2.5 flex-1 overflow-hidden rounded-sm border-[1.5px] border-black bg-black/85">
+                            <div
+                                style={{
+                                    width: `${mounted ? state.midnightProximityPct : 85}%`,
+                                }}
+                                className="h-full bg-gradient-to-r from-[#15803d] via-[#22c55e] to-[#a3e635] transition-all duration-700"
+                            />
+                        </div>
                     </div>
-                </div>
+                )}
             </div>
         </section>
     );
@@ -504,23 +538,42 @@ export function DoomsdayClock() {
  */
 export function DoomsdayNavbarStrip() {
     const [nowMs, setNowMs] = useState<number | null>(null);
+    const [serverOffsetMs, setServerOffsetMs] = useState<number>(0);
+    const [isPreview, setIsPreview] = useState<boolean>(false);
 
     useEffect(() => {
+        let cancelled = false;
         const update = () => setNowMs(Date.now());
         update();
         const timer = setInterval(update, 1000);
-        return () => clearInterval(timer);
+
+        fetch('/api/doomsday/status', { cache: 'no-store' })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data: DoomsdayEventStatus | null) => {
+                if (cancelled || !data) return;
+                setServerOffsetMs(data.serverNowMs - Date.now());
+                setIsPreview(Boolean(data.isPreview));
+            })
+            .catch(() => undefined);
+
+        return () => {
+            cancelled = true;
+            clearInterval(timer);
+        };
     }, []);
 
     const mounted = nowMs !== null;
-    const st = computeDoomsdayCountdown(nowMs ?? Date.UTC(2026, 11, 7, 12, 0, 0));
+    const syncedNowMs = (nowMs ?? Date.UTC(2026, 11, 14, 12, 0, 0)) + serverOffsetMs;
+    const st = computeDoomsdayCountdown(syncedNowMs, isPreview);
 
     return (
         <div className="border-b border-emerald-400/20 bg-[#020604] px-3 sm:px-4 py-1 sm:py-1.5">
             <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 text-[11px]">
                 <div className="flex items-center gap-2 min-w-0">
                     <span className="hidden sm:inline-block -skew-x-6 border border-black bg-[#a3e635] px-1.5 py-[1px] font-comic-display text-[10px] font-black tracking-wider text-black shadow-[1.5px_1.5px_0_#000]">
-                        ÉVÉNEMENT COMICS
+                        {mounted && st.isArrived
+                            ? 'INCURSION ACTIVE'
+                            : 'ÉVÉNEMENT COMICS'}
                     </span>
                     <span className="truncate font-comic-display text-[11px] sm:text-sm font-black tracking-[0.1em] sm:tracking-[0.14em] text-emerald-300">
                         AVENGERS : DOOMSDAY
@@ -531,7 +584,11 @@ export function DoomsdayNavbarStrip() {
                 </div>
 
                 <Link
-                    href="/#doomsday-clock"
+                    href={
+                        mounted && st.isArrived
+                            ? '/#incursion-event-section'
+                            : '/#doomsday-clock'
+                    }
                     id="navbar-doomsday-clock-link"
                     className="group shrink-0 inline-flex items-center gap-1.5 sm:gap-2 rounded-md border border-emerald-500/35 bg-[#08180e] hover:bg-[#0d2616] px-2 sm:px-2.5 py-0.5 font-mono text-[10px] sm:text-[11px] font-bold text-zinc-100 transition"
                 >
@@ -541,7 +598,7 @@ export function DoomsdayNavbarStrip() {
                     <span className="hidden sm:inline text-emerald-500/50">|</span>
                     {mounted && st.isArrived ? (
                         <span className="font-extrabold text-[#a3e635]">
-                            JOUR J • 16 DÉC.
+                            ★ INCURSION • 16 DÉC.
                         </span>
                     ) : (
                         <span className="tabular-nums font-extrabold tracking-wider text-[#a3e635]">

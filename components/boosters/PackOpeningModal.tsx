@@ -519,11 +519,15 @@ function PackOpeningCeremonyInner({
                 )}
             </AnimatePresence>
 
+            {/* Aura d'ambiance (Faille Multiverselle survoltée pour le Booster Incursion) */}
             <div
                 style={{
-                    background: `radial-gradient(circle at 50% 38%, ${RARITY_GLOW_AURA[highestRarity]}, transparent 62%)`,
+                    background:
+                        packType === 'incursion'
+                            ? 'radial-gradient(circle at 50% 38%, rgba(163, 230, 53, 0.36), rgba(34, 197, 94, 0.16) 36%, transparent 66%)'
+                            : `radial-gradient(circle at 50% 38%, ${RARITY_GLOW_AURA[highestRarity]}, transparent 62%)`,
                 }}
-                className="pointer-events-none fixed inset-0 opacity-65 transition-all duration-700"
+                className="pointer-events-none fixed inset-0 opacity-75 transition-all duration-700"
             />
             <div className="pointer-events-none fixed inset-0 bg-comic-halftone opacity-40" />
 
@@ -538,6 +542,11 @@ function PackOpeningCeremonyInner({
                                 <h2 className="font-comic-display text-xl sm:text-2xl font-black text-white">
                                     {def.name}
                                 </h2>
+                                {packType === 'incursion' && (
+                                    <span className="-skew-x-6 rounded border-2 border-black bg-[#a3e635] px-2 py-0.5 font-comic-display text-xs font-black tracking-wider text-black shadow-[2px_2px_0_#000]">
+                                        ★ FAILLE INCURSION • 0% COMMUNE ★
+                                    </span>
+                                )}
                                 {safePackCount > 1 && (
                                     <span className="rounded border border-sky-400/60 bg-sky-500/20 px-2 py-0.5 font-comic-display text-xs font-black tracking-wider text-sky-200">
                                         PACK ×{safePackCount} •{' '}
@@ -555,7 +564,9 @@ function PackOpeningCeremonyInner({
                                     ? `${revealedIndices.size} / ${totalSlots} cartes révélées`
                                     : safePackCount > 1
                                       ? `Clique sur la pile de ${safePackCount} sachets pour tout déchirer d’un coup`
-                                      : 'Clique sur le sachet pour déchirer immédiatement'}
+                                      : packType === 'incursion'
+                                        ? 'Déchire la faille multiverselle pour libérer 5 cartes sans aucune Commune'
+                                        : 'Clique sur le sachet pour déchirer immédiatement'}
                             </p>
                         </div>
                     </div>
@@ -575,12 +586,120 @@ function PackOpeningCeremonyInner({
                 {stage !== 'cards' ? (
                     <div className="my-auto flex flex-col items-center justify-center py-8">
                         <div className="relative flex flex-col items-center">
+                            {/* Vortex énergétique persistant autour du sachet Incursion scellé */}
+                            {packType === 'incursion' && stage === 'sealed' && (
+                                <>
+                                    <motion.div
+                                        aria-hidden="true"
+                                        animate={{
+                                            rotate: 360,
+                                            scale: [0.96, 1.06, 0.96],
+                                        }}
+                                        transition={{
+                                            rotate: {
+                                                duration: 14,
+                                                repeat: Infinity,
+                                                ease: 'linear',
+                                            },
+                                            scale: {
+                                                duration: 3.2,
+                                                repeat: Infinity,
+                                                ease: 'easeInOut',
+                                            },
+                                        }}
+                                        className="pointer-events-none absolute -inset-12 rounded-full border-2 border-dashed border-[#a3e635]/45 shadow-[0_0_55px_rgba(74,222,128,0.35)]"
+                                    />
+                                    <motion.div
+                                        aria-hidden="true"
+                                        animate={{
+                                            rotate: -360,
+                                            opacity: [0.35, 0.75, 0.35],
+                                        }}
+                                        transition={{
+                                            rotate: {
+                                                duration: 9,
+                                                repeat: Infinity,
+                                                ease: 'linear',
+                                            },
+                                            opacity: {
+                                                duration: 2.2,
+                                                repeat: Infinity,
+                                                ease: 'easeInOut',
+                                            },
+                                        }}
+                                        className="pointer-events-none absolute -inset-6 rounded-full border border-[#4ade80]/55 blur-[1px]"
+                                    />
+                                </>
+                            )}
+
+                            {/* Animation exclusive FAILLE MULTIVERSELLE lors de la déchirure du Booster Incursion */}
+                            <AnimatePresence>
+                                {stage === 'ripping' &&
+                                    packType === 'incursion' && (
+                                        <>
+                                            <motion.div
+                                                aria-hidden="true"
+                                                initial={{
+                                                    scale: 0.25,
+                                                    opacity: 0.95,
+                                                }}
+                                                animate={{
+                                                    scale: 3.6,
+                                                    opacity: 0,
+                                                }}
+                                                transition={{
+                                                    duration: 0.68,
+                                                    ease: 'easeOut',
+                                                }}
+                                                className="pointer-events-none absolute inset-0 z-40 rounded-full border-[4px] border-[#a3e635] shadow-[0_0_80px_#4ade80]"
+                                            />
+                                            <motion.svg
+                                                aria-hidden="true"
+                                                viewBox="0 0 360 520"
+                                                initial={{
+                                                    scaleY: 0.1,
+                                                    opacity: 0,
+                                                }}
+                                                animate={{
+                                                    scaleY: [0.2, 1.18, 1.35],
+                                                    opacity: [0, 1, 0],
+                                                }}
+                                                transition={{
+                                                    duration: 0.62,
+                                                    ease: 'easeOut',
+                                                }}
+                                                className="pointer-events-none absolute -inset-16 z-50 h-[520px] w-[360px] drop-shadow-[0_0_24px_#a3e635]"
+                                            >
+                                                <polyline
+                                                    points="190,10 155,115 215,175 135,285 225,345 165,510"
+                                                    fill="none"
+                                                    stroke="#ecfccb"
+                                                    strokeWidth="9"
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                />
+                                                <polyline
+                                                    points="190,10 155,115 215,175 135,285 225,345 165,510"
+                                                    fill="none"
+                                                    stroke="#22c55e"
+                                                    strokeWidth="3.5"
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                />
+                                            </motion.svg>
+                                        </>
+                                    )}
+                            </AnimatePresence>
+
                             <AnimatePresence>
                                 {stage === 'ripping' && (
                                     <motion.div
                                         initial={{ scale: 0.3, opacity: 0 }}
                                         animate={{
-                                            scale: 2.6,
+                                            scale:
+                                                packType === 'incursion'
+                                                    ? 3.2
+                                                    : 2.6,
                                             opacity: [0, 1, 0],
                                         }}
                                         transition={{

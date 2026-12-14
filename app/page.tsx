@@ -27,13 +27,25 @@ import {
     RECYCLE_VALUES,
 } from '@/services/tcg-config';
 import {
+    DoomsdayEventStatus,
+    isDoomsdayLiveAt,
+} from '@/lib/doomsday-event';
+import {
     CardRarity,
     MarvelCard as MarvelCardType,
     OpenedCardResult,
     PackType,
     PlayerProfile,
 } from '@/types/tcg';
-import { ArrowRight, Coins, Layers, Sparkles, Trophy } from 'lucide-react';
+import {
+    ArrowRight,
+    Coins,
+    Eye,
+    Layers,
+    Sparkles,
+    Trophy,
+    Zap,
+} from 'lucide-react';
 
 export default function ShopPage() {
     const router = useRouter();
@@ -66,10 +78,33 @@ export default function ShopPage() {
         text: string;
     } | null>(null);
     const [nowMs, setNowMs] = useState<number>(() => Date.now());
+    const [doomsdayStatusLoaded, setDoomsdayStatusLoaded] = useState(false);
+    const [doomsdayServerOffsetMs, setDoomsdayServerOffsetMs] = useState(0);
+    const [isDoomsdayPreview, setIsDoomsdayPreview] = useState(false);
 
     useEffect(() => {
         const interval = setInterval(() => setNowMs(Date.now()), 1000);
         return () => clearInterval(interval);
+    }, []);
+
+    useEffect(() => {
+        let cancelled = false;
+        fetch('/api/doomsday/status', { cache: 'no-store' })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data: DoomsdayEventStatus | null) => {
+                if (cancelled) return;
+                if (data) {
+                    setDoomsdayServerOffsetMs(data.serverNowMs - Date.now());
+                    setIsDoomsdayPreview(Boolean(data.isPreview));
+                }
+                setDoomsdayStatusLoaded(true);
+            })
+            .catch(() => {
+                if (!cancelled) setDoomsdayStatusLoaded(true);
+            });
+        return () => {
+            cancelled = true;
+        };
     }, []);
 
     useEffect(() => {
@@ -295,6 +330,11 @@ export default function ShopPage() {
         setIsCeremonyOpen(true);
     }
 
+    const isDoomsdayEventLive =
+        doomsdayStatusLoaded &&
+        (isDoomsdayPreview ||
+            isDoomsdayLiveAt(nowMs + doomsdayServerOffsetMs));
+
     const packList: PackType[] = ['free', 'standard', 'elite'];
     const rarityTiers: CardRarity[] = [
         'common',
@@ -315,6 +355,31 @@ export default function ShopPage() {
                 username={profile?.username}
                 credits={profile?.credits}
             />
+
+            {/* Bandeau discret réservé au mode Aperçu Administrateur (invisible aux joueurs) */}
+            {isDoomsdayPreview && (
+                <div
+                    id="doomsday-preview-banner"
+                    className="border-b-2 border-black bg-[#a3e635] px-3 sm:px-4 py-2 text-zinc-950"
+                >
+                    <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
+                        <div className="flex items-center gap-2">
+                            <Eye className="h-4 w-4 shrink-0" />
+                            <span>
+                                MODE APERÇU ADMIN (16 DÉCEMBRE) — Les joueurs ne
+                                voient rien avant le 16/12 à 00h00 (Paris).
+                            </span>
+                        </div>
+                        <a
+                            id="doomsday-exit-preview-link"
+                            href="/api/doomsday/preview?exit=1"
+                            className="inline-flex items-center rounded-lg border-2 border-black bg-zinc-950 px-3 py-1 font-comic-display text-xs font-black uppercase tracking-wider text-[#a3e635] shadow-[2px_2px_0_#000] transition hover:bg-zinc-900"
+                        >
+                            Quitter l&apos;aperçu
+                        </a>
+                    </div>
+                </div>
+            )}
 
             {/* Bandeau Hero Cinématique Comics : Citadelle Latvérienne & Doomsday Clock */}
             <section className="relative overflow-hidden border-b-2 border-black shadow-[0_10px_30px_rgba(0,0,0,0.85)]">
@@ -343,21 +408,58 @@ export default function ShopPage() {
                                 </span>
                                 <span className="h-[1.5px] w-6 bg-[#22c55e]" />
                                 <span className="font-mono text-[11px] font-extrabold uppercase tracking-[0.2em] text-emerald-300">
-                                    ÉDITION SPÉCIALE • 16 DÉCEMBRE
+                                    {isDoomsdayEventLive
+                                        ? 'FAILLE INCURSION OUVERTE • 16 DÉCEMBRE'
+                                        : 'ÉDITION SPÉCIALE • 16 DÉCEMBRE'}
                                 </span>
                             </div>
 
                             <h1 className="font-comic-display italic text-3xl sm:text-5xl md:text-6xl font-black leading-[0.94] text-white comic-text-outline drop-shadow-[0_6px_24px_rgba(0,0,0,0.95)]">
-                                L&apos;ÈRE DE DOOM APPROCHE : BOOSTERS{' '}
-                                <span className="text-[#4ade80]">DOOMSDAY</span>
+                                {isDoomsdayEventLive ? (
+                                    <>
+                                        INCURSION ACTIVE : L&apos;ÈRE DE{' '}
+                                        <span className="text-[#a3e635]">
+                                            DOOMSDAY
+                                        </span>
+                                    </>
+                                ) : (
+                                    <>
+                                        L&apos;ÈRE DE DOOM APPROCHE : BOOSTERS{' '}
+                                        <span className="text-[#4ade80]">
+                                            DOOMSDAY
+                                        </span>
+                                    </>
+                                )}
                             </h1>
 
                             <p className="text-sm sm:text-base text-zinc-200 max-w-xl leading-relaxed">
-                                Le Multivers converge vers le{' '}
-                                <strong className="text-[#a3e635]">16 décembre</strong>. Choisis
-                                ton sachet scellé en aluminium foil, inspecte les taux au dos,
-                                déchire la soudure supérieure et recrute tes héros et vilains
-                                avant l&apos;arrivée de Fatalis.
+                                {isDoomsdayEventLive ? (
+                                    <>
+                                        La collision du{' '}
+                                        <strong className="text-[#a3e635]">
+                                            16 décembre
+                                        </strong>{' '}
+                                        a brisé le Multivers ! Déchire le{' '}
+                                        <strong className="text-[#4ade80]">
+                                            Booster Spécial Incursion Doomsday
+                                        </strong>{' '}
+                                        (0 % Communes, taux Légendaire &amp;
+                                        Mythique explosifs) et forge ton
+                                        escouade ultime.
+                                    </>
+                                ) : (
+                                    <>
+                                        Le Multivers converge vers le{' '}
+                                        <strong className="text-[#a3e635]">
+                                            16 décembre
+                                        </strong>
+                                        . Choisis ton sachet scellé en aluminium
+                                        foil, inspecte les taux au dos, déchire
+                                        la soudure supérieure et recrute tes
+                                        héros et vilains avant l&apos;arrivée de
+                                        Fatalis.
+                                    </>
+                                )}
                             </p>
                         </div>
 
@@ -423,8 +525,11 @@ export default function ShopPage() {
                         )}
                     </div>
 
-                    {/* DOOMSDAY CLOCK — Compte à rebours officiel jusqu'au 16 décembre */}
-                    <DoomsdayClock />
+                    {/* DOOMSDAY CLOCK — Compte à rebours officiel jusqu'au 16 décembre 00:00 (Paris) */}
+                    <DoomsdayClock
+                        forceArrived={isDoomsdayPreview}
+                        serverOffsetMs={doomsdayServerOffsetMs}
+                    />
                 </div>
             </section>
 
@@ -441,6 +546,145 @@ export default function ShopPage() {
                         {bannerMsg.text}
                     </div>
                 )}
+
+                {/* =========================================================
+                    ÉVÉNEMENT SURPRISE DU 16 DÉCEMBRE (00:00 PARIS) :
+                    BOOSTER SPÉCIAL « INCURSION DOOMSDAY »
+                    Strictement invisible avant minuit (Mode Surprise Totale)
+                   ========================================================= */}
+                <AnimatePresence>
+                    {isDoomsdayEventLive && (
+                        <motion.section
+                            id="incursion-event-section"
+                            aria-label="Événement 16 Décembre — Booster Spécial Incursion Doomsday"
+                            initial={{ opacity: 0, y: 24, scale: 0.98 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: -12 }}
+                            transition={{ duration: 0.45, ease: 'easeOut' }}
+                            className="relative overflow-hidden rounded-3xl border-[3px] border-black bg-gradient-to-br from-[#0b2616] via-[#05120a] to-[#081c0f] p-5 sm:p-8 shadow-[8px_8px_0_#000000] outline outline-1 outline-[#a3e635]/40"
+                        >
+                            {/* Halftone comics + halo Faille Multiverselle */}
+                            <div className="pointer-events-none absolute inset-0 bg-comic-halftone-doom opacity-45" />
+                            <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-[#a3e635]/20 blur-3xl" />
+                            <div className="pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-[#22c55e]/20 blur-3xl" />
+
+                            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-7 items-center">
+                                {/* Colonne Infos & Taux Explosifs */}
+                                <div className="lg:col-span-7 space-y-5">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="-skew-x-6 inline-flex items-center gap-1.5 border-2 border-black bg-[#a3e635] px-3 py-1 font-comic-display text-xs sm:text-sm font-black tracking-wider text-black shadow-[3px_3px_0_#000]">
+                                            <Zap className="h-3.5 w-3.5 fill-black" />
+                                            ÉVÉNEMENT 16 DÉCEMBRE • DÉVERROUILLÉ
+                                        </span>
+                                        <span className="rounded-md border border-[#4ade80]/45 bg-[#071c10] px-2.5 py-1 font-mono text-[10px] font-extrabold uppercase tracking-widest text-[#4ade80]">
+                                            FAILLE 616-838
+                                        </span>
+                                    </div>
+
+                                    <div className="space-y-2">
+                                        <h2 className="font-comic-display italic text-3xl sm:text-4xl md:text-5xl font-black leading-[0.94] text-white comic-text-outline">
+                                            BOOSTER SPÉCIAL{' '}
+                                            <span className="text-[#a3e635]">
+                                                INCURSION DOOMSDAY
+                                            </span>
+                                        </h2>
+                                        <p className="text-sm sm:text-base text-zinc-200 leading-relaxed max-w-xl">
+                                            La Doomsday Clock a sonné minuit !
+                                            Une brèche multiverselle s&apos;est
+                                            ouverte sur Battleworld : ce sachet
+                                            collector exclusif élimine{' '}
+                                            <strong className="text-[#a3e635]">
+                                                100 % des cartes Communes
+                                            </strong>{' '}
+                                            et propulse tes chances de Mythique
+                                            à{' '}
+                                            <strong className="text-amber-300">
+                                                ×5 par rapport au Booster Élite
+                                            </strong>
+                                            .
+                                        </p>
+                                    </div>
+
+                                    {/* 4 Cartouches de Taux Exclusifs */}
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                        <div className="rounded-xl border-2 border-black bg-black/65 p-3 shadow-[3px_3px_0_#000]">
+                                            <div className="font-mono text-[10px] font-bold uppercase text-zinc-400">
+                                                Communes
+                                            </div>
+                                            <div className="mt-0.5 font-comic-display text-2xl font-black text-[#a3e635]">
+                                                0 %
+                                            </div>
+                                            <div className="font-mono text-[9px] text-emerald-300">
+                                                Rare minimum
+                                            </div>
+                                        </div>
+                                        <div className="rounded-xl border-2 border-black bg-black/65 p-3 shadow-[3px_3px_0_#000]">
+                                            <div className="font-mono text-[10px] font-bold uppercase text-purple-300">
+                                                Épique
+                                            </div>
+                                            <div className="mt-0.5 font-comic-display text-2xl font-black text-purple-300">
+                                                48 %
+                                            </div>
+                                            <div className="font-mono text-[9px] text-zinc-400">
+                                                Taux survolté
+                                            </div>
+                                        </div>
+                                        <div className="rounded-xl border-2 border-black bg-black/65 p-3 shadow-[3px_3px_0_#000]">
+                                            <div className="font-mono text-[10px] font-bold uppercase text-amber-300">
+                                                Légendaire
+                                            </div>
+                                            <div className="mt-0.5 font-comic-display text-2xl font-black text-amber-300">
+                                                15 %
+                                            </div>
+                                            <div className="font-mono text-[9px] text-amber-200/80">
+                                                ×3 vs Élite
+                                            </div>
+                                        </div>
+                                        <div className="rounded-xl border-2 border-black bg-gradient-to-b from-red-950/75 to-black/80 p-3 shadow-[3px_3px_0_#000]">
+                                            <div className="font-mono text-[10px] font-bold uppercase text-red-300">
+                                                Mythique
+                                            </div>
+                                            <div className="mt-0.5 font-comic-display text-2xl font-black text-[#facc15]">
+                                                5 %
+                                            </div>
+                                            <div className="font-mono text-[9px] text-red-300">
+                                                ×5 vs Élite !
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="-skew-x-3 inline-block rounded-[3px] border-2 border-black bg-[#ecfccb] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-zinc-950 shadow-[3px_3px_0_#000]">
+                                        « DES MONDES S’ENTRECHOQUENT — SEULES
+                                        LES LÉGENDES SURVIVENT. »
+                                    </div>
+                                </div>
+
+                                {/* Colonne Sachet Collector 3D Interactif */}
+                                <div className="lg:col-span-5">
+                                    <BoosterPackCard
+                                        packType="incursion"
+                                        isLoggedIn={Boolean(profile)}
+                                        isCoolingDown={false}
+                                        cooldownText=""
+                                        notEnoughCredits={
+                                            profile !== null &&
+                                            profile.credits <
+                                                PACK_DEFINITIONS.incursion.cost
+                                        }
+                                        isBusy={
+                                            openingPack !== null || loadingInit
+                                        }
+                                        isOpeningThis={
+                                            openingPack === 'incursion'
+                                        }
+                                        onOpenPack={handleOpenPack}
+                                        onDemoOpen={handleDemoOpen}
+                                    />
+                                </div>
+                            </div>
+                        </motion.section>
+                    )}
+                </AnimatePresence>
 
                 {/* Présentoir des 3 Vrais Boosters Physiques */}
                 <section aria-label="Sélection de boosters Marvel" className="space-y-5">
