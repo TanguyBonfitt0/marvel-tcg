@@ -40,7 +40,16 @@ function buildContentSecurityPolicy(): string {
   ].join('; ');
 }
 
+const STATIC_ASSET_CACHE_HEADERS = [
+  {
+    key: 'Cache-Control',
+    value: 'public, max-age=604800, stale-while-revalidate=86400',
+  },
+];
+
 const nextConfig: NextConfig = {
+  compress: true,
+  poweredByHeader: false,
   images: {
     unoptimized: true,
     remotePatterns: [
@@ -58,6 +67,22 @@ const nextConfig: NextConfig = {
     const csp = buildContentSecurityPolicy();
 
     return [
+      {
+        source: '/cards-extra/:path*',
+        headers: STATIC_ASSET_CACHE_HEADERS,
+      },
+      {
+        source: '/boosters/:path*',
+        headers: STATIC_ASSET_CACHE_HEADERS,
+      },
+      {
+        source: '/arena/:path*',
+        headers: STATIC_ASSET_CACHE_HEADERS,
+      },
+      {
+        source: '/icons/:path*',
+        headers: STATIC_ASSET_CACHE_HEADERS,
+      },
       {
         source: '/:path*',
         headers: [

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
@@ -12,6 +12,7 @@ import {
     MARVEL_CATALOG,
     normalizeMarvelCard,
 } from '@/lib/marvel-catalog';
+import { getCatalogCardsCached } from '@/lib/client-cache';
 import {
     RARITY_METADATA,
     RECYCLE_VALUES,
@@ -31,6 +32,7 @@ import {
 } from '@/types/tcg';
 import {
     MAX_SHOWCASES_PER_USER,
+    createInitialDemoShowcases,
     loadDemoShowcases,
     saveDemoShowcases,
 } from '@/lib/showcases-config';
@@ -147,7 +149,7 @@ export default function CollectionPage() {
         'album'
     );
     const [showcases, setShowcases] = useState<PlayerShowcase[]>(() =>
-        supabaseReady ? [] : loadDemoShowcases()
+        supabaseReady ? [] : createInitialDemoShowcases()
     );
     const [studioOpen, setStudioOpen] = useState(false);
     const [editingShowcase, setEditingShowcase] =
@@ -156,13 +158,19 @@ export default function CollectionPage() {
     const [studioError, setStudioError] = useState<string | null>(null);
 
     // Permet d'arriver directement sur l'onglet Vitrines via `/collection?tab=vitrines`
+    // et synchronise les vitrines démo depuis localStorage sans mismatch d'hydratation SSR
     useEffect(() => {
         if (typeof window === 'undefined') return;
         const params = new URLSearchParams(window.location.search);
-        if (params.get('tab') !== 'vitrines') return;
-        const timer = setTimeout(() => setActiveSection('vitrines'), 0);
+        const wantsVitrines = params.get('tab') === 'vitrines';
+        const timer = setTimeout(() => {
+            if (wantsVitrines) setActiveSection('vitrines');
+            if (!supabaseReady) {
+                setShowcases(loadDemoShowcases());
+            }
+        }, 0);
         return () => clearTimeout(timer);
-    }, []);
+    }, [supabaseReady]);
 
     // État de la Forge sélective multi-raretés
     const [selectedForgeRarities, setSelectedForgeRarities] = useState<
@@ -194,11 +202,9 @@ export default function CollectionPage() {
                 return;
             }
 
-            const [apiRes, showcasesRes, { data: prof }, { data: initialInv }] =
+            const [cachedCards, showcasesRes, { data: prof }, { data: initialInv }] =
                 await Promise.all([
-                    fetch('/api/cards', { cache: 'no-store' }).catch(
-                        () => null
-                    ),
+                    getCatalogCardsCached(),
                     fetch('/api/showcases', { cache: 'no-store' }).catch(
                         () => null
                     ),
@@ -226,15 +232,7 @@ export default function CollectionPage() {
                 }
             }
 
-            let liveCards: MarvelCardType[] = [];
-            if (apiRes && apiRes.ok) {
-                const apiJson = (await apiRes.json()) as {
-                    cards?: MarvelCardType[];
-                };
-                if (Array.isArray(apiJson.cards) && apiJson.cards.length > 0) {
-                    liveCards = apiJson.cards.map((c) => normalizeMarvelCard(c));
-                }
-            }
+            let liveCards: MarvelCardType[] = cachedCards ?? [];
 
             if (liveCards.length === 0) {
                 const isUnlockedNow = isDoomsdayLiveAt(Date.now());
@@ -601,6 +599,46 @@ export default function CollectionPage() {
         searchQuery,
         sortMode,
     ]);
+
+    const collectionRenderKey = `${ownershipFilter}|${rarityFilter}|${sortMode}|${searchQuery.trim()}`;
+    const [collectionRenderBatch, setCollectionRenderBatch] = useState<{
+        key: string;
+        count: number;
+    }>({ key: '', count: 40 });
+    const collectionLoadMoreRef = useRef<HTMLDivElement | null>(null);
+
+    const effectiveCollectionLimit =
+        collectionRenderBatch.key === collectionRenderKey
+            ? collectionRenderBatch.count
+            : 40;
+    const visibleFilteredCards = useMemo(
+        () => filteredCards.slice(0, effectiveCollectionLimit),
+        [filteredCards, effectiveCollectionLimit]
+    );
+    const hasMoreFilteredCards =
+        effectiveCollectionLimit < filteredCards.length;
+
+    useEffect(() => {
+        if (activeSection !== 'album' || !hasMoreFilteredCards) return;
+        const sentinel = collectionLoadMoreRef.current;
+        if (!sentinel || typeof IntersectionObserver === 'undefined') return;
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries.some((e) => e.isIntersecting)) {
+                    setCollectionRenderBatch((prev) => ({
+                        key: collectionRenderKey,
+                        count:
+                            (prev.key === collectionRenderKey
+                                ? prev.count
+                                : 40) + 40,
+                    }));
+                }
+            },
+            { rootMargin: '500px 0px' }
+        );
+        observer.observe(sentinel);
+        return () => observer.disconnect();
+    }, [activeSection, hasMoreFilteredCards, collectionRenderKey]);
 
     const completionPct =
         allCards.length > 0
@@ -1495,36 +1533,70 @@ export default function CollectionPage() {
                                 </p>
                             </div>
                         ) : (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
-                                {filteredCards.map((card) => {
-                                    const qty = ownedMap.get(card.id) || 0;
-                                    const isUnlocked = qty > 0;
-                                    return (
-                                        <MarvelCard
-                                            key={card.id}
-                                            card={card}
-                                            quantity={
-                                                isUnlocked ? qty : undefined
+                            <div className="space-y-6">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
+                                    {visibleFilteredCards.map((card) => {
+                                        const qty = ownedMap.get(card.id) || 0;
+                                        const isUnlocked = qty > 0;
+                                        return (
+                                            <MarvelCard
+                                                key={card.id}
+                                                card={card}
+                                                quantity={
+                                                    isUnlocked ? qty : undefined
+                                                }
+                                                locked={!isUnlocked}
+                                                recycling={recycling}
+                                                onSelect={
+                                                    isUnlocked
+                                                        ? (c) =>
+                                                              setInspectedCard(
+                                                                  c
+                                                              )
+                                                        : undefined
+                                                }
+                                                onRecycleOne={
+                                                    qty > 1
+                                                        ? (id) =>
+                                                              void handleRecycle(
+                                                                  'single',
+                                                                  id
+                                                              )
+                                                        : undefined
+                                                }
+                                            />
+                                        );
+                                    })}
+                                </div>
+
+                                {hasMoreFilteredCards && (
+                                    <div
+                                        ref={collectionLoadMoreRef}
+                                        className="flex justify-center pt-2"
+                                    >
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setCollectionRenderBatch(
+                                                    (prev) => ({
+                                                        key: collectionRenderKey,
+                                                        count:
+                                                            (prev.key ===
+                                                            collectionRenderKey
+                                                                ? prev.count
+                                                                : 40) + 40,
+                                                    })
+                                                )
                                             }
-                                            locked={!isUnlocked}
-                                            recycling={recycling}
-                                            onSelect={
-                                                isUnlocked
-                                                    ? (c) => setInspectedCard(c)
-                                                    : undefined
-                                            }
-                                            onRecycleOne={
-                                                qty > 1
-                                                    ? (id) =>
-                                                          void handleRecycle(
-                                                              'single',
-                                                              id
-                                                          )
-                                                    : undefined
-                                            }
-                                        />
-                                    );
-                                })}
+                                            className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-5 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-emerald-200 transition cursor-pointer"
+                                        >
+                                            Afficher plus de cartes (
+                                            {filteredCards.length -
+                                                visibleFilteredCards.length}{' '}
+                                            restantes)
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         )}
                     </>

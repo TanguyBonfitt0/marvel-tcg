@@ -7,6 +7,7 @@ import {
 } from '@/lib/supabase/admin';
 import { deleteUserArenaDeck, listUserArenaDecks } from '@/lib/arena-store';
 import { deleteAllUserShowcases } from '@/lib/showcases-store';
+import { invalidateHiddenDirectoryCache } from '@/lib/rgpd-server';
 import { listStoredTrades, resolveTradeRecord } from '@/lib/trades-store';
 import {
     assertSameOrigin,
@@ -125,6 +126,7 @@ export async function DELETE(request: Request) {
             } catch {
                 // Ignorer si aucune vitrine
             }
+            invalidateHiddenDirectoryCache();
 
             // 3. Nettoyer les salons PvP ouverts dans `arena_matches` (si la table existe)
             try {

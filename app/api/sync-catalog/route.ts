@@ -8,6 +8,7 @@ import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { MARVEL_CATALOG } from '@/lib/marvel-catalog';
 import {
     fetchLiveCatalogCards,
+    invalidateLiveCatalogCache,
     repairDuplicateCardsInSupabase,
 } from '@/lib/server-cards';
 import {
@@ -119,6 +120,7 @@ export async function POST(request: Request) {
             }
 
             const repair = await repairDuplicateCardsInSupabase(admin);
+            invalidateLiveCatalogCache();
             const { cards } = await fetchLiveCatalogCards(admin);
             lastSyncCompletedAt = Date.now();
 

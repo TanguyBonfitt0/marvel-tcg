@@ -2,12 +2,6 @@
 
 import React, { useRef, useState } from 'react';
 import Image from 'next/image';
-import {
-    motion,
-    useMotionTemplate,
-    useMotionValue,
-    useSpring,
-} from 'framer-motion';
 import { CardRarity, MarvelCard as MarvelCardType } from '@/types/tcg';
 import {
     MARVEL_IMAGE_BY_ID,
@@ -16,7 +10,15 @@ import {
     resolveMarvelCardImage,
 } from '@/lib/marvel-catalog';
 import { RECYCLE_VALUES } from '@/services/tcg-config';
-import { Coins, Crown, Diamond, Lock, Recycle, Sparkles, Swords } from 'lucide-react';
+import {
+    Coins,
+    Crown,
+    Diamond,
+    Lock,
+    Recycle,
+    Sparkles,
+    Swords,
+} from 'lucide-react';
 
 interface MarvelCardProps {
     card: MarvelCardType;
@@ -50,8 +52,8 @@ export const CARD_RARITY_THEME: Record<
         ovrBg: 'from-slate-700 to-slate-900 text-slate-100 border-slate-400/50',
         nameAccent: 'text-white',
         statBar: 'from-slate-400 to-slate-200',
-        holoOpacity: 0.08,
-        shadowClass: 'shadow-[0_14px_30px_-10px_rgba(0,0,0,0.85)]',
+        holoOpacity: 0.12,
+        shadowClass: 'shadow-[0_12px_26px_-10px_rgba(0,0,0,0.85)]',
     },
     rare: {
         label: 'RARE',
@@ -61,8 +63,8 @@ export const CARD_RARITY_THEME: Record<
         ovrBg: 'from-sky-500 to-sky-900 text-white border-sky-300/70',
         nameAccent: 'text-sky-200',
         statBar: 'from-sky-500 to-cyan-300',
-        holoOpacity: 0.2,
-        shadowClass: 'shadow-[0_16px_34px_-10px_rgba(14,165,233,0.35)]',
+        holoOpacity: 0.24,
+        shadowClass: 'shadow-[0_14px_30px_-10px_rgba(14,165,233,0.35)]',
     },
     epic: {
         label: 'ÉPIQUE',
@@ -73,8 +75,8 @@ export const CARD_RARITY_THEME: Record<
         ovrBg: 'from-purple-500 via-violet-600 to-indigo-950 text-white border-purple-200/80',
         nameAccent: 'text-purple-200',
         statBar: 'from-purple-500 via-violet-400 to-fuchsia-300',
-        holoOpacity: 0.42,
-        shadowClass: 'shadow-[0_18px_40px_-8px_rgba(168,85,247,0.5)]',
+        holoOpacity: 0.45,
+        shadowClass: 'shadow-[0_16px_36px_-8px_rgba(168,85,247,0.48)]',
     },
     legendary: {
         label: 'LÉGENDAIRE',
@@ -86,7 +88,7 @@ export const CARD_RARITY_THEME: Record<
         nameAccent: 'text-amber-200',
         statBar: 'from-amber-500 via-yellow-300 to-amber-100',
         holoOpacity: 0.65,
-        shadowClass: 'shadow-[0_22px_48px_-8px_rgba(245,158,11,0.58)]',
+        shadowClass: 'shadow-[0_20px_42px_-8px_rgba(245,158,11,0.55)]',
     },
     mythic: {
         label: 'MYTHIQUE',
@@ -98,7 +100,7 @@ export const CARD_RARITY_THEME: Record<
         nameAccent: 'text-amber-200',
         statBar: 'from-[#ec1d24] via-orange-400 to-yellow-300',
         holoOpacity: 0.78,
-        shadowClass: 'shadow-[0_24px_54px_-6px_rgba(236,29,36,0.68)]',
+        shadowClass: 'shadow-[0_22px_46px_-6px_rgba(236,29,36,0.65)]',
     },
 };
 
@@ -127,30 +129,65 @@ export function computeCardOvr(card: MarvelCardType): number {
     );
 }
 
-export function MarvelCard({
+/**
+ * Carte verrouillée ultra-légère : 0 hook, 0 animation JS, `content-visibility: auto`.
+ */
+const LockedMarvelCard = React.memo(function LockedMarvelCard({
+    card,
+}: {
+    card: MarvelCardType;
+}) {
+    const normalizedRarity = normalizeCardRarity(card.rarity, card);
+    const theme = CARD_RARITY_THEME[normalizedRarity];
+    const serialNumber = `#${String(card.id).padStart(3, '0')}`;
+
+    return (
+        <div className="card-virtualized relative select-none rounded-2xl p-[2px] bg-gradient-to-b from-emerald-950/80 to-[#040906] shadow-lg">
+            <div className="relative flex flex-col justify-between overflow-hidden rounded-[14px] bg-[#060f0a] border border-emerald-500/[0.08] min-h-[382px] p-4 bg-comic-halftone">
+                <div className="flex items-center justify-between">
+                    <span className="font-mono text-[10px] font-bold tracking-widest text-zinc-500">
+                        {serialNumber}
+                    </span>
+                    <span className="rounded border border-emerald-900/60 bg-black/70 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">
+                        {theme.label}
+                    </span>
+                </div>
+
+                <div className="my-auto flex flex-col items-center justify-center py-8 text-center">
+                    <div className="relative mb-3 flex h-16 w-16 items-center justify-center rounded-2xl border border-emerald-900/50 bg-[#0a1810] text-emerald-700/80 shadow-inner">
+                        <Lock className="w-7 h-7" />
+                    </div>
+                    <span className="font-comic-display text-base font-bold tracking-wider text-zinc-400">
+                        DOSSIER CLASSIFIÉ
+                    </span>
+                    <span className="mt-1 font-mono text-[11px] text-zinc-500 max-w-[160px] truncate">
+                        {card.name}
+                    </span>
+                </div>
+
+                <div className="flex items-center justify-between border-t border-emerald-950/90 pt-2.5 text-[10px] font-mono text-zinc-500">
+                    <span>ARCHIVES DOOMSDAY</span>
+                    <span>NON DÉBLOQUÉ</span>
+                </div>
+            </div>
+        </div>
+    );
+});
+
+const UnlockedMarvelCard = React.memo(function UnlockedMarvelCard({
     card,
     quantity,
     isNew = false,
-    locked = false,
     onRecycleOne,
     recycling = false,
     onSelect,
-}: MarvelCardProps) {
+}: Omit<MarvelCardProps, 'locked'>) {
     const cardRef = useRef<HTMLDivElement>(null);
+    const rafRef = useRef<number | null>(null);
     const [fallbackCardId, setFallbackCardId] = useState<number | null>(null);
     const [errorCardId, setErrorCardId] = useState<number | null>(null);
     const useCatalogFallback = fallbackCardId === card.id;
     const imgError = errorCardId === card.id;
-
-    const sheenX = useMotionValue(50);
-    const sheenY = useMotionValue(50);
-    const foilAngle = useMotionValue(125);
-
-    const rotateX = useSpring(useMotionValue(0), { stiffness: 260, damping: 22 });
-    const rotateY = useSpring(useMotionValue(0), { stiffness: 260, damping: 22 });
-
-    const sheenBackground = useMotionTemplate`radial-gradient(circle at ${sheenX}% ${sheenY}%, rgba(255,255,255,0.65), rgba(255,255,255,0.16) 28%, transparent 62%)`;
-    const prismaticCursorGlare = useMotionTemplate`linear-gradient(${foilAngle}deg, transparent 12%, rgba(255,70,150,0.34) 32%, rgba(254,240,138,0.44) 46%, rgba(56,189,248,0.38) 60%, rgba(192,132,252,0.36) 74%, transparent 90%)`;
 
     const normalizedRarity = normalizeCardRarity(card.rarity, card);
     const normalizedAlignment = normalizeCardAlignment(card.alignment);
@@ -164,32 +201,59 @@ export function MarvelCard({
     const imgSrc = useCatalogFallback ? catalogBackupSrc : primarySrc;
 
     function handleImageError() {
-        if (!useCatalogFallback && catalogBackupSrc && catalogBackupSrc !== primarySrc) {
+        if (
+            !useCatalogFallback &&
+            catalogBackupSrc &&
+            catalogBackupSrc !== primarySrc
+        ) {
             setFallbackCardId(card.id);
             return;
         }
         setErrorCardId(card.id);
     }
 
-    function handleMouseMove(e: React.MouseEvent<HTMLDivElement>) {
-        if (locked || !cardRef.current) return;
-        const rect = cardRef.current.getBoundingClientRect();
-        const xPct = (e.clientX - rect.left) / rect.width;
-        const yPct = (e.clientY - rect.top) / rect.height;
+    function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+        // Inclinaison 3D réservée uniquement aux pointeurs souris (0 surcharge sur mobile tactile)
+        if (e.pointerType !== 'mouse' || !cardRef.current) return;
+        const el = cardRef.current;
+        const clientX = e.clientX;
+        const clientY = e.clientY;
 
-        sheenX.set(xPct * 100);
-        sheenY.set(yPct * 100);
-        foilAngle.set(95 + xPct * 70);
+        if (rafRef.current !== null) return;
+        rafRef.current = window.requestAnimationFrame(() => {
+            rafRef.current = null;
+            const rect = el.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) return;
+            const xPct = Math.max(
+                0,
+                Math.min(1, (clientX - rect.left) / rect.width)
+            );
+            const yPct = Math.max(
+                0,
+                Math.min(1, (clientY - rect.top) / rect.height)
+            );
 
-        rotateX.set((0.5 - yPct) * 18);
-        rotateY.set((xPct - 0.5) * 18);
+            el.classList.add('is-tilting');
+            el.style.setProperty('--rx', `${((0.5 - yPct) * 16).toFixed(2)}deg`);
+            el.style.setProperty('--ry', `${((xPct - 0.5) * 16).toFixed(2)}deg`);
+            el.style.setProperty('--sx', `${(xPct * 100).toFixed(1)}%`);
+            el.style.setProperty('--sy', `${(yPct * 100).toFixed(1)}%`);
+            el.style.setProperty('--fa', `${(95 + xPct * 70).toFixed(1)}deg`);
+        });
     }
 
-    function handleMouseLeave() {
-        rotateX.set(0);
-        rotateY.set(0);
-        sheenX.set(50);
-        sheenY.set(50);
+    function handlePointerLeave() {
+        if (rafRef.current !== null) {
+            window.cancelAnimationFrame(rafRef.current);
+            rafRef.current = null;
+        }
+        const el = cardRef.current;
+        if (!el) return;
+        el.classList.remove('is-tilting');
+        el.style.setProperty('--rx', '0deg');
+        el.style.setProperty('--ry', '0deg');
+        el.style.setProperty('--sx', '50%');
+        el.style.setProperty('--sy', '50%');
     }
 
     const statList = [
@@ -209,59 +273,17 @@ export function MarvelCard({
               : 'Anti-Héros';
 
     /* =========================================================================
-       ÉTAT VERROUILLÉ (DOSSIER CLASSIFIÉ S.H.I.E.L.D.)
-       ========================================================================= */
-    if (locked) {
-        return (
-            <div className="relative select-none rounded-2xl p-[2px] bg-gradient-to-b from-emerald-950/80 to-[#040906] shadow-lg">
-                <div className="relative flex flex-col justify-between overflow-hidden rounded-[14px] bg-[#060f0a] border border-emerald-500/[0.08] min-h-[382px] p-4 bg-comic-halftone">
-                    <div className="flex items-center justify-between">
-                        <span className="font-mono text-[10px] font-bold tracking-widest text-zinc-500">
-                            {serialNumber}
-                        </span>
-                        <span className="rounded border border-emerald-900/60 bg-black/70 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">
-                            {theme.label}
-                        </span>
-                    </div>
-
-                    <div className="my-auto flex flex-col items-center justify-center py-8 text-center">
-                        <div className="relative mb-3 flex h-16 w-16 items-center justify-center rounded-2xl border border-emerald-900/50 bg-[#0a1810] text-emerald-700/80 shadow-inner">
-                            <Lock className="w-7 h-7" />
-                        </div>
-                        <span className="font-comic-display text-base font-bold tracking-wider text-zinc-400">
-                            DOSSIER CLASSIFIÉ
-                        </span>
-                        <span className="mt-1 font-mono text-[11px] text-zinc-500 max-w-[160px] truncate">
-                            {card.name}
-                        </span>
-                    </div>
-
-                    <div className="flex items-center justify-between border-t border-emerald-950/90 pt-2.5 text-[10px] font-mono text-zinc-500">
-                        <span>ARCHIVES DOOMSDAY</span>
-                        <span>NON DÉBLOQUÉ</span>
-                    </div>
-                </div>
-            </div>
-        );
-    }
-
-    /* =========================================================================
        DESIGN 1 : MYTHIQUE — VÉRITABLE COUVERTURE MARVEL COMICS #1 HOLOGRAPHIQUE
        ========================================================================= */
     if (normalizedRarity === 'mythic') {
         return (
-            <div style={{ perspective: 1100 }} className="relative select-none">
-                <motion.div
+            <div className="card-virtualized relative select-none">
+                <div
                     ref={cardRef}
-                    onMouseMove={handleMouseMove}
-                    onMouseLeave={handleMouseLeave}
+                    onPointerMove={handlePointerMove}
+                    onPointerLeave={handlePointerLeave}
                     onClick={() => onSelect?.(card)}
-                    style={{
-                        rotateX,
-                        rotateY,
-                        transformStyle: 'preserve-3d',
-                    }}
-                    className={`group relative rounded-2xl p-[3px] bg-gradient-to-br from-[#ec1d24] via-yellow-300 to-[#ec1d24] mythic-foil-sheen ${theme.shadowClass} transition-shadow duration-300 ${
+                    className={`group card-3d-tilt relative rounded-2xl p-[3px] bg-gradient-to-br from-[#ec1d24] via-yellow-300 to-[#ec1d24] mythic-foil-sheen ${theme.shadowClass} ${
                         onSelect ? 'cursor-pointer' : ''
                     }`}
                 >
@@ -275,7 +297,9 @@ export function MarvelCard({
                                         src={imgSrc}
                                         alt={card.name}
                                         fill
-                                        sizes="280px"
+                                        sizes="(max-width: 640px) 90vw, 280px"
+                                        loading="lazy"
+                                        decoding="async"
                                         unoptimized
                                         referrerPolicy="no-referrer"
                                         onError={handleImageError}
@@ -291,21 +315,29 @@ export function MarvelCard({
                                 )}
 
                                 {/* Rayons d'action Comics + Trame Ben-Day Halftone */}
-                                <div className="pointer-events-none absolute inset-0 comic-speedlines mix-blend-overlay opacity-80" />
-                                <div className="pointer-events-none absolute inset-0 comic-ben-day-light opacity-35" />
+                                <div className="pointer-events-none absolute inset-0 comic-speedlines opacity-55" />
+                                <div className="pointer-events-none absolute inset-0 comic-ben-day-light opacity-30" />
                                 <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.42)_0%,transparent_28%,transparent_52%,rgba(9,9,11,0.92)_86%,#09090b_100%)]" />
                             </div>
 
-                            {/* HOLOGRAPHIE PRISMATIQUE VIVANTE + PAILLETTES + CURSEUR 3D */}
-                            <div className="pointer-events-none absolute inset-0 z-20 holo-mythic-prismatic mix-blend-color-dodge opacity-70" />
-                            <div className="pointer-events-none absolute inset-0 z-20 holo-sparkle-dots opacity-85" />
-                            <motion.div
-                                style={{ background: prismaticCursorGlare }}
-                                className="pointer-events-none absolute inset-0 z-20 mix-blend-screen opacity-80"
+                            {/* HOLOGRAPHIE PRISMATIQUE + PAILLETTES + REFLET CURSEUR 3D */}
+                            <div className="pointer-events-none absolute inset-0 z-20 holo-mythic-prismatic mix-blend-soft-light opacity-75" />
+                            <div className="pointer-events-none absolute inset-0 z-20 holo-sparkle-dots" />
+                            <div
+                                style={
+                                    {
+                                        '--prism-opacity': 0.72,
+                                    } as React.CSSProperties
+                                }
+                                className="pointer-events-none absolute inset-0 z-20 card-cursor-prismatic mix-blend-screen"
                             />
-                            <motion.div
-                                style={{ background: sheenBackground }}
-                                className="pointer-events-none absolute inset-0 z-20 mix-blend-overlay opacity-75"
+                            <div
+                                style={
+                                    {
+                                        '--sheen-opacity': 0.68,
+                                    } as React.CSSProperties
+                                }
+                                className="pointer-events-none absolute inset-0 z-20 card-cursor-sheen mix-blend-overlay"
                             />
 
                             {/* EN-TÊTE COUVERTURE MARVEL COMICS : CORNER BOX + MASTHEAD + STARBURST OVR */}
@@ -352,11 +384,12 @@ export function MarvelCard({
                                             </span>
                                         </div>
                                     </div>
-                                    {typeof quantity === 'number' && quantity > 0 && (
-                                        <span className="border-[1.5px] border-black bg-[#f7f1df] px-1.5 py-[1px] font-mono text-[10px] font-black text-black shadow-[2px_2px_0_#000]">
-                                            ×{quantity}
-                                        </span>
-                                    )}
+                                    {typeof quantity === 'number' &&
+                                        quantity > 0 && (
+                                            <span className="border-[1.5px] border-black bg-[#f7f1df] px-1.5 py-[1px] font-mono text-[10px] font-black text-black shadow-[2px_2px_0_#000]">
+                                                ×{quantity}
+                                            </span>
+                                        )}
                                 </div>
                             </div>
 
@@ -373,7 +406,8 @@ export function MarvelCard({
                                         {card.name}
                                     </h3>
                                     <p className="font-mono text-[10px] font-bold text-amber-100/90 truncate drop-shadow">
-                                        {card.full_name && card.full_name !== '-'
+                                        {card.full_name &&
+                                        card.full_name !== '-'
                                             ? card.full_name
                                             : 'Édition Collector Marvel Comics'}
                                     </p>
@@ -415,14 +449,15 @@ export function MarvelCard({
                                                 Forger 1 doublon
                                             </span>
                                             <span className="inline-flex items-center gap-0.5 font-mono text-[10px] font-black">
-                                                <Coins className="w-3 h-3" />+{recycleGain}
+                                                <Coins className="w-3 h-3" />+
+                                                {recycleGain}
                                             </span>
                                         </button>
                                     )}
                             </div>
                         </div>
                     </div>
-                </motion.div>
+                </div>
             </div>
         );
     }
@@ -432,18 +467,13 @@ export function MarvelCard({
        ========================================================================= */
     if (normalizedRarity === 'legendary') {
         return (
-            <div style={{ perspective: 1100 }} className="relative select-none">
-                <motion.div
+            <div className="card-virtualized relative select-none">
+                <div
                     ref={cardRef}
-                    onMouseMove={handleMouseMove}
-                    onMouseLeave={handleMouseLeave}
+                    onPointerMove={handlePointerMove}
+                    onPointerLeave={handlePointerLeave}
                     onClick={() => onSelect?.(card)}
-                    style={{
-                        rotateX,
-                        rotateY,
-                        transformStyle: 'preserve-3d',
-                    }}
-                    className={`group relative rounded-2xl p-[3px] bg-gradient-to-br ${theme.frameGradient} ${theme.shadowClass} transition-shadow duration-300 ${
+                    className={`group card-3d-tilt relative rounded-2xl p-[3px] bg-gradient-to-br ${theme.frameGradient} ${theme.shadowClass} ${
                         onSelect ? 'cursor-pointer' : ''
                     }`}
                 >
@@ -455,7 +485,9 @@ export function MarvelCard({
                                     src={imgSrc}
                                     alt={card.name}
                                     fill
-                                    sizes="280px"
+                                    sizes="(max-width: 640px) 90vw, 280px"
+                                    loading="lazy"
+                                    decoding="async"
                                     unoptimized
                                     referrerPolicy="no-referrer"
                                     onError={handleImageError}
@@ -477,16 +509,24 @@ export function MarvelCard({
                         {/* Cadre filigrane intérieur Or Asgardien ciselé */}
                         <div className="pointer-events-none absolute inset-2 z-20 rounded-[10px] border border-amber-300/55 shadow-[inset_0_0_18px_rgba(251,191,36,0.25)]" />
 
-                        {/* HOLOGRAPHIE OR & ARC-EN-CIEL PERMANENTE + DYNAMIQUE */}
-                        <div className="pointer-events-none absolute inset-0 z-20 holo-legendary-foil mix-blend-color-dodge opacity-65" />
-                        <div className="pointer-events-none absolute inset-0 z-20 holo-sparkle-dots opacity-75" />
-                        <motion.div
-                            style={{ background: prismaticCursorGlare }}
-                            className="pointer-events-none absolute inset-0 z-20 mix-blend-screen opacity-75"
+                        {/* HOLOGRAPHIE OR & ARC-EN-CIEL + REFLET CURSEUR */}
+                        <div className="pointer-events-none absolute inset-0 z-20 holo-legendary-foil mix-blend-soft-light opacity-70" />
+                        <div className="pointer-events-none absolute inset-0 z-20 holo-sparkle-dots" />
+                        <div
+                            style={
+                                {
+                                    '--prism-opacity': 0.68,
+                                } as React.CSSProperties
+                            }
+                            className="pointer-events-none absolute inset-0 z-20 card-cursor-prismatic mix-blend-screen"
                         />
-                        <motion.div
-                            style={{ background: sheenBackground }}
-                            className="pointer-events-none absolute inset-0 z-20 mix-blend-overlay opacity-70"
+                        <div
+                            style={
+                                {
+                                    '--sheen-opacity': 0.62,
+                                } as React.CSSProperties
+                            }
+                            className="pointer-events-none absolute inset-0 z-20 card-cursor-sheen mix-blend-overlay"
                         />
 
                         {/* En-tête Couronne Légendaire */}
@@ -499,7 +539,7 @@ export function MarvelCard({
                                     {theme.label}
                                 </span>
                                 <div className="flex items-center gap-1">
-                                    <span className="rounded border border-amber-300/35 bg-black/75 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-200 backdrop-blur-sm">
+                                    <span className="rounded border border-amber-300/35 bg-black/80 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-200">
                                         {serialNumber}
                                     </span>
                                     {isNew && (
@@ -521,11 +561,12 @@ export function MarvelCard({
                                         {avgPower}
                                     </span>
                                 </div>
-                                {typeof quantity === 'number' && quantity > 0 && (
-                                    <span className="rounded border border-amber-300/40 bg-black/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-200 backdrop-blur-md">
-                                        ×{quantity}
-                                    </span>
-                                )}
+                                {typeof quantity === 'number' &&
+                                    quantity > 0 && (
+                                        <span className="rounded border border-amber-300/40 bg-black/85 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-200">
+                                            ×{quantity}
+                                        </span>
+                                    )}
                             </div>
                         </div>
 
@@ -536,7 +577,7 @@ export function MarvelCard({
                                     <span className="marvel-brick px-1.5 py-[1px] text-[9px]">
                                         MARVEL
                                     </span>
-                                    <span className="rounded border border-amber-300/45 bg-amber-950/80 px-1.5 py-[1px] font-mono text-[9px] font-bold uppercase tracking-wider text-amber-200 backdrop-blur-sm">
+                                    <span className="rounded border border-amber-300/45 bg-amber-950/85 px-1.5 py-[1px] font-mono text-[9px] font-bold uppercase tracking-wider text-amber-200">
                                         {alignmentLabel} • GOLD FOIL
                                     </span>
                                 </div>
@@ -550,10 +591,13 @@ export function MarvelCard({
                                 </p>
                             </div>
 
-                            <div className="rounded-xl border border-amber-300/30 bg-black/70 backdrop-blur-md p-2.5">
+                            <div className="rounded-xl border border-amber-300/30 bg-black/80 p-2.5">
                                 <div className="grid grid-cols-3 gap-x-2.5 gap-y-1.5">
                                     {statList.map((st) => (
-                                        <div key={st.label} className="space-y-0.5">
+                                        <div
+                                            key={st.label}
+                                            className="space-y-0.5"
+                                        >
                                             <div className="flex items-center justify-between font-mono text-[9px]">
                                                 <span className="text-amber-200/70 font-bold">
                                                     {st.label}
@@ -564,7 +608,9 @@ export function MarvelCard({
                                             </div>
                                             <div className="h-1 w-full rounded-full bg-zinc-800 overflow-hidden">
                                                 <div
-                                                    style={{ width: `${st.value}%` }}
+                                                    style={{
+                                                        width: `${st.value}%`,
+                                                    }}
                                                     className={`h-full rounded-full bg-gradient-to-r ${theme.statBar}`}
                                                 />
                                             </div>
@@ -590,13 +636,14 @@ export function MarvelCard({
                                             Recycler 1 doublon
                                         </span>
                                         <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold text-amber-200">
-                                            <Coins className="w-3 h-3" />+{recycleGain}
+                                            <Coins className="w-3 h-3" />+
+                                            {recycleGain}
                                         </span>
                                     </button>
                                 )}
                         </div>
                     </div>
-                </motion.div>
+                </div>
             </div>
         );
     }
@@ -607,20 +654,15 @@ export function MarvelCard({
     const isEpic = normalizedRarity === 'epic';
 
     return (
-        <div style={{ perspective: 1000 }} className="relative select-none">
-            <motion.div
+        <div className="card-virtualized relative select-none">
+            <div
                 ref={cardRef}
-                onMouseMove={handleMouseMove}
-                onMouseLeave={handleMouseLeave}
+                onPointerMove={handlePointerMove}
+                onPointerLeave={handlePointerLeave}
                 onClick={() => onSelect?.(card)}
-                style={{
-                    rotateX,
-                    rotateY,
-                    transformStyle: 'preserve-3d',
-                }}
-                className={`group relative rounded-2xl ${
+                className={`group card-3d-tilt relative rounded-2xl ${
                     isEpic ? 'p-[3px]' : 'p-[2.5px]'
-                } bg-gradient-to-br ${theme.frameGradient} ${theme.shadowClass} transition-shadow duration-300 ${
+                } bg-gradient-to-br ${theme.frameGradient} ${theme.shadowClass} ${
                     onSelect ? 'cursor-pointer' : ''
                 }`}
             >
@@ -636,25 +678,27 @@ export function MarvelCard({
                             <div className="pointer-events-none absolute right-1.5 top-1.5 z-30 h-3.5 w-3.5 rounded-tr-md border-r-2 border-t-2 border-purple-300/85" />
                             <div className="pointer-events-none absolute bottom-1.5 left-1.5 z-30 h-3.5 w-3.5 rounded-bl-md border-b-2 border-l-2 border-purple-300/85" />
                             <div className="pointer-events-none absolute bottom-1.5 right-1.5 z-30 h-3.5 w-3.5 rounded-br-md border-b-2 border-r-2 border-purple-300/85" />
-                            <div className="pointer-events-none absolute inset-0 z-20 holo-epic-foil mix-blend-color-dodge opacity-55" />
+                            <div className="pointer-events-none absolute inset-0 z-20 holo-epic-foil mix-blend-soft-light opacity-65" />
                         </>
                     )}
 
-                    {/* Reflet dynamique au curseur */}
-                    <motion.div
-                        style={{
-                            background: sheenBackground,
-                            opacity: theme.holoOpacity,
-                        }}
-                        className="pointer-events-none absolute inset-0 z-30 mix-blend-screen"
+                    {/* Reflet dynamique au curseur (actif au survol souris uniquement) */}
+                    <div
+                        style={
+                            {
+                                '--sheen-opacity': theme.holoOpacity,
+                            } as React.CSSProperties
+                        }
+                        className="pointer-events-none absolute inset-0 z-30 card-cursor-sheen mix-blend-screen"
                     />
                     {normalizedRarity !== 'common' && (
-                        <motion.div
-                            style={{
-                                background: prismaticCursorGlare,
-                                opacity: isEpic ? 0.52 : 0.2,
-                            }}
-                            className="pointer-events-none absolute inset-0 z-30 mix-blend-color-dodge"
+                        <div
+                            style={
+                                {
+                                    '--prism-opacity': isEpic ? 0.48 : 0.2,
+                                } as React.CSSProperties
+                            }
+                            className="pointer-events-none absolute inset-0 z-30 card-cursor-prismatic mix-blend-screen"
                         />
                     )}
 
@@ -665,7 +709,9 @@ export function MarvelCard({
                                 src={imgSrc}
                                 alt={card.name}
                                 fill
-                                sizes="280px"
+                                sizes="(max-width: 640px) 90vw, 280px"
+                                loading="lazy"
+                                decoding="async"
                                 unoptimized
                                 referrerPolicy="no-referrer"
                                 onError={handleImageError}
@@ -692,14 +738,16 @@ export function MarvelCard({
                         <div className="absolute inset-x-2.5 top-2.5 z-20 flex items-start justify-between gap-1.5">
                             <div className="flex flex-col items-start gap-1">
                                 <span
-                                    className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-comic-display text-[11px] font-extrabold tracking-wider backdrop-blur-md shadow-md ${theme.badgeClass}`}
+                                    className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-comic-display text-[11px] font-extrabold tracking-wider shadow-md ${theme.badgeClass}`}
                                 >
-                                    {isEpic && <Diamond className="w-2.5 h-2.5 text-fuchsia-300" />}
+                                    {isEpic && (
+                                        <Diamond className="w-2.5 h-2.5 text-fuchsia-300" />
+                                    )}
                                     {theme.label}
                                 </span>
 
                                 <div className="flex items-center gap-1">
-                                    <span className="rounded bg-black/70 px-1.5 py-0.5 font-mono text-[9px] font-bold text-zinc-300 backdrop-blur-sm">
+                                    <span className="rounded bg-black/80 px-1.5 py-0.5 font-mono text-[9px] font-bold text-zinc-300">
                                         {serialNumber}
                                     </span>
                                     {isNew && (
@@ -722,11 +770,12 @@ export function MarvelCard({
                                     </span>
                                 </div>
 
-                                {typeof quantity === 'number' && quantity > 0 && (
-                                    <span className="rounded border border-white/20 bg-black/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white backdrop-blur-md">
-                                        ×{quantity}
-                                    </span>
-                                )}
+                                {typeof quantity === 'number' &&
+                                    quantity > 0 && (
+                                        <span className="rounded border border-white/20 bg-black/85 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                                            ×{quantity}
+                                        </span>
+                                    )}
                             </div>
                         </div>
 
@@ -738,14 +787,14 @@ export function MarvelCard({
                                         MARVEL
                                     </span>
                                     <span
-                                        className={`rounded px-1.5 py-[1px] font-mono text-[9px] font-bold uppercase tracking-wider backdrop-blur-md ${
+                                        className={`rounded px-1.5 py-[1px] font-mono text-[9px] font-bold uppercase tracking-wider ${
                                             isEpic
                                                 ? 'bg-purple-950/90 text-purple-200 border border-purple-400/45'
                                                 : card.alignment === 'good'
-                                                  ? 'bg-sky-950/85 text-sky-300 border border-sky-400/30'
+                                                  ? 'bg-sky-950/90 text-sky-300 border border-sky-400/30'
                                                   : card.alignment === 'bad'
-                                                    ? 'bg-red-950/85 text-red-300 border border-red-400/30'
-                                                    : 'bg-zinc-900/85 text-amber-200 border border-amber-400/30'
+                                                    ? 'bg-red-950/90 text-red-300 border border-red-400/30'
+                                                    : 'bg-zinc-900/90 text-amber-200 border border-amber-400/30'
                                         }`}
                                     >
                                         {alignmentLabel}
@@ -818,13 +867,23 @@ export function MarvelCard({
                                         Recycler 1 doublon
                                     </span>
                                     <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold text-amber-300">
-                                        <Coins className="w-3 h-3" />+{recycleGain}
+                                        <Coins className="w-3 h-3" />+
+                                        {recycleGain}
                                     </span>
                                 </button>
                             )}
                     </div>
                 </div>
-            </motion.div>
+            </div>
         </div>
     );
-}
+});
+
+export const MarvelCard = React.memo(function MarvelCard(
+    props: MarvelCardProps
+) {
+    if (props.locked) {
+        return <LockedMarvelCard card={props.card} />;
+    }
+    return <UnlockedMarvelCard {...props} />;
+});

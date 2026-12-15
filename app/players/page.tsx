@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -30,7 +30,10 @@ import {
 import { CardDetailModal } from '@/components/cards/CardDetailModal';
 import { ShowcaseLayoutDisplay } from '@/components/showcases/ShowcaseLayoutDisplay';
 import { TradeComposerModal } from '@/components/trades/TradeComposerModal';
-import { getDemoShowcasesForPlayer } from '@/lib/showcases-config';
+import {
+    createInitialDemoShowcases,
+    getDemoShowcasesForPlayer,
+} from '@/lib/showcases-config';
 import {
     CardRarity,
     MarvelCard as MarvelCardType,
@@ -87,9 +90,30 @@ export default function PlayersPage() {
             ? []
             : (initialDemo?.players || []).map((p) => ({
                   ...p,
-                  showcaseCount: getDemoShowcasesForPlayer(p.id).length,
+                  showcaseCount:
+                      p.id === DEMO_SELF_ID
+                          ? createInitialDemoShowcases().length
+                          : getDemoShowcasesForPlayer(p.id).length,
               }))
     );
+
+    useEffect(() => {
+        if (supabaseReady) return;
+        const timer = setTimeout(() => {
+            setPlayers((prev) =>
+                prev.map((p) =>
+                    p.id === DEMO_SELF_ID
+                        ? {
+                              ...p,
+                              showcaseCount: getDemoShowcasesForPlayer(p.id)
+                                  .length,
+                          }
+                        : p
+                )
+            );
+        }, 0);
+        return () => clearTimeout(timer);
+    }, [supabaseReady]);
     const [catalogCards, setCatalogCards] = useState<MarvelCardType[]>(() =>
         supabaseReady ? [] : MARVEL_CATALOG
     );
@@ -428,6 +452,43 @@ export default function PlayersPage() {
         viewerOwnedMap,
     ]);
 
+    const albumRenderKey = `${inspectedPlayer?.id ?? ''}|${albumFilter}|${albumRarity}|${albumSearch.trim()}`;
+    const [albumRenderBatch, setAlbumRenderBatch] = useState<{
+        key: string;
+        count: number;
+    }>({ key: '', count: 40 });
+    const albumLoadMoreRef = useRef<HTMLDivElement | null>(null);
+
+    const effectiveAlbumLimit =
+        albumRenderBatch.key === albumRenderKey ? albumRenderBatch.count : 40;
+    const visibleInspectedAlbumCards = useMemo(
+        () => inspectedAlbumCards.slice(0, effectiveAlbumLimit),
+        [inspectedAlbumCards, effectiveAlbumLimit]
+    );
+    const hasMoreInspectedAlbumCards =
+        effectiveAlbumLimit < inspectedAlbumCards.length;
+
+    useEffect(() => {
+        if (!hasMoreInspectedAlbumCards) return;
+        const sentinel = albumLoadMoreRef.current;
+        if (!sentinel || typeof IntersectionObserver === 'undefined') return;
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries.some((e) => e.isIntersecting)) {
+                    setAlbumRenderBatch((prev) => ({
+                        key: albumRenderKey,
+                        count:
+                            (prev.key === albumRenderKey ? prev.count : 40) +
+                            40,
+                    }));
+                }
+            },
+            { rootMargin: '500px 0px' }
+        );
+        observer.observe(sentinel);
+        return () => observer.disconnect();
+    }, [hasMoreInspectedAlbumCards, albumRenderKey]);
+
     const totalUsefulOpportunities = useMemo(
         () =>
             players.reduce(
@@ -734,49 +795,82 @@ export default function PlayersPage() {
                                 correspond à ces critères.
                             </div>
                         ) : (
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5">
-                                {inspectedAlbumCards.map(
-                                    ({ card, quantity, missingForViewer }) => (
-                                        <div
-                                            key={card.id}
-                                            className="flex flex-col gap-2"
-                                        >
-                                            <MarvelCard
-                                                card={card}
-                                                quantity={quantity}
-                                                onSelect={(c) =>
-                                                    setZoomedCard({
-                                                        card: c,
-                                                        quantity,
-                                                    })
-                                                }
-                                            />
-
-                                            {!inspectedPlayer.isSelf && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        void handleOpenTradeWithPlayer(
-                                                            inspectedPlayer,
-                                                            card.id
-                                                        )
+                            <div className="space-y-6">
+                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5">
+                                    {visibleInspectedAlbumCards.map(
+                                        ({
+                                            card,
+                                            quantity,
+                                            missingForViewer,
+                                        }) => (
+                                            <div
+                                                key={card.id}
+                                                className="flex flex-col gap-2"
+                                            >
+                                                <MarvelCard
+                                                    card={card}
+                                                    quantity={quantity}
+                                                    onSelect={(c) =>
+                                                        setZoomedCard({
+                                                            card: c,
+                                                            quantity,
+                                                        })
                                                     }
-                                                    className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer ${
-                                                        missingForViewer
-                                                            ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
-                                                            : 'border-white/10 bg-white/[0.04] text-zinc-200 hover:border-emerald-400/50 hover:bg-emerald-500/15 hover:text-white'
-                                                    }`}
-                                                >
-                                                    <ArrowLeftRight className="h-3.5 w-3.5" />
-                                                    <span>
-                                                        {missingForViewer
-                                                            ? 'Me manque • Demander'
-                                                            : 'Demander en échange'}
-                                                    </span>
-                                                </button>
-                                            )}
-                                        </div>
-                                    )
+                                                />
+
+                                                {!inspectedPlayer.isSelf && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            void handleOpenTradeWithPlayer(
+                                                                inspectedPlayer,
+                                                                card.id
+                                                            )
+                                                        }
+                                                        className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer ${
+                                                            missingForViewer
+                                                                ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                                                                : 'border-white/10 bg-white/[0.04] text-zinc-200 hover:border-emerald-400/50 hover:bg-emerald-500/15 hover:text-white'
+                                                        }`}
+                                                    >
+                                                        <ArrowLeftRight className="h-3.5 w-3.5" />
+                                                        <span>
+                                                            {missingForViewer
+                                                                ? 'Me manque • Demander'
+                                                                : 'Demander en échange'}
+                                                        </span>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        )
+                                    )}
+                                </div>
+
+                                {hasMoreInspectedAlbumCards && (
+                                    <div
+                                        ref={albumLoadMoreRef}
+                                        className="flex justify-center pt-2"
+                                    >
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setAlbumRenderBatch((prev) => ({
+                                                    key: albumRenderKey,
+                                                    count:
+                                                        (prev.key ===
+                                                        albumRenderKey
+                                                            ? prev.count
+                                                            : 40) + 40,
+                                                }))
+                                            }
+                                            className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-5 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-emerald-200 transition cursor-pointer"
+                                        >
+                                            Afficher plus de cartes (
+                                            {inspectedAlbumCards.length -
+                                                visibleInspectedAlbumCards.length}{' '}
+                                            restantes)
+                                        </button>
+                                    </div>
                                 )}
                             </div>
                         )}

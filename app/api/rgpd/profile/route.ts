@@ -6,6 +6,7 @@ import {
     hasServiceRoleKey,
 } from '@/lib/supabase/admin';
 import { RGPD_POLICY_VERSION } from '@/lib/rgpd';
+import { invalidateHiddenDirectoryCache } from '@/lib/rgpd-server';
 import {
     assertSameOrigin,
     checkRateLimit,
@@ -186,6 +187,8 @@ export async function PATCH(request: Request) {
         if (metaErr) {
             throw metaErr;
         }
+
+        invalidateHiddenDirectoryCache();
 
         return NextResponse.json(
             {

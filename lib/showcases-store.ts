@@ -121,6 +121,17 @@ export async function listUserShowcases(
         });
 }
 
+const SHOWCASE_COUNTS_TTL_MS = 60_000;
+let cachedShowcaseCounts: {
+    counts: Map<string, number>;
+    fetchedAt: number;
+} | null = null;
+let inFlightShowcaseCounts: Promise<Map<string, number>> | null = null;
+
+export function invalidateShowcaseCountsCache(): void {
+    cachedShowcaseCounts = null;
+}
+
 export async function saveUserShowcase(
     admin: SupabaseClient,
     showcase: PlayerShowcase
@@ -138,6 +149,7 @@ export async function saveUserShowcase(
             upsert: true,
         });
     if (error) throw error;
+    invalidateShowcaseCountsCache();
 }
 
 export async function deleteUserShowcase(
@@ -152,6 +164,7 @@ export async function deleteUserShowcase(
     await admin.storage
         .from(SHOWCASES_BUCKET)
         .remove([`${SHOWCASES_PREFIX}/${userId}/${showcaseId}.json`]);
+    invalidateShowcaseCountsCache();
 }
 
 export async function deleteAllUserShowcases(
@@ -173,44 +186,84 @@ export async function deleteAllUserShowcases(
     if (paths.length > 0) {
         await admin.storage.from(SHOWCASES_BUCKET).remove(paths);
     }
+    invalidateShowcaseCountsCache();
 }
 
 /**
- * Compte rapidement le nombre de vitrines par joueur pour l'annuaire `/players`
- * sans télécharger le contenu JSON de chaque vitrine.
+ * Compte rapidement le nombre de vitrines par joueur pour l'annuaire `/players` :
+ * 1 seul listage racine (`showcases-v1`) pour ne scanner que les joueurs ayant réellement des vitrines
+ * + cache mémoire 60 s invalidé instantanément à chaque sauvegarde/suppression.
  */
 export async function countUserShowcasesBatch(
     admin: SupabaseClient,
     userIds: string[]
 ): Promise<Map<string, number>> {
-    const counts = new Map<string, number>();
-    const validIds = userIds.filter((id) => isValidUuid(id));
-    if (validIds.length === 0) return counts;
+    const validSet = new Set(userIds.filter((id) => isValidUuid(id)));
+    if (validSet.size === 0) return new Map();
 
-    try {
-        await ensureShowcasesBucket(admin);
-        const batchSize = 20;
-        for (let i = 0; i < validIds.length; i += batchSize) {
-            const slice = validIds.slice(i, i + batchSize);
-            await Promise.all(
-                slice.map(async (uid) => {
-                    const { data: files } = await admin.storage
-                        .from(SHOWCASES_BUCKET)
-                        .list(`${SHOWCASES_PREFIX}/${uid}`, { limit: 15 });
-                    if (files && files.length > 0) {
-                        const jsonCount = files.filter((f) =>
-                            f.name.endsWith('.json')
-                        ).length;
-                        if (jsonCount > 0) {
-                            counts.set(uid, jsonCount);
-                        }
-                    }
-                })
-            );
+    const now = Date.now();
+    if (
+        cachedShowcaseCounts &&
+        now - cachedShowcaseCounts.fetchedAt < SHOWCASE_COUNTS_TTL_MS
+    ) {
+        const filtered = new Map<string, number>();
+        for (const uid of validSet) {
+            const c = cachedShowcaseCounts.counts.get(uid);
+            if (c) filtered.set(uid, c);
         }
-    } catch {
-        // Ne jamais bloquer l'annuaire si le bucket n'est pas encore initialisé
+        return filtered;
     }
 
-    return counts;
+    if (!inFlightShowcaseCounts) {
+        inFlightShowcaseCounts = (async () => {
+            const counts = new Map<string, number>();
+            try {
+                await ensureShowcasesBucket(admin);
+                const { data: rootFolders } = await admin.storage
+                    .from(SHOWCASES_BUCKET)
+                    .list(SHOWCASES_PREFIX, { limit: 500 });
+
+                const activeUserFolders = (rootFolders || [])
+                    .map((entry) => entry.name)
+                    .filter((name) => isValidUuid(name));
+
+                const batchSize = 20;
+                for (let i = 0; i < activeUserFolders.length; i += batchSize) {
+                    const slice = activeUserFolders.slice(i, i + batchSize);
+                    await Promise.all(
+                        slice.map(async (uid) => {
+                            const { data: files } = await admin.storage
+                                .from(SHOWCASES_BUCKET)
+                                .list(`${SHOWCASES_PREFIX}/${uid}`, {
+                                    limit: 15,
+                                });
+                            if (files && files.length > 0) {
+                                const jsonCount = files.filter((f) =>
+                                    f.name.endsWith('.json')
+                                ).length;
+                                if (jsonCount > 0) {
+                                    counts.set(uid, jsonCount);
+                                }
+                            }
+                        })
+                    );
+                }
+
+                cachedShowcaseCounts = { counts, fetchedAt: Date.now() };
+            } catch {
+                // Ne jamais bloquer l'annuaire si le bucket n'est pas encore initialisé
+            }
+            return counts;
+        })().finally(() => {
+            inFlightShowcaseCounts = null;
+        });
+    }
+
+    const allCounts = await inFlightShowcaseCounts;
+    const filtered = new Map<string, number>();
+    for (const uid of validSet) {
+        const c = allCounts.get(uid);
+        if (c) filtered.set(uid, c);
+    }
+    return filtered;
 }

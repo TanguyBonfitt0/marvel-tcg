@@ -29,6 +29,14 @@ export interface DuplicateRepairSummary {
 let activeRepairPromise: Promise<DuplicateRepairSummary> | null = null;
 let verifiedCleanInProcess = false;
 
+const CATALOG_CACHE_TTL_MS = 60_000;
+let cachedRawCards: { cards: MarvelCard[]; fetchedAt: number } | null = null;
+let inFlightRawCardsFetch: Promise<MarvelCard[]> | null = null;
+
+export function invalidateLiveCatalogCache(): void {
+    cachedRawCards = null;
+}
+
 function normText(val: string | null | undefined): string {
     return (val || '').trim().toLowerCase();
 }
@@ -67,33 +75,55 @@ export function detectLegacySuperheroDuplicateCanonId(
 }
 
 async function fetchAllCardRows(db: SupabaseClient): Promise<MarvelCard[]> {
-    const allCards: MarvelCard[] = [];
-    const pageSize = 1000;
-    let offset = 0;
-
-    while (offset < 10000) {
-        const { data, error } = await db
-            .from('cards')
-            .select('*')
-            .order('id', { ascending: true })
-            .range(offset, offset + pageSize - 1);
-
-        if (error) {
-            console.error('Erreur lecture table cards:', error);
-            break;
-        }
-
-        const batch = (data as Array<Partial<MarvelCard> & { id: number }>) || [];
-        for (const row of batch) {
-            if (row && row.id !== undefined && row.id !== null) {
-                allCards.push(normalizeMarvelCard(row));
-            }
-        }
-        if (batch.length < pageSize) break;
-        offset += pageSize;
+    const now = Date.now();
+    if (
+        cachedRawCards &&
+        now - cachedRawCards.fetchedAt < CATALOG_CACHE_TTL_MS
+    ) {
+        return cachedRawCards.cards;
     }
 
-    return allCards;
+    if (inFlightRawCardsFetch) {
+        return inFlightRawCardsFetch;
+    }
+
+    inFlightRawCardsFetch = (async () => {
+        const allCards: MarvelCard[] = [];
+        const pageSize = 1000;
+        let offset = 0;
+
+        while (offset < 10000) {
+            const { data, error } = await db
+                .from('cards')
+                .select('*')
+                .order('id', { ascending: true })
+                .range(offset, offset + pageSize - 1);
+
+            if (error) {
+                console.error('Erreur lecture table cards:', error);
+                break;
+            }
+
+            const batch =
+                (data as Array<Partial<MarvelCard> & { id: number }>) || [];
+            for (const row of batch) {
+                if (row && row.id !== undefined && row.id !== null) {
+                    allCards.push(normalizeMarvelCard(row));
+                }
+            }
+            if (batch.length < pageSize) break;
+            offset += pageSize;
+        }
+
+        if (allCards.length > 0) {
+            cachedRawCards = { cards: allCards, fetchedAt: Date.now() };
+        }
+        return allCards;
+    })().finally(() => {
+        inFlightRawCardsFetch = null;
+    });
+
+    return inFlightRawCardsFetch;
 }
 
 interface RawDuplicateUserCard {

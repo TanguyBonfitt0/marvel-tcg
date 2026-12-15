@@ -17,6 +17,9 @@ import {
 } from 'lucide-react';
 import { DoomsdayNavbarStrip } from '@/components/doomsday/DoomsdayClock';
 
+let lastTradesSummaryFetchedAt = 0;
+let lastTradesSummaryCount: number | null = null;
+
 interface NavbarProps {
     username?: string | null;
     credits?: number | null;
@@ -40,7 +43,19 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
     useEffect(() => {
         let cancelled = false;
 
-        const fetchCount = () => {
+        const fetchCount = (force = false) => {
+            const now = Date.now();
+            if (
+                !force &&
+                lastTradesSummaryFetchedAt > 0 &&
+                now - lastTradesSummaryFetchedAt < 30_000
+            ) {
+                if (!cancelled && lastTradesSummaryCount !== null) {
+                    setIncomingTradesCount(lastTradesSummaryCount);
+                }
+                return;
+            }
+            lastTradesSummaryFetchedAt = now;
             fetch('/api/trades?summaryOnly=1', { cache: 'no-store' })
                 .then((res) => (res.ok ? res.json() : null))
                 .then((data: { incomingPendingCount?: number } | null) => {
@@ -49,6 +64,7 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
                         data &&
                         typeof data.incomingPendingCount === 'number'
                     ) {
+                        lastTradesSummaryCount = data.incomingPendingCount;
                         setIncomingTradesCount(data.incomingPendingCount);
                     }
                 })
@@ -56,7 +72,7 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
         };
 
         if (supabaseReady && isLoggedIn) {
-            fetchCount();
+            fetchCount(false);
         }
 
         const onTradesUpdated = () => {
@@ -70,7 +86,7 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
                 return;
             }
             if (isLoggedIn) {
-                fetchCount();
+                fetchCount(true);
             }
         };
 
@@ -82,7 +98,7 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
                 onTradesUpdated
             );
         };
-    }, [supabaseReady, isLoggedIn, pathname]);
+    }, [supabaseReady, isLoggedIn]);
 
     async function handleLogout() {
         await supabase.auth.signOut();

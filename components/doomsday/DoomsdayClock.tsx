@@ -7,6 +7,7 @@ import {
     DOOMSDAY_UNLOCK_MS,
     DoomsdayEventStatus,
 } from '@/lib/doomsday-event';
+import { getDoomsdayStatusCached } from '@/lib/client-cache';
 
 export interface DoomsdayCountdownState {
     days: number;
@@ -543,12 +544,19 @@ export function DoomsdayNavbarStrip() {
 
     useEffect(() => {
         let cancelled = false;
-        const update = () => setNowMs(Date.now());
-        update();
+        const update = () => {
+            if (
+                typeof document !== 'undefined' &&
+                document.visibilityState === 'hidden'
+            ) {
+                return;
+            }
+            setNowMs(Date.now());
+        };
+        const initTimer = setTimeout(update, 0);
         const timer = setInterval(update, 1000);
 
-        fetch('/api/doomsday/status', { cache: 'no-store' })
-            .then((r) => (r.ok ? r.json() : null))
+        getDoomsdayStatusCached()
             .then((data: DoomsdayEventStatus | null) => {
                 if (cancelled || !data) return;
                 setServerOffsetMs(data.serverNowMs - Date.now());
@@ -558,6 +566,7 @@ export function DoomsdayNavbarStrip() {
 
         return () => {
             cancelled = true;
+            clearTimeout(initTimer);
             clearInterval(timer);
         };
     }, []);

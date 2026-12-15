@@ -27,11 +27,16 @@ import {
     RECYCLE_VALUES,
 } from '@/services/tcg-config';
 import {
+    DOOMSDAY_UNLOCK_MS,
     DoomsdayEventStatus,
     PRE_DOOMSDAY_MAX_CARD_ID,
     filterReleasedCards,
     isDoomsdayLiveAt,
 } from '@/lib/doomsday-event';
+import {
+    getCatalogCardsCached,
+    getDoomsdayStatusCached,
+} from '@/lib/client-cache';
 import {
     CardRarity,
     MarvelCard as MarvelCardType,
@@ -84,16 +89,38 @@ export default function ShopPage() {
     const [doomsdayServerOffsetMs, setDoomsdayServerOffsetMs] = useState(0);
     const [isDoomsdayPreview, setIsDoomsdayPreview] = useState(false);
     const [incursionFreeAvailable, setIncursionFreeAvailable] = useState(true);
+    const [demoLastFreePack, setDemoLastFreePack] = useState<string | null>(
+        null
+    );
 
+    const activeLastFreePack = profile
+        ? profile.last_free_pack
+        : demoLastFreePack;
+    const freeStackState = getFreePackStackState(activeLastFreePack, nowMs);
+    const msUntilDoomsday =
+        DOOMSDAY_UNLOCK_MS - (nowMs + doomsdayServerOffsetMs);
+    const needsOneSecondTick =
+        !freeStackState.isFull ||
+        (msUntilDoomsday > 0 && msUntilDoomsday <= 600_000);
+
+    // Tick 1 s uniquement si la jauge gratuite recharge ou dans les 10 dernières minutes avant le 16/12 (sinon 30 s = 0 lag)
     useEffect(() => {
-        const interval = setInterval(() => setNowMs(Date.now()), 1000);
+        const tickMs = needsOneSecondTick ? 1000 : 30_000;
+        const interval = setInterval(() => {
+            if (
+                typeof document !== 'undefined' &&
+                document.visibilityState === 'hidden'
+            ) {
+                return;
+            }
+            setNowMs(Date.now());
+        }, tickMs);
         return () => clearInterval(interval);
-    }, []);
+    }, [needsOneSecondTick]);
 
     useEffect(() => {
         let cancelled = false;
-        fetch('/api/doomsday/status', { cache: 'no-store' })
-            .then((res) => (res.ok ? res.json() : null))
+        getDoomsdayStatusCached()
             .then((data: DoomsdayEventStatus | null) => {
                 if (cancelled) return;
                 if (data) {
@@ -120,22 +147,8 @@ export default function ShopPage() {
 
         async function fetchInitial() {
             try {
-                let loadedCards: MarvelCardType[] = [];
-
-                const apiRes = await fetch('/api/cards', {
-                    cache: 'no-store',
-                }).catch(() => null);
-
-                if (apiRes && apiRes.ok) {
-                    const apiData = (await apiRes.json()) as {
-                        cards?: MarvelCardType[];
-                    };
-                    if (Array.isArray(apiData.cards) && apiData.cards.length > 0) {
-                        loadedCards = apiData.cards.map((c) =>
-                            normalizeMarvelCard(c)
-                        );
-                    }
-                }
+                let loadedCards: MarvelCardType[] =
+                    (await getCatalogCardsCached()) ?? [];
 
                 if (loadedCards.length === 0) {
                     const isUnlockedNow = isDoomsdayLiveAt(Date.now());
@@ -241,11 +254,6 @@ export default function ShopPage() {
             cancelled = true;
         };
     }, [supabaseReady]);
-
-    const [demoLastFreePack, setDemoLastFreePack] = useState<string | null>(null);
-
-    const activeLastFreePack = profile ? profile.last_free_pack : demoLastFreePack;
-    const freeStackState = getFreePackStackState(activeLastFreePack, nowMs);
 
     function formatCountdown(ms: number): string {
         const totalSec = Math.ceil(ms / 1000);

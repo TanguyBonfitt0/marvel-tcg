@@ -491,7 +491,7 @@ interface BoosterPackCardProps {
     onDemoOpen?: (packType: PackType, packCount?: number) => void;
 }
 
-export function BoosterPackCard({
+export const BoosterPackCard = React.memo(function BoosterPackCard({
     packType,
     isLoggedIn,
     freeStack,
@@ -869,4 +869,4 @@ export function BoosterPackCard({
             </div>
         </article>
     );
-}
+});

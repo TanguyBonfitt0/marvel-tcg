@@ -21,6 +21,7 @@ import {
     countUserShowcasesBatch,
     listUserShowcases,
 } from '@/lib/showcases-store';
+import { getHiddenDirectoryUserIds } from '@/lib/rgpd-server';
 import {
     PlayerProfile,
     PublicPlayerDetail,
@@ -164,34 +165,10 @@ export async function GET(request: NextRequest) {
             }
         }
 
-        // Helper RGPD Art. 21 : liste des utilisateurs ayant choisi de masquer leur profil dans l'annuaire public
-        const hiddenUserIds = new Set<string>();
-        if (serviceRoleReady) {
-            try {
-                let page = 1;
-                while (page <= 10) {
-                    const { data: usersPage, error: usersErr } =
-                        await db.auth.admin.listUsers({
-                            page,
-                            perPage: 1000,
-                        });
-                    if (usersErr || !usersPage?.users?.length) break;
-                    for (const u of usersPage.users) {
-                        const meta = (u.user_metadata || {}) as Record<
-                            string,
-                            unknown
-                        >;
-                        if (meta.rgpd_hide_from_directory === true) {
-                            hiddenUserIds.add(u.id);
-                        }
-                    }
-                    if (usersPage.users.length < 1000) break;
-                    page += 1;
-                }
-            } catch {
-                // Ne pas bloquer l'annuaire en cas d'indisponibilité ponctuelle de l'API Admin Auth
-            }
-        }
+        // Helper RGPD Art. 21 : liste des utilisateurs ayant choisi de masquer leur profil dans l'annuaire public (cachée 45 s)
+        const hiddenUserIds = serviceRoleReady
+            ? await getHiddenDirectoryUserIds(db)
+            : new Set<string>();
 
         // 3. Mode inspection de l'album d'un joueur précis
         if (targetPlayerId) {
