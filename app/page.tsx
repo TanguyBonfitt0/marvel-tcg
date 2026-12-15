@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -258,7 +258,9 @@ export default function ShopPage() {
         return `${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
     }
 
-    async function handleOpenPack(packType: PackType, packCount: number = 1) {
+    const ceremonySessionRef = useRef(0);
+
+    function handleOpenPack(packType: PackType, packCount: number = 1) {
         setBannerMsg(null);
 
         // En mode Aperçu Admin (avant le 16 décembre), le Booster Incursion est 100 % simulé :
@@ -275,13 +277,111 @@ export default function ShopPage() {
 
         const safeCount = packType === 'free' ? packCount : 1;
 
-        setOpeningPack(packType);
+        if (packType === 'free' && freeStackState.available < safeCount) {
+            setBannerMsg({
+                type: 'error',
+                text:
+                    freeStackState.available <= 0
+                        ? `Réserve S.H.I.E.L.D. vide (0/${freeStackState.maxStack}).`
+                        : `Réserve S.H.I.E.L.D. insuffisante pour ouvrir ×${safeCount} (${freeStackState.available}/${freeStackState.maxStack} disponible(s)).`,
+            });
+            return;
+        }
+
+        const isFirstIncursionFree =
+            packType === 'incursion' && incursionFreeAvailable;
+        if (
+            packType !== 'free' &&
+            !isFirstIncursionFree &&
+            profile.credits < PACK_DEFINITIONS[packType].cost
+        ) {
+            setBannerMsg({
+                type: 'error',
+                text: 'Crédits S.H.I.E.L.D. insuffisants.',
+            });
+            return;
+        }
+
+        // Ouvre uniquement la modale avec le sachet SCELLÉ :
+        // aucun débit ni tirage tant que le joueur n'a pas déchiré la soudure !
+        const nextSession = ceremonySessionRef.current + 1;
+        ceremonySessionRef.current = nextSession;
+        setOpeningPack(null);
         setCeremonyPack(packType);
         setCeremonyPackCount(safeCount);
         setCeremonyDemo(false);
-        setCeremonySession((s) => s + 1);
+        setCeremonySession(nextSession);
         setOpenedCards([]);
         setIsCeremonyOpen(true);
+    }
+
+    function handleDemoOpen(packType: PackType, packCount: number = 1) {
+        setBannerMsg(null);
+        const safeCount = packType === 'free' ? packCount : 1;
+
+        if (packType === 'free' && freeStackState.available < safeCount) {
+            return;
+        }
+
+        // Ouvre le sachet scellé en démo sans consommer la charge gratuite tant qu'il n'est pas déchiré
+        const nextSession = ceremonySessionRef.current + 1;
+        ceremonySessionRef.current = nextSession;
+        setOpeningPack(null);
+        setCeremonyPack(packType);
+        setCeremonyPackCount(safeCount);
+        setCeremonyDemo(true);
+        setCeremonySession(nextSession);
+        setOpenedCards([]);
+        setIsCeremonyOpen(true);
+    }
+
+    async function handleConfirmTearPack() {
+        if (!ceremonyPack) return;
+        const packType = ceremonyPack;
+        const safeCount = packType === 'free' ? ceremonyPackCount : 1;
+        const sessionId = ceremonySessionRef.current;
+
+        if (ceremonyDemo) {
+            if (packType === 'free') {
+                const consumed = consumeFreePackCharge(
+                    demoLastFreePack,
+                    Date.now(),
+                    safeCount
+                );
+                if (!consumed) {
+                    if (ceremonySessionRef.current === sessionId) {
+                        setIsCeremonyOpen(false);
+                    }
+                    return;
+                }
+                setDemoLastFreePack(consumed.nextLastFreePackIso);
+                setNowMs(Date.now());
+            }
+            const def = PACK_DEFINITIONS[packType];
+            const pool =
+                liveCatalogCards.length > 0 ? liveCatalogCards : MARVEL_CATALOG;
+            const simulated = drawCardsFromPool(pool, def, safeCount).map(
+                (card) => ({
+                    card,
+                    quantity: 1,
+                    isNew: true,
+                })
+            );
+            if (ceremonySessionRef.current === sessionId) {
+                setOpenedCards(simulated);
+            }
+            return;
+        }
+
+        if (!profile) {
+            if (ceremonySessionRef.current === sessionId) {
+                setIsCeremonyOpen(false);
+            }
+            router.push('/login');
+            return;
+        }
+
+        setOpeningPack(packType);
 
         try {
             const res = await fetch('/api/open-pack', {
@@ -292,7 +392,9 @@ export default function ShopPage() {
 
             const data = await res.json();
             if (!res.ok) {
-                setIsCeremonyOpen(false);
+                if (ceremonySessionRef.current === sessionId) {
+                    setIsCeremonyOpen(false);
+                }
                 setBannerMsg({
                     type: 'error',
                     text: data.error || 'Impossible d’ouvrir le booster.',
@@ -304,10 +406,14 @@ export default function ShopPage() {
                 ...entry,
                 card: normalizeMarvelCard(entry.card),
             }));
-            setOpenedCards(pulled);
+            if (ceremonySessionRef.current === sessionId) {
+                setOpenedCards(pulled);
+            }
 
             if (data.simulated) {
-                setCeremonyDemo(true);
+                if (ceremonySessionRef.current === sessionId) {
+                    setCeremonyDemo(true);
+                }
                 return;
             }
 
@@ -330,7 +436,9 @@ export default function ShopPage() {
                 setOwnedUniqueCount((prev) => prev + newlyUnlocked);
             }
         } catch {
-            setIsCeremonyOpen(false);
+            if (ceremonySessionRef.current === sessionId) {
+                setIsCeremonyOpen(false);
+            }
             setBannerMsg({
                 type: 'error',
                 text: 'Erreur réseau lors de l’ouverture du booster.',
@@ -338,38 +446,6 @@ export default function ShopPage() {
         } finally {
             setOpeningPack(null);
         }
-    }
-
-    function handleDemoOpen(packType: PackType, packCount: number = 1) {
-        setBannerMsg(null);
-        const safeCount = packType === 'free' ? packCount : 1;
-
-        if (packType === 'free') {
-            const consumed = consumeFreePackCharge(
-                demoLastFreePack,
-                Date.now(),
-                safeCount
-            );
-            if (!consumed) return;
-            setDemoLastFreePack(consumed.nextLastFreePackIso);
-            setNowMs(Date.now());
-        }
-        const def = PACK_DEFINITIONS[packType];
-        const pool =
-            liveCatalogCards.length > 0 ? liveCatalogCards : MARVEL_CATALOG;
-        const simulated = drawCardsFromPool(pool, def, safeCount).map(
-            (card) => ({
-                card,
-                quantity: 1,
-                isNew: true,
-            })
-        );
-        setCeremonyPack(packType);
-        setCeremonyPackCount(safeCount);
-        setCeremonyDemo(true);
-        setCeremonySession((s) => s + 1);
-        setOpenedCards(simulated);
-        setIsCeremonyOpen(true);
     }
 
     const isDoomsdayEventLive =
@@ -918,6 +994,7 @@ export default function ShopPage() {
                 cards={openedCards}
                 isDemo={ceremonyDemo}
                 isLoadingCards={openingPack !== null}
+                onConfirmTear={() => void handleConfirmTearPack()}
                 availableFreePacks={
                     ceremonyPack === 'free'
                         ? freeStackState.available
@@ -929,7 +1006,7 @@ export default function ShopPage() {
                               if (ceremonyDemo) {
                                   handleDemoOpen('free', cnt);
                               } else {
-                                  void handleOpenPack('free', cnt);
+                                  handleOpenPack('free', cnt);
                               }
                           }
                         : undefined
@@ -959,12 +1036,16 @@ export default function ShopPage() {
                               if (ceremonyDemo) {
                                   handleDemoOpen(ceremonyPack, 1);
                               } else {
-                                  void handleOpenPack(ceremonyPack, 1);
+                                  handleOpenPack(ceremonyPack, 1);
                               }
                           }
                         : undefined
                 }
-                onClose={() => setIsCeremonyOpen(false)}
+                onClose={() => {
+                    ceremonySessionRef.current += 1;
+                    setIsCeremonyOpen(false);
+                    setOpeningPack(null);
+                }}
                 onInspectCard={(card, quantity) => setInspectedCard({ card, quantity })}
             />
 

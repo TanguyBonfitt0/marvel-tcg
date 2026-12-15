@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
     CardRarity,
@@ -34,6 +34,7 @@ interface PackOpeningModalProps {
     cards: OpenedCardResult[];
     isDemo?: boolean;
     isLoadingCards: boolean;
+    onConfirmTear?: () => void;
     canOpenAnother?: boolean;
     openAnotherLabel?: string;
     onOpenAnother?: () => void;
@@ -314,6 +315,8 @@ function PackOpeningCeremonyInner({
     packCount = 1,
     cards,
     isDemo = false,
+    isLoadingCards = false,
+    onConfirmTear,
     canOpenAnother = false,
     openAnotherLabel,
     onOpenAnother,
@@ -326,6 +329,8 @@ function PackOpeningCeremonyInner({
     packCount?: number;
     cards: OpenedCardResult[];
     isDemo?: boolean;
+    isLoadingCards?: boolean;
+    onConfirmTear?: () => void;
     canOpenAnother?: boolean;
     openAnotherLabel?: string;
     onOpenAnother?: () => void;
@@ -345,6 +350,16 @@ function PackOpeningCeremonyInner({
         null
     );
     const [sortByRarity, setSortByRarity] = useState<boolean>(false);
+    const ripTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const hasConfirmedTearRef = useRef(false);
+
+    useEffect(() => {
+        return () => {
+            if (ripTimeoutRef.current) {
+                clearTimeout(ripTimeoutRef.current);
+            }
+        };
+    }, []);
 
     const def = PACK_DEFINITIONS[packType];
     const vis = PACK_VISUALS[packType];
@@ -433,11 +448,13 @@ function PackOpeningCeremonyInner({
         });
     }, [totalSlots, sortByRarity, allRevealed, cards]);
 
-    /* Ouverture 100% INSTANTANÉE au clic — aucune attente serveur bloquante */
+    /* Ouverture déclenchée UNIQUEMENT au moment où le joueur déchire la soudure (fermer avant = annulation 100 %) */
     function handleTearPack() {
-        if (stage !== 'sealed') return;
+        if (stage !== 'sealed' || hasConfirmedTearRef.current) return;
+        hasConfirmedTearRef.current = true;
         setStage('ripping');
-        setTimeout(() => {
+        onConfirmTear?.();
+        ripTimeoutRef.current = setTimeout(() => {
             setStage('cards');
         }, 680);
     }
@@ -562,7 +579,9 @@ function PackOpeningCeremonyInner({
                             </div>
                             <p className="font-mono text-[11px] text-zinc-400">
                                 {stage === 'cards'
-                                    ? `${revealedIndices.size} / ${totalSlots} cartes révélées`
+                                    ? cards.length === 0 && isLoadingCards
+                                        ? 'Tirage officiel en cours...'
+                                        : `${revealedIndices.size} / ${totalSlots} cartes révélées`
                                     : safePackCount > 1
                                       ? `Clique sur la pile de ${safePackCount} sachets pour tout déchirer d’un coup`
                                       : packType === 'incursion'
@@ -574,8 +593,14 @@ function PackOpeningCeremonyInner({
 
                     {stage !== 'ripping' && (
                         <button
+                            id="close-pack-modal-btn"
                             type="button"
                             onClick={onClose}
+                            aria-label={
+                                stage === 'sealed'
+                                    ? 'Fermer et annuler l’ouverture du booster'
+                                    : 'Fermer la fenêtre d’ouverture'
+                            }
                             className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.06] hover:bg-white/[0.14] px-3 py-2 text-xs font-semibold text-zinc-200 transition cursor-pointer"
                         >
                             <X className="w-4 h-4" />
@@ -1081,6 +1106,8 @@ export function PackOpeningModal({
     packCount = 1,
     cards,
     isDemo = false,
+    isLoadingCards,
+    onConfirmTear,
     canOpenAnother = false,
     openAnotherLabel,
     onOpenAnother,
@@ -1098,6 +1125,8 @@ export function PackOpeningModal({
                     packCount={packCount}
                     cards={cards}
                     isDemo={isDemo}
+                    isLoadingCards={isLoadingCards}
+                    onConfirmTear={onConfirmTear}
                     canOpenAnother={canOpenAnother}
                     openAnotherLabel={openAnotherLabel}
                     onOpenAnother={onOpenAnother}
