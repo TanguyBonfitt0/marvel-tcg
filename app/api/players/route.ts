@@ -18,6 +18,10 @@ import {
     deduplicateInventoryItems,
 } from '@/lib/trade-helpers';
 import {
+    countUserShowcasesBatch,
+    listUserShowcases,
+} from '@/lib/showcases-store';
+import {
     PlayerProfile,
     PublicPlayerDetail,
     PublicPlayerInventoryItem,
@@ -203,15 +207,21 @@ export async function GET(request: NextRequest) {
                 );
             }
 
-            const [{ data: targetProf, error: profErr }, rawTargetCards] =
-                await Promise.all([
-                    db
-                        .from('profiles')
-                        .select('id, username, created_at')
-                        .eq('id', targetPlayerId)
-                        .single(),
-                    fetchSingleUserCards(db, targetPlayerId),
-                ]);
+            const [
+                { data: targetProf, error: profErr },
+                rawTargetCards,
+                rawTargetShowcases,
+            ] = await Promise.all([
+                db
+                    .from('profiles')
+                    .select('id, username, created_at')
+                    .eq('id', targetPlayerId)
+                    .single(),
+                fetchSingleUserCards(db, targetPlayerId),
+                serviceRoleReady
+                    ? listUserShowcases(db, targetPlayerId).catch(() => [])
+                    : Promise.resolve([]),
+            ]);
 
             if (profErr || !targetProf) {
                 return NextResponse.json(
@@ -224,6 +234,16 @@ export async function GET(request: NextRequest) {
                 rawTargetCards,
                 cardMap
             );
+            const targetOwnedSet = new Set(cleanInventory.map((i) => i.cardId));
+
+            const visibleShowcases = rawTargetShowcases
+                .map((sc) => ({
+                    ...sc,
+                    cardIds: sc.cardIds.filter(
+                        (id) => cardMap.has(id) && targetOwnedSet.has(id)
+                    ),
+                }))
+                .filter((sc) => sc.cardIds.length > 0);
 
             const summary = buildPublicPlayerSummary(
                 targetProf,
@@ -235,7 +255,9 @@ export async function GET(request: NextRequest) {
 
             const detail: PublicPlayerDetail = {
                 ...summary,
+                showcaseCount: visibleShowcases.length,
                 inventory: cleanInventory,
+                showcases: visibleShowcases,
             };
 
             return NextResponse.json(
@@ -265,6 +287,17 @@ export async function GET(request: NextRequest) {
 
         if (profilesErr) throw profilesErr;
 
+        const visibleProfiles = (profilesData || []).filter(
+            (prof) => !hiddenUserIds.has(prof.id) || prof.id === viewerId
+        );
+
+        const showcaseCounts = serviceRoleReady
+            ? await countUserShowcasesBatch(
+                  db,
+                  visibleProfiles.map((p) => p.id)
+              )
+            : new Map<string, number>();
+
         const rawCardsByUser = new Map<string, PublicPlayerInventoryItem[]>();
         for (const row of allUserCards) {
             const list = rawCardsByUser.get(row.user_id) || [];
@@ -272,20 +305,17 @@ export async function GET(request: NextRequest) {
             rawCardsByUser.set(row.user_id, list);
         }
 
-        const summaries = (profilesData || [])
-            .filter(
-                (prof) =>
-                    !hiddenUserIds.has(prof.id) || prof.id === viewerId
-            )
-            .map((prof) =>
-                buildPublicPlayerSummary(
+        const summaries = visibleProfiles
+            .map((prof) => ({
+                ...buildPublicPlayerSummary(
                     prof,
                     rawCardsByUser.get(prof.id) || [],
                     viewerId,
                     viewerOwnedMap,
                     cardMap
-                )
-            )
+                ),
+                showcaseCount: showcaseCounts.get(prof.id) || 0,
+            }))
             .sort((a, b) => {
                 if (b.uniqueCount !== a.uniqueCount) {
                     return b.uniqueCount - a.uniqueCount;

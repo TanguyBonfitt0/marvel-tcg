@@ -28,7 +28,9 @@ import {
     MarvelCard,
 } from '@/components/cards/MarvelCard';
 import { CardDetailModal } from '@/components/cards/CardDetailModal';
+import { ShowcaseLayoutDisplay } from '@/components/showcases/ShowcaseLayoutDisplay';
 import { TradeComposerModal } from '@/components/trades/TradeComposerModal';
+import { getDemoShowcasesForPlayer } from '@/lib/showcases-config';
 import {
     CardRarity,
     MarvelCard as MarvelCardType,
@@ -81,7 +83,12 @@ export default function PlayersPage() {
               )
     );
     const [players, setPlayers] = useState<PublicPlayerSummary[]>(() =>
-        supabaseReady ? [] : initialDemo?.players || []
+        supabaseReady
+            ? []
+            : (initialDemo?.players || []).map((p) => ({
+                  ...p,
+                  showcaseCount: getDemoShowcasesForPlayer(p.id).length,
+              }))
     );
     const [catalogCards, setCatalogCards] = useState<MarvelCardType[]>(() =>
         supabaseReady ? [] : MARVEL_CATALOG
@@ -200,7 +207,14 @@ export default function PlayersPage() {
         if (!supabaseReady) {
             const snap = getDemoPlayersSnapshot();
             const detail = snap.getPlayerDetail(playerId);
-            if (detail) setInspectedPlayer(detail);
+            if (detail) {
+                const demoShowcases = getDemoShowcasesForPlayer(playerId);
+                setInspectedPlayer({
+                    ...detail,
+                    showcases: demoShowcases,
+                    showcaseCount: demoShowcases.length,
+                });
+            }
             return;
         }
 
@@ -540,7 +554,7 @@ export default function PlayersPage() {
                                     </p>
                                 </div>
 
-                                {!inspectedPlayer.isSelf && (
+                                {!inspectedPlayer.isSelf ? (
                                     <button
                                         type="button"
                                         onClick={() =>
@@ -557,6 +571,14 @@ export default function PlayersPage() {
                                             {inspectedPlayer.username}
                                         </span>
                                     </button>
+                                ) : (
+                                    <Link
+                                        href="/collection?tab=vitrines"
+                                        className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#a3e635] to-[#4ade80] hover:brightness-110 px-5 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-zinc-950 shadow-[4px_4px_0_#000000] transition"
+                                    >
+                                        <Sparkles className="h-4 w-4" />
+                                        <span>Gérer mes Vitrines</span>
+                                    </Link>
                                 )}
                             </div>
 
@@ -646,6 +668,64 @@ export default function PlayersPage() {
                                 </div>
                             </div>
                         </div>
+
+                        {/* Vitrines d'Exposition personnalisées de ce joueur */}
+                        {inspectedPlayer.showcases &&
+                            inspectedPlayer.showcases.length > 0 && (() => {
+                                const playerOwnedMap = new Map(
+                                    inspectedPlayer.inventory.map((i) => [
+                                        i.cardId,
+                                        i.quantity,
+                                    ])
+                                );
+                                return (
+                                    <div
+                                        id="inspected-player-showcases"
+                                        className="space-y-5"
+                                    >
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2">
+                                                <span className="doomsday-brick rounded-[3px] px-2 py-0.5 text-[10px]">
+                                                    EXPOSITION
+                                                </span>
+                                                <h2 className="font-comic-display italic text-xl sm:text-2xl font-black uppercase tracking-wide text-white">
+                                                    Vitrines de{' '}
+                                                    {inspectedPlayer.username} (
+                                                    {
+                                                        inspectedPlayer
+                                                            .showcases.length
+                                                    }
+                                                    )
+                                                </h2>
+                                            </div>
+                                        </div>
+
+                                        <div className="space-y-5">
+                                            {inspectedPlayer.showcases.map(
+                                                (sc) => (
+                                                    <ShowcaseLayoutDisplay
+                                                        key={sc.id}
+                                                        showcase={sc}
+                                                        cardById={cardById}
+                                                        ownedMap={
+                                                            playerOwnedMap
+                                                        }
+                                                        onInspectCard={(
+                                                            card,
+                                                            quantity
+                                                        ) =>
+                                                            setZoomedCard({
+                                                                card,
+                                                                quantity,
+                                                            })
+                                                        }
+                                                    />
+                                                )
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })()}
 
                         {/* Grille des cartes Marvel débloquées par ce joueur */}
                         {inspectedAlbumCards.length === 0 ? (
@@ -901,12 +981,29 @@ export default function PlayersPage() {
                                                                     </span>
                                                                 )}
                                                             </div>
-                                                            <span
-                                                                className={`mt-0.5 inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${rankInfo.badgeClass}`}
-                                                            >
-                                                                <Shield className="h-2.5 w-2.5" />
-                                                                {rankInfo.title}
-                                                            </span>
+                                                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                                                                <span
+                                                                    className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${rankInfo.badgeClass}`}
+                                                                >
+                                                                    <Shield className="h-2.5 w-2.5" />
+                                                                    {rankInfo.title}
+                                                                </span>
+                                                                {(player.showcaseCount ??
+                                                                    0) > 0 && (
+                                                                    <span className="inline-flex items-center gap-1 rounded border border-[#a3e635]/45 bg-[#a3e635]/15 px-1.5 py-0.5 font-mono text-[9px] font-extrabold uppercase text-[#bef264]">
+                                                                        <Sparkles className="h-2.5 w-2.5" />
+                                                                        {
+                                                                            player.showcaseCount
+                                                                        }{' '}
+                                                                        vitrine
+                                                                        {(player.showcaseCount ??
+                                                                            0) >
+                                                                        1
+                                                                            ? 's'
+                                                                            : ''}
+                                                                    </span>
+                                                                )}
+                                                            </div>
                                                         </div>
                                                     </div>
 

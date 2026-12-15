@@ -8,6 +8,7 @@ import {
 import { fetchLiveCatalogCards } from '@/lib/server-cards';
 import { deduplicateInventoryItems } from '@/lib/trade-helpers';
 import { listUserArenaDecks } from '@/lib/arena-store';
+import { listUserShowcases } from '@/lib/showcases-store';
 import { listStoredTrades } from '@/lib/trades-store';
 import { RGPD_POLICY_VERSION } from '@/lib/rgpd';
 import { checkRateLimit, rateLimitResponse } from '@/lib/security';
@@ -59,6 +60,7 @@ export async function GET() {
             { data: profile },
             { data: rawCards },
             decks,
+            showcases,
             tradesBundle,
         ] = await Promise.all([
             fetchLiveCatalogCards(db, { includeUnreleased: true }),
@@ -72,6 +74,9 @@ export async function GET() {
                 .range(0, 4999),
             serviceRole
                 ? listUserArenaDecks(db, user.id).catch(() => [])
+                : Promise.resolve([]),
+            serviceRole
+                ? listUserShowcases(db, user.id).catch(() => [])
                 : Promise.resolve([]),
             serviceRole
                 ? listStoredTrades(db).catch(() => ({
@@ -147,6 +152,7 @@ export async function GET() {
                 ),
             },
             inventory: enrichedInventory,
+            showcases,
             arenaSquads: decks,
             trades: {
                 pending: userPendingTrades,

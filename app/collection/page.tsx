@@ -25,7 +25,17 @@ import {
     CardRarity,
     MarvelCard as MarvelCardType,
     PlayerProfile,
+    PlayerShowcase,
+    ShowcaseLayoutId,
+    ShowcaseThemeId,
 } from '@/types/tcg';
+import {
+    MAX_SHOWCASES_PER_USER,
+    loadDemoShowcases,
+    saveDemoShowcases,
+} from '@/lib/showcases-config';
+import { ShowcaseLayoutDisplay } from '@/components/showcases/ShowcaseLayoutDisplay';
+import { ShowcaseStudioModal } from '@/components/showcases/ShowcaseStudioModal';
 import {
     AlertCircle,
     ArrowLeftRight,
@@ -35,9 +45,12 @@ import {
     ChevronUp,
     Coins,
     Flame,
+    Layers,
     Lock,
+    Plus,
     Recycle,
     Search,
+    Sparkles,
     Trophy,
 } from 'lucide-react';
 
@@ -119,6 +132,8 @@ export default function CollectionPage() {
                   [316, 1], // Spider-Man Peter Parker (#316)
                   [317, 1], // Spider-Man Miguel O'Hara 2099 (#317)
                   [318, 1], // Spider-Man Miles Morales (#318)
+                  [78, 1], // Captain America (#78)
+                  [50, 1], // Black Widow (#50)
                   [388, 1], // God Emperor Doom (#388)
                   [390, 1], // US Agent (#390)
               ])
@@ -126,6 +141,28 @@ export default function CollectionPage() {
     const [loading, setLoading] = useState<boolean>(supabaseReady);
     const [recycling, setRecycling] = useState(false);
     const previewOffline = !supabaseReady;
+
+    // Onglet principal : Album Collector vs Mes Vitrines d'Exposition
+    const [activeSection, setActiveSection] = useState<'album' | 'vitrines'>(
+        'album'
+    );
+    const [showcases, setShowcases] = useState<PlayerShowcase[]>(() =>
+        supabaseReady ? [] : loadDemoShowcases()
+    );
+    const [studioOpen, setStudioOpen] = useState(false);
+    const [editingShowcase, setEditingShowcase] =
+        useState<PlayerShowcase | null>(null);
+    const [savingShowcase, setSavingShowcase] = useState(false);
+    const [studioError, setStudioError] = useState<string | null>(null);
+
+    // Permet d'arriver directement sur l'onglet Vitrines via `/collection?tab=vitrines`
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('tab') !== 'vitrines') return;
+        const timer = setTimeout(() => setActiveSection('vitrines'), 0);
+        return () => clearTimeout(timer);
+    }, []);
 
     // État de la Forge sélective multi-raretés
     const [selectedForgeRarities, setSelectedForgeRarities] = useState<
@@ -157,9 +194,12 @@ export default function CollectionPage() {
                 return;
             }
 
-            const [apiRes, { data: prof }, { data: initialInv }] =
+            const [apiRes, showcasesRes, { data: prof }, { data: initialInv }] =
                 await Promise.all([
                     fetch('/api/cards', { cache: 'no-store' }).catch(
+                        () => null
+                    ),
+                    fetch('/api/showcases', { cache: 'no-store' }).catch(
                         () => null
                     ),
                     supabase
@@ -176,6 +216,15 @@ export default function CollectionPage() {
                 ]);
 
             if (prof) setProfile(prof as PlayerProfile);
+
+            if (showcasesRes && showcasesRes.ok) {
+                const scJson = (await showcasesRes.json()) as {
+                    showcases?: PlayerShowcase[];
+                };
+                if (Array.isArray(scJson.showcases)) {
+                    setShowcases(scJson.showcases);
+                }
+            }
 
             let liveCards: MarvelCardType[] = [];
             if (apiRes && apiRes.ok) {
@@ -558,6 +607,213 @@ export default function CollectionPage() {
             ? Math.min(100, Math.round((ownedMap.size / allCards.length) * 100))
             : 0;
 
+    const cardById = useMemo(
+        () => new Map(allCards.map((c) => [c.id, c])),
+        [allCards]
+    );
+
+    const ownedCards = useMemo(
+        () => allCards.filter((c) => (ownedMap.get(c.id) || 0) > 0),
+        [allCards, ownedMap]
+    );
+
+    function handleOpenNewShowcase() {
+        setStudioError(null);
+        setEditingShowcase(null);
+        setStudioOpen(true);
+    }
+
+    function handleEditShowcase(sc: PlayerShowcase) {
+        setStudioError(null);
+        setEditingShowcase(sc);
+        setStudioOpen(true);
+    }
+
+    async function handleSaveShowcase(payload: {
+        id?: string;
+        title: string;
+        subtitle: string;
+        layout: ShowcaseLayoutId;
+        theme: ShowcaseThemeId;
+        cardIds: number[];
+    }) {
+        setStudioError(null);
+
+        if (previewOffline) {
+            const nowIso = new Date().toISOString();
+            let nextList: PlayerShowcase[];
+            if (payload.id) {
+                nextList = showcases.map((sc) =>
+                    sc.id === payload.id
+                        ? {
+                              ...sc,
+                              title: payload.title,
+                              subtitle: payload.subtitle,
+                              layout: payload.layout,
+                              theme: payload.theme,
+                              cardIds: payload.cardIds,
+                              updatedAt: nowIso,
+                          }
+                        : sc
+                );
+            } else {
+                if (showcases.length >= MAX_SHOWCASES_PER_USER) {
+                    setStudioError(
+                        `Limite de ${MAX_SHOWCASES_PER_USER} vitrines atteinte.`
+                    );
+                    return;
+                }
+                const created: PlayerShowcase = {
+                    id: `demo-showcase-${Date.now()}`,
+                    userId: 'demo-agent-self',
+                    title: payload.title,
+                    subtitle: payload.subtitle,
+                    layout: payload.layout,
+                    theme: payload.theme,
+                    cardIds: payload.cardIds,
+                    orderIndex: showcases.length,
+                    createdAt: nowIso,
+                    updatedAt: nowIso,
+                };
+                nextList = [...showcases, created];
+            }
+            setShowcases(nextList);
+            saveDemoShowcases(nextList);
+            setStudioOpen(false);
+            setEditingShowcase(null);
+            setActiveSection('vitrines');
+            setFeedback({
+                type: 'success',
+                text: `Vitrine « ${payload.title} » enregistrée (mode aperçu).`,
+            });
+            return;
+        }
+
+        setSavingShowcase(true);
+        try {
+            const res = await fetch('/api/showcases', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
+            const data = (await res.json()) as {
+                showcases?: PlayerShowcase[];
+                error?: string;
+            };
+            if (!res.ok) {
+                setStudioError(
+                    data.error || 'Impossible d’enregistrer cette vitrine.'
+                );
+                return;
+            }
+            if (Array.isArray(data.showcases)) {
+                setShowcases(data.showcases);
+            }
+            setStudioOpen(false);
+            setEditingShowcase(null);
+            setActiveSection('vitrines');
+            setFeedback({
+                type: 'success',
+                text: payload.id
+                    ? `Vitrine « ${payload.title} » mise à jour !`
+                    : `Nouvelle vitrine « ${payload.title} » exposée sur ton profil !`,
+            });
+        } catch {
+            setStudioError('Erreur réseau lors de la sauvegarde.');
+        } finally {
+            setSavingShowcase(false);
+        }
+    }
+
+    async function handleDeleteShowcase(target: PlayerShowcase) {
+        if (previewOffline) {
+            const nextList = showcases
+                .filter((s) => s.id !== target.id)
+                .map((s, idx) => ({ ...s, orderIndex: idx }));
+            setShowcases(nextList);
+            saveDemoShowcases(nextList);
+            setFeedback({
+                type: 'success',
+                text: `Vitrine « ${target.title} » supprimée.`,
+            });
+            return;
+        }
+
+        try {
+            const res = await fetch(
+                `/api/showcases?id=${encodeURIComponent(target.id)}`,
+                { method: 'DELETE' }
+            );
+            const data = (await res.json()) as {
+                showcases?: PlayerShowcase[];
+                error?: string;
+            };
+            if (!res.ok) {
+                setFeedback({
+                    type: 'error',
+                    text: data.error || 'Suppression impossible.',
+                });
+                return;
+            }
+            if (Array.isArray(data.showcases)) {
+                setShowcases(data.showcases);
+            } else {
+                setShowcases((prev) => prev.filter((s) => s.id !== target.id));
+            }
+            setFeedback({
+                type: 'success',
+                text: `Vitrine « ${target.title} » supprimée.`,
+            });
+        } catch {
+            setFeedback({
+                type: 'error',
+                text: 'Erreur réseau lors de la suppression.',
+            });
+        }
+    }
+
+    async function handleMoveShowcase(
+        target: PlayerShowcase,
+        direction: -1 | 1
+    ) {
+        const idx = showcases.findIndex((s) => s.id === target.id);
+        const swapIdx = idx + direction;
+        if (idx === -1 || swapIdx < 0 || swapIdx >= showcases.length) return;
+
+        const nextList = [...showcases];
+        const tmp = nextList[idx];
+        nextList[idx] = nextList[swapIdx];
+        nextList[swapIdx] = tmp;
+        const normalized = nextList.map((s, i) => ({ ...s, orderIndex: i }));
+        setShowcases(normalized);
+
+        if (previewOffline) {
+            saveDemoShowcases(normalized);
+            return;
+        }
+
+        try {
+            const res = await fetch('/api/showcases', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'reorder',
+                    orderedIds: normalized.map((s) => s.id),
+                }),
+            });
+            if (res.ok) {
+                const data = (await res.json()) as {
+                    showcases?: PlayerShowcase[];
+                };
+                if (Array.isArray(data.showcases)) {
+                    setShowcases(data.showcases);
+                }
+            }
+        } catch {
+            // Keep optimistic order
+        }
+    }
+
     return (
         <div className="min-h-screen bg-[#040906] text-zinc-100">
             <Navbar
@@ -573,10 +829,9 @@ export default function CollectionPage() {
             <main className="mx-auto max-w-7xl px-4 py-8 space-y-6">
                 {previewOffline && (
                     <div className="rounded-xl border border-emerald-400/35 bg-emerald-950/40 px-4 py-3 text-xs sm:text-sm text-emerald-200">
-                        Aperçu du classeur collector & de la Forge multi-raretés
-                        (variables Supabase non configurées sur cet
-                        environnement). Tu peux tester la sélection de raretés à
-                        forger en direct ci-dessous !
+                        Aperçu du classeur collector, de la Forge multi-raretés
+                        et du Studio Vitrine (variables Supabase non configurées
+                        sur cet environnement).
                     </div>
                 )}
 
@@ -594,11 +849,11 @@ export default function CollectionPage() {
                                     DOOMSDAY
                                 </span>
                                 <span className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-300/85">
-                                    CLASSEUR OFFICIEL • 16 DÉCEMBRE
+                                    CLASSEUR OFFICIEL • VITRINES & FORGE
                                 </span>
                             </div>
                             <h1 className="font-comic-display italic text-3xl sm:text-4xl font-black text-white leading-none comic-text-outline">
-                                ALBUM COLLECTOR & FORGE MARVEL
+                                ALBUM COLLECTOR & VITRINES MARVEL
                             </h1>
                             <p className="text-sm text-zinc-300">
                                 {ownedMap.size} / {allCards.length} personnages
@@ -606,89 +861,265 @@ export default function CollectionPage() {
                                 <strong className="text-[#a3e635]">
                                     {duplicateCount} doublon(s)
                                 </strong>{' '}
-                                en réserve
+                                •{' '}
+                                <strong className="text-amber-300">
+                                    {showcases.length} vitrine
+                                    {showcases.length > 1 ? 's' : ''}
+                                </strong>
                             </p>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <button
+                                id="open-showcase-studio-btn"
+                                type="button"
+                                disabled={
+                                    showcases.length >= MAX_SHOWCASES_PER_USER
+                                }
+                                onClick={handleOpenNewShowcase}
+                                className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#a3e635] via-[#4ade80] to-[#22c55e] hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-3 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider text-zinc-950 shadow-[3px_3px_0_#000000] transition cursor-pointer"
+                            >
+                                <Plus className="w-4 h-4" />
+                                <span>Nouvelle Vitrine</span>
+                            </button>
+
                             <Link
                                 href="/trades"
                                 className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-[#16a34a] hover:bg-[#22c55e] px-4 py-3 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000000] transition"
                             >
                                 <ArrowLeftRight className="w-4 h-4 text-[#ecfccb]" />
-                                <span>Échanger mes doublons</span>
+                                <span>Échanger</span>
                             </Link>
 
-                            <button
-                                id="toggle-selective-forge-btn"
-                                type="button"
-                                onClick={() =>
-                                    setIsForgeExpanded((prev) => !prev)
-                                }
-                                className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-amber-400 hover:bg-amber-300 px-4 py-3 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider text-zinc-950 shadow-[3px_3px_0_#000000] transition cursor-pointer"
+                            {activeSection === 'album' && (
+                                <button
+                                    id="toggle-selective-forge-btn"
+                                    type="button"
+                                    onClick={() =>
+                                        setIsForgeExpanded((prev) => !prev)
+                                    }
+                                    className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-amber-400 hover:bg-amber-300 px-4 py-3 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider text-zinc-950 shadow-[3px_3px_0_#000000] transition cursor-pointer"
+                                >
+                                    <Flame className="w-4 h-4" />
+                                    <span>Forge ({duplicateCount})</span>
+                                    {isForgeExpanded ? (
+                                        <ChevronUp className="w-4 h-4" />
+                                    ) : (
+                                        <ChevronDown className="w-4 h-4" />
+                                    )}
+                                </button>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Sélecteur principal : Mon Album vs Mes Vitrines */}
+                    <div className="relative z-10 flex flex-wrap items-center gap-2 border-t border-white/10 pt-4">
+                        <button
+                            id="collection-tab-album"
+                            type="button"
+                            onClick={() => setActiveSection('album')}
+                            className={`inline-flex items-center gap-2 rounded-xl border-2 px-4 py-2.5 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider transition cursor-pointer ${
+                                activeSection === 'album'
+                                    ? 'border-black bg-[#16a34a] text-white shadow-[3px_3px_0_#000]'
+                                    : 'border-white/10 bg-black/45 text-zinc-300 hover:border-white/25 hover:text-white'
+                            }`}
+                        >
+                            <Layers className="w-4 h-4" />
+                            <span>Mon Album</span>
+                            <span className="rounded bg-black/40 px-1.5 py-0.5 font-mono text-[11px]">
+                                {ownedMap.size}/{allCards.length}
+                            </span>
+                        </button>
+
+                        <button
+                            id="collection-tab-vitrines"
+                            type="button"
+                            onClick={() => setActiveSection('vitrines')}
+                            className={`inline-flex items-center gap-2 rounded-xl border-2 px-4 py-2.5 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider transition cursor-pointer ${
+                                activeSection === 'vitrines'
+                                    ? 'border-black bg-[#a3e635] text-zinc-950 shadow-[3px_3px_0_#000]'
+                                    : 'border-white/10 bg-black/45 text-zinc-300 hover:border-white/25 hover:text-white'
+                            }`}
+                        >
+                            <Sparkles className="w-4 h-4" />
+                            <span>Mes Vitrines</span>
+                            <span
+                                className={`rounded px-1.5 py-0.5 font-mono text-[11px] ${
+                                    activeSection === 'vitrines'
+                                        ? 'bg-black/20 text-zinc-950'
+                                        : 'bg-white/10 text-zinc-200'
+                                }`}
                             >
-                                <Flame className="w-4 h-4" />
-                                <span>
-                                    Atelier de Forge ({duplicateCount})
-                                </span>
-                                {isForgeExpanded ? (
-                                    <ChevronUp className="w-4 h-4" />
-                                ) : (
-                                    <ChevronDown className="w-4 h-4" />
-                                )}
-                            </button>
-                        </div>
+                                {showcases.length}/{MAX_SHOWCASES_PER_USER}
+                            </span>
+                        </button>
                     </div>
 
-                    {/* Barre de progression globale & compteurs par rareté */}
-                    <div className="relative z-10 space-y-3 pt-1">
-                        <div className="h-2.5 w-full rounded-full bg-black/75 border border-black overflow-hidden">
-                            <div
-                                style={{ width: `${completionPct}%` }}
-                                className="h-full rounded-full bg-gradient-to-r from-[#15803d] via-[#22c55e] to-[#a3e635] transition-all duration-500"
-                            />
-                        </div>
+                    {/* Barre de progression globale & compteurs par rareté (onglet Album) */}
+                    {activeSection === 'album' && (
+                        <div className="relative z-10 space-y-3 pt-1">
+                            <div className="h-2.5 w-full rounded-full bg-black/75 border border-black overflow-hidden">
+                                <div
+                                    style={{ width: `${completionPct}%` }}
+                                    className="h-full rounded-full bg-gradient-to-r from-[#15803d] via-[#22c55e] to-[#a3e635] transition-all duration-500"
+                                />
+                            </div>
 
-                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                            {rarityStats.map(({ rarity, owned, total }) => {
-                                const meta = RARITY_METADATA[rarity];
-                                return (
-                                    <button
-                                        key={rarity}
-                                        type="button"
-                                        onClick={() =>
-                                            setRarityFilter((prev) =>
-                                                prev === rarity ? 'all' : rarity
-                                            )
-                                        }
-                                        className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
-                                            rarityFilter === rarity
-                                                ? 'border-emerald-400/60 bg-emerald-500/[0.14]'
-                                                : 'border-white/[0.06] bg-black/35 hover:bg-white/[0.05]'
-                                        }`}
-                                    >
-                                        <span
-                                            className={`font-comic-display text-xs font-bold tracking-wider ${meta.colorText}`}
+                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                                {rarityStats.map(({ rarity, owned, total }) => {
+                                    const meta = RARITY_METADATA[rarity];
+                                    return (
+                                        <button
+                                            key={rarity}
+                                            type="button"
+                                            onClick={() =>
+                                                setRarityFilter((prev) =>
+                                                    prev === rarity
+                                                        ? 'all'
+                                                        : rarity
+                                                )
+                                            }
+                                            className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
+                                                rarityFilter === rarity
+                                                    ? 'border-emerald-400/60 bg-emerald-500/[0.14]'
+                                                    : 'border-white/[0.06] bg-black/35 hover:bg-white/[0.05]'
+                                            }`}
                                         >
-                                            {meta.label}
-                                        </span>
-                                        <span className="font-mono text-xs font-bold text-white">
-                                            {owned}
-                                            <span className="text-zinc-500">
-                                                /{total}
+                                            <span
+                                                className={`font-comic-display text-xs font-bold tracking-wider ${meta.colorText}`}
+                                            >
+                                                {meta.label}
                                             </span>
-                                        </span>
-                                    </button>
-                                );
-                            })}
+                                            <span className="font-mono text-xs font-bold text-white">
+                                                {owned}
+                                                <span className="text-zinc-500">
+                                                    /{total}
+                                                </span>
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
                         </div>
-                    </div>
+                    )}
                 </section>
+
+                {/* =========================================================
+                    ONGLET « MES VITRINES » — GALERIE D'EXPOSITION MARVEL
+                   ========================================================= */}
+                {activeSection === 'vitrines' && (
+                    <section id="vitrines-gallery-section" className="space-y-6">
+                        {feedback && (
+                            <div
+                                className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs sm:text-sm font-semibold ${
+                                    feedback.type === 'success'
+                                        ? 'border-emerald-400/45 bg-emerald-950/50 text-emerald-200'
+                                        : 'border-red-400/45 bg-red-950/50 text-red-200'
+                                }`}
+                            >
+                                <span>{feedback.text}</span>
+                                <button
+                                    type="button"
+                                    onClick={() => setFeedback(null)}
+                                    className="font-mono text-xs underline opacity-80 hover:opacity-100 cursor-pointer"
+                                >
+                                    OK
+                                </button>
+                            </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-950/20 px-5 py-4">
+                            <div className="space-y-0.5">
+                                <p className="font-comic-display text-lg font-black uppercase tracking-wide text-white">
+                                    Studio Vitrine • Expose tes cartes favorites
+                                </p>
+                                <p className="text-xs text-zinc-400">
+                                    Crée jusqu’à {MAX_SHOWCASES_PER_USER}{' '}
+                                    vitrines personnalisées (Podium, Vedette #1,
+                                    Frise Saga, Équipe Héros, Duel VS, Mur
+                                    Collector). Elles s’affichent aussi sur ton
+                                    profil public dans l’annuaire{' '}
+                                    <Link
+                                        href="/players"
+                                        className="font-bold text-[#4ade80] hover:underline"
+                                    >
+                                        Joueurs
+                                    </Link>
+                                    .
+                                </p>
+                            </div>
+
+                            {showcases.length < MAX_SHOWCASES_PER_USER && (
+                                <button
+                                    type="button"
+                                    onClick={handleOpenNewShowcase}
+                                    className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#a3e635] hover:bg-[#bef264] px-4 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-zinc-950 shadow-[3px_3px_0_#000] transition cursor-pointer"
+                                >
+                                    <Plus className="h-4 w-4" />
+                                    <span>Créer une Vitrine</span>
+                                </button>
+                            )}
+                        </div>
+
+                        {showcases.length === 0 ? (
+                            <div className="surface-vault rounded-2xl border-2 border-dashed border-emerald-500/30 p-10 sm:p-14 text-center space-y-4">
+                                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-black bg-[#a3e635] text-zinc-950 shadow-[4px_4px_0_#000]">
+                                    <Sparkles className="h-7 w-7" />
+                                </div>
+                                <div className="space-y-1.5 max-w-md mx-auto">
+                                    <h2 className="font-comic-display italic text-2xl font-black uppercase text-white">
+                                        Aucune vitrine exposée pour l’instant
+                                    </h2>
+                                    <p className="text-xs sm:text-sm text-zinc-400">
+                                        Monte ton Podium Top 3, mets une Mythique
+                                        en Vedette #1, assemble ton Équipe
+                                        Avengers ou lance un Duel VS !
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={handleOpenNewShowcase}
+                                    className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#22c55e] hover:brightness-110 px-6 py-3 font-comic-display text-base font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000] transition cursor-pointer"
+                                >
+                                    <Plus className="h-5 w-5" />
+                                    <span>Créer ma première Vitrine</span>
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="space-y-6">
+                                {showcases.map((sc, idx) => (
+                                    <ShowcaseLayoutDisplay
+                                        key={sc.id}
+                                        showcase={sc}
+                                        cardById={cardById}
+                                        ownedMap={ownedMap}
+                                        editable
+                                        canMoveUp={idx > 0}
+                                        canMoveDown={idx < showcases.length - 1}
+                                        onEdit={handleEditShowcase}
+                                        onDelete={(target) =>
+                                            void handleDeleteShowcase(target)
+                                        }
+                                        onMoveUp={(target) =>
+                                            void handleMoveShowcase(target, -1)
+                                        }
+                                        onMoveDown={(target) =>
+                                            void handleMoveShowcase(target, 1)
+                                        }
+                                        onInspectCard={(c) =>
+                                            setInspectedCard(c)
+                                        }
+                                    />
+                                ))}
+                            </div>
+                        )}
+                    </section>
+                )}
 
                 {/* =========================================================
                     ATELIER DE FORGE SÉLECTIVE PAR RARETÉ (CHOIX LIBRE)
                    ========================================================= */}
-                {isForgeExpanded && (
+                {activeSection === 'album' && isForgeExpanded && (
                     <section
                         id="selective-forge-panel"
                         aria-label="Atelier de Forge sélective par rareté"
@@ -936,151 +1367,167 @@ export default function CollectionPage() {
                     </section>
                 )}
 
-                {feedback && (
-                    <div
-                        className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
-                            feedback.type === 'error'
-                                ? 'border-red-500/40 bg-red-950/60 text-red-200'
-                                : 'border-emerald-500/40 bg-emerald-950/60 text-emerald-200'
-                        }`}
-                    >
-                        {feedback.type === 'error' ? (
-                            <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
-                        ) : (
-                            <Trophy className="w-4 h-4 text-emerald-400 shrink-0" />
-                        )}
-                        <span>{feedback.text}</span>
-                    </div>
-                )}
-
-                {/* Barre tactique de recherche, filtres et tri */}
-                <section className="flex flex-col lg:flex-row lg:items-center gap-3 rounded-2xl border border-emerald-500/15 surface-vault p-3.5 sm:p-4">
-                    <div className="relative flex-1 min-w-0 sm:min-w-[220px]">
-                        <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                        <input
-                            id="collection-search-input"
-                            type="text"
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Rechercher un héros, vilain ou identité secrète..."
-                            className="w-full rounded-xl border border-white/10 bg-black/50 pl-10 pr-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#22c55e] focus:outline-none"
-                        />
-                    </div>
-
-                    {/* Filtre de possession */}
-                    <div className="grid grid-cols-4 sm:flex sm:flex-wrap items-center gap-1 sm:gap-1.5 rounded-xl border border-white/[0.08] bg-black/40 p-1">
-                        {(
-                            [
-                                { id: 'all', label: 'Toutes' },
-                                { id: 'owned', label: 'Possédées' },
-                                { id: 'missing', label: 'Manquantes' },
-                                { id: 'duplicates', label: 'Doublons' },
-                            ] as const
-                        ).map((tab) => (
-                            <button
-                                key={tab.id}
-                                type="button"
-                                onClick={() => setOwnershipFilter(tab.id)}
-                                className={`rounded-lg px-1.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-center truncate transition cursor-pointer ${
-                                    ownershipFilter === tab.id
-                                        ? 'bg-[#16a34a] text-white shadow'
-                                        : 'text-zinc-400 hover:text-white'
+                {activeSection === 'album' && (
+                    <>
+                        {feedback && (
+                            <div
+                                className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
+                                    feedback.type === 'error'
+                                        ? 'border-red-500/40 bg-red-950/60 text-red-200'
+                                        : 'border-emerald-500/40 bg-emerald-950/60 text-emerald-200'
                                 }`}
                             >
-                                {tab.label}
-                            </button>
-                        ))}
-                    </div>
+                                {feedback.type === 'error' ? (
+                                    <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                                ) : (
+                                    <Trophy className="w-4 h-4 text-emerald-400 shrink-0" />
+                                )}
+                                <span>{feedback.text}</span>
+                            </div>
+                        )}
 
-                    {/* Sélecteur Rareté & Tri */}
-                    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
-                        <select
-                            id="collection-rarity-select"
-                            value={rarityFilter}
-                            onChange={(e) =>
-                                setRarityFilter(
-                                    e.target.value as 'all' | CardRarity
-                                )
-                            }
-                            className="w-full sm:w-auto rounded-xl border border-white/10 bg-black/50 px-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#22c55e] focus:outline-none"
-                        >
-                            <option value="all">Toutes raretés</option>
-                            <option value="common">Commune</option>
-                            <option value="rare">Rare</option>
-                            <option value="epic">Épique</option>
-                            <option value="legendary">Légendaire</option>
-                            <option value="mythic">Mythique</option>
-                        </select>
-
-                        <div className="relative flex items-center w-full sm:w-auto">
-                            <ArrowUpDown className="w-3.5 h-3.5 text-zinc-400 absolute left-3 pointer-events-none" />
-                            <select
-                                id="collection-sort-select"
-                                value={sortMode}
-                                onChange={(e) =>
-                                    setSortMode(e.target.value as SortMode)
-                                }
-                                className="w-full sm:w-auto rounded-xl border border-white/10 bg-black/50 pl-8 pr-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#22c55e] focus:outline-none"
-                            >
-                                <option value="id">Numéro #</option>
-                                <option value="ovr">Puissance OVR</option>
-                                <option value="rarity">Rareté</option>
-                                <option value="name">Nom A–Z</option>
-                            </select>
-                        </div>
-                    </div>
-                </section>
-
-                {/* Grille de cartes de l'Album */}
-                {loading ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
-                        {Array.from({ length: 10 }).map((_, i) => (
-                            <div
-                                key={i}
-                                className="h-[372px] rounded-2xl border border-white/[0.06] bg-white/[0.03] animate-pulse"
-                            />
-                        ))}
-                    </div>
-                ) : filteredCards.length === 0 ? (
-                    <div className="rounded-2xl border border-white/10 surface-vault p-12 text-center space-y-2">
-                        <p className="font-comic-display text-xl font-bold text-white">
-                            Aucun dossier Marvel trouvé
-                        </p>
-                        <p className="text-xs text-zinc-400">
-                            Modifie tes filtres ou ouvre de nouveaux boosters
-                            pour enrichir ton classeur.
-                        </p>
-                    </div>
-                ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
-                        {filteredCards.map((card) => {
-                            const qty = ownedMap.get(card.id) || 0;
-                            const isUnlocked = qty > 0;
-                            return (
-                                <MarvelCard
-                                    key={card.id}
-                                    card={card}
-                                    quantity={isUnlocked ? qty : undefined}
-                                    locked={!isUnlocked}
-                                    recycling={recycling}
-                                    onSelect={
-                                        isUnlocked
-                                            ? (c) => setInspectedCard(c)
-                                            : undefined
+                        {/* Barre tactique de recherche, filtres et tri */}
+                        <section className="flex flex-col lg:flex-row lg:items-center gap-3 rounded-2xl border border-emerald-500/15 surface-vault p-3.5 sm:p-4">
+                            <div className="relative flex-1 min-w-0 sm:min-w-[220px]">
+                                <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                                <input
+                                    id="collection-search-input"
+                                    type="text"
+                                    value={searchQuery}
+                                    onChange={(e) =>
+                                        setSearchQuery(e.target.value)
                                     }
-                                    onRecycleOne={
-                                        qty > 1
-                                            ? (id) =>
-                                                  void handleRecycle(
-                                                      'single',
-                                                      id
-                                                  )
-                                            : undefined
-                                    }
+                                    placeholder="Rechercher un héros, vilain ou identité secrète..."
+                                    className="w-full rounded-xl border border-white/10 bg-black/50 pl-10 pr-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#22c55e] focus:outline-none"
                                 />
-                            );
-                        })}
-                    </div>
+                            </div>
+
+                            {/* Filtre de possession */}
+                            <div className="grid grid-cols-4 sm:flex sm:flex-wrap items-center gap-1 sm:gap-1.5 rounded-xl border border-white/[0.08] bg-black/40 p-1">
+                                {(
+                                    [
+                                        { id: 'all', label: 'Toutes' },
+                                        { id: 'owned', label: 'Possédées' },
+                                        { id: 'missing', label: 'Manquantes' },
+                                        { id: 'duplicates', label: 'Doublons' },
+                                    ] as const
+                                ).map((tab) => (
+                                    <button
+                                        key={tab.id}
+                                        type="button"
+                                        onClick={() =>
+                                            setOwnershipFilter(tab.id)
+                                        }
+                                        className={`rounded-lg px-1.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-center truncate transition cursor-pointer ${
+                                            ownershipFilter === tab.id
+                                                ? 'bg-[#16a34a] text-white shadow'
+                                                : 'text-zinc-400 hover:text-white'
+                                        }`}
+                                    >
+                                        {tab.label}
+                                    </button>
+                                ))}
+                            </div>
+
+                            {/* Sélecteur Rareté & Tri */}
+                            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+                                <select
+                                    id="collection-rarity-select"
+                                    value={rarityFilter}
+                                    onChange={(e) =>
+                                        setRarityFilter(
+                                            e.target.value as
+                                                | 'all'
+                                                | CardRarity
+                                        )
+                                    }
+                                    className="w-full sm:w-auto rounded-xl border border-white/10 bg-black/50 px-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#22c55e] focus:outline-none"
+                                >
+                                    <option value="all">Toutes raretés</option>
+                                    <option value="common">Commune</option>
+                                    <option value="rare">Rare</option>
+                                    <option value="epic">Épique</option>
+                                    <option value="legendary">Légendaire</option>
+                                    <option value="mythic">Mythique</option>
+                                </select>
+
+                                <div className="relative flex items-center w-full sm:w-auto">
+                                    <ArrowUpDown className="w-3.5 h-3.5 text-zinc-400 absolute left-3 pointer-events-none" />
+                                    <select
+                                        id="collection-sort-select"
+                                        value={sortMode}
+                                        onChange={(e) =>
+                                            setSortMode(
+                                                e.target.value as SortMode
+                                            )
+                                        }
+                                        className="w-full sm:w-auto rounded-xl border border-white/10 bg-black/50 pl-8 pr-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#22c55e] focus:outline-none"
+                                    >
+                                        <option value="id">Numéro #</option>
+                                        <option value="ovr">
+                                            Puissance OVR
+                                        </option>
+                                        <option value="rarity">Rareté</option>
+                                        <option value="name">Nom A–Z</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </section>
+
+                        {/* Grille de cartes de l'Album */}
+                        {loading ? (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
+                                {Array.from({ length: 10 }).map((_, i) => (
+                                    <div
+                                        key={i}
+                                        className="h-[372px] rounded-2xl border border-white/[0.06] bg-white/[0.03] animate-pulse"
+                                    />
+                                ))}
+                            </div>
+                        ) : filteredCards.length === 0 ? (
+                            <div className="rounded-2xl border border-white/10 surface-vault p-12 text-center space-y-2">
+                                <p className="font-comic-display text-xl font-bold text-white">
+                                    Aucun dossier Marvel trouvé
+                                </p>
+                                <p className="text-xs text-zinc-400">
+                                    Modifie tes filtres ou ouvre de nouveaux
+                                    boosters pour enrichir ton classeur.
+                                </p>
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
+                                {filteredCards.map((card) => {
+                                    const qty = ownedMap.get(card.id) || 0;
+                                    const isUnlocked = qty > 0;
+                                    return (
+                                        <MarvelCard
+                                            key={card.id}
+                                            card={card}
+                                            quantity={
+                                                isUnlocked ? qty : undefined
+                                            }
+                                            locked={!isUnlocked}
+                                            recycling={recycling}
+                                            onSelect={
+                                                isUnlocked
+                                                    ? (c) => setInspectedCard(c)
+                                                    : undefined
+                                            }
+                                            onRecycleOne={
+                                                qty > 1
+                                                    ? (id) =>
+                                                          void handleRecycle(
+                                                              'single',
+                                                              id
+                                                          )
+                                                    : undefined
+                                            }
+                                        />
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </>
                 )}
             </main>
 
@@ -1097,6 +1544,20 @@ export default function CollectionPage() {
                         ? (id) => void handleRecycle('single', id)
                         : undefined
                 }
+            />
+
+            <ShowcaseStudioModal
+                isOpen={studioOpen}
+                editingShowcase={editingShowcase}
+                ownedCards={ownedCards}
+                saving={savingShowcase}
+                errorMsg={studioError}
+                onClose={() => {
+                    setStudioOpen(false);
+                    setEditingShowcase(null);
+                    setStudioError(null);
+                }}
+                onSave={(payload) => void handleSaveShowcase(payload)}
             />
         </div>
     );

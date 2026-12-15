@@ -90,10 +90,13 @@ export interface PublicPlayerSummary {
     showcaseCards: MarvelCard[];
     /** Nombre de cartes que ce joueur possède en doublon (qté >= 2) et que le visiteur ne possède pas */
     usefulDuplicatesForViewer: number;
+    /** Nombre de vitrines d'exposition créées par ce joueur */
+    showcaseCount?: number;
 }
 
 export interface PublicPlayerDetail extends PublicPlayerSummary {
     inventory: PublicPlayerInventoryItem[];
+    showcases?: PlayerShowcase[];
 }
 
 // ============================================================================
@@ -275,4 +278,37 @@ export interface OpenChallengeRoomSummary {
     hostUsername: string;
     hostCamp: PlayableCamp;
     createdAt: string;
+}
+
+// ============================================================================
+// Studio Vitrine — Expositions personnalisées de cartes Marvel par joueur
+// ============================================================================
+
+export type ShowcaseLayoutId =
+    | 'podium'
+    | 'vedette'
+    | 'frise'
+    | 'equipe'
+    | 'duel'
+    | 'grille';
+
+export type ShowcaseThemeId =
+    | 'doomsday'
+    | 'marvel'
+    | 'stark'
+    | 'wakanda'
+    | 'asgard';
+
+export interface PlayerShowcase {
+    id: string;
+    userId: string;
+    title: string;
+    subtitle: string;
+    layout: ShowcaseLayoutId;
+    theme: ShowcaseThemeId;
+    /** Liste ordonnée des card_id exposés (1er, 2e, 3e / Leader + escouade / etc.) */
+    cardIds: number[];
+    orderIndex: number;
+    createdAt: string;
+    updatedAt: string;
 }

@@ -6,6 +6,7 @@ import {
     hasServiceRoleKey,
 } from '@/lib/supabase/admin';
 import { deleteUserArenaDeck, listUserArenaDecks } from '@/lib/arena-store';
+import { deleteAllUserShowcases } from '@/lib/showcases-store';
 import { listStoredTrades, resolveTradeRecord } from '@/lib/trades-store';
 import {
     assertSameOrigin,
@@ -116,6 +117,13 @@ export async function DELETE(request: Request) {
                 );
             } catch {
                 // Ignorer si aucune escouade
+            }
+
+            // 2b. Supprimer les vitrines d'exposition dans le bucket `marvel-tcg-showcases`
+            try {
+                await deleteAllUserShowcases(db, user.id);
+            } catch {
+                // Ignorer si aucune vitrine
             }
 
             // 3. Nettoyer les salons PvP ouverts dans `arena_matches` (si la table existe)
