@@ -3,6 +3,12 @@ import { NextResponse } from 'next/server';
 import { getServerDoomsdayStatus } from '@/lib/doomsday-server';
 import { hasClaimedFreeIncursion } from '@/lib/incursion-claim-store';
 import {
+    checkRateLimit,
+    getClientIp,
+    NO_STORE_SECURITY_HEADERS,
+    rateLimitResponse,
+} from '@/lib/security';
+import {
     createAdminSupabaseClient,
     hasServiceRoleKey,
 } from '@/lib/supabase/admin';
@@ -11,7 +17,13 @@ import { createServerSupabaseClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
+    const ip = getClientIp(request);
+    const rate = checkRateLimit('doomsday-status', ip, 60, 60_000);
+    if (!rate.allowed) {
+        return rateLimitResponse(rate.retryAfterSeconds);
+    }
+
     const cookieStore = await cookies();
     const status = getServerDoomsdayStatus(cookieStore);
 
@@ -51,9 +63,7 @@ export async function GET() {
             incursionFreeAvailable,
         },
         {
-            headers: {
-                'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
-            },
+            headers: NO_STORE_SECURITY_HEADERS,
         }
     );
 }

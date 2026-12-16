@@ -10,36 +10,45 @@ import { invalidateHiddenDirectoryCache } from '@/lib/rgpd-server';
 import {
     assertSameOrigin,
     checkRateLimit,
+    getClientIp,
+    NO_STORE_SECURITY_HEADERS,
     rateLimitResponse,
+    readJsonBodyWithLimit,
 } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
-const NO_STORE_HEADERS = {
-    'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
-};
+const NO_STORE_HEADERS = NO_STORE_SECURITY_HEADERS;
 
 /**
  * Récupère les informations personnelles et préférences RGPD de l'utilisateur connecté.
+ * Accès strictement authentifié (401 sans session valide).
  */
-export async function GET() {
+export async function GET(request: Request) {
     try {
+        const ip = getClientIp(request);
+        const rate = checkRateLimit('rgpd-profile-read', ip, 30, 60_000);
+        if (!rate.allowed) {
+            return rateLimitResponse(rate.retryAfterSeconds);
+        }
+
         if (!isSupabaseConfigured()) {
             return NextResponse.json(
-                { configured: false, authenticated: false },
-                { status: 200, headers: NO_STORE_HEADERS }
+                { error: 'Service indisponible.' },
+                { status: 503, headers: NO_STORE_HEADERS }
             );
         }
 
         const supabase = await createServerSupabaseClient();
         const {
             data: { user },
+            error: authErr,
         } = await supabase.auth.getUser();
 
-        if (!user) {
+        if (authErr || !user) {
             return NextResponse.json(
-                { configured: true, authenticated: false },
-                { status: 200, headers: NO_STORE_HEADERS }
+                { error: 'Authentification requise.' },
+                { status: 401, headers: NO_STORE_HEADERS }
             );
         }
 
@@ -122,11 +131,13 @@ export async function PATCH(request: Request) {
             return rateLimitResponse(rate.retryAfterSeconds);
         }
 
-        const body = (await request.json().catch(() => ({}))) as {
+        const parsedBody = await readJsonBodyWithLimit<{
             username?: unknown;
             hideFromDirectory?: unknown;
             acknowledgePolicy?: unknown;
-        };
+        }>(request, 4_096);
+        if (!parsedBody.ok) return parsedBody.response;
+        const body = parsedBody.data;
 
         const currentMeta = (user.user_metadata || {}) as Record<
             string,

@@ -173,12 +173,25 @@ export default function PlayersPage() {
         return m;
     }, [viewerInventory]);
 
+    const [authRequired, setAuthRequired] = useState(false);
+
     useEffect(() => {
         if (!supabaseReady) return;
         let cancelled = false;
 
         fetch('/api/players', { cache: 'no-store' })
             .then(async (res) => {
+                if (cancelled) return;
+                if (res.status === 401) {
+                    setAuthRequired(true);
+                    setApiError(null);
+                    setPlayers([]);
+                    setViewerId(null);
+                    setViewerProfile(null);
+                    setViewerInventory([]);
+                    return;
+                }
+
                 const data = (await res.json()) as {
                     configured?: boolean;
                     serviceRoleMissing?: boolean;
@@ -198,6 +211,7 @@ export default function PlayersPage() {
                     return;
                 }
 
+                setAuthRequired(false);
                 setApiError(null);
                 setServiceRoleMissing(Boolean(data.serviceRoleMissing));
                 if (data.catalogCards && data.catalogCards.length > 0) {
@@ -1005,6 +1019,25 @@ export default function PlayersPage() {
                                         className="h-72 animate-pulse rounded-2xl border border-white/10 bg-white/[0.03]"
                                     />
                                 ))}
+                            </div>
+                        ) : authRequired ? (
+                            <div className="surface-vault rounded-2xl border-2 border-emerald-500/35 p-10 text-center space-y-4">
+                                <Users className="mx-auto h-10 w-10 text-[#4ade80]" />
+                                <h2 className="font-comic-display text-2xl font-black uppercase tracking-wide text-white">
+                                    Accès réservé aux Agents connectés
+                                </h2>
+                                <p className="mx-auto max-w-md text-xs sm:text-sm text-zinc-300">
+                                    Pour protéger la vie privée des joueurs et
+                                    empêcher toute collecte automatisée, connecte-toi
+                                    pour consulter l’annuaire des agents, leurs
+                                    albums et leurs vitrines.
+                                </p>
+                                <Link
+                                    href="/login"
+                                    className="mt-2 inline-flex items-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#22c55e] hover:brightness-110 px-6 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] transition"
+                                >
+                                    <span>Se connecter</span>
+                                </Link>
                             </div>
                         ) : filteredPlayers.length === 0 ? (
                             <div className="surface-vault rounded-2xl border border-white/10 p-12 text-center space-y-2">

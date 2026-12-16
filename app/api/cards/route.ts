@@ -9,15 +9,25 @@ import {
 import { MARVEL_CATALOG } from '@/lib/marvel-catalog';
 import { getServerDoomsdayStatus } from '@/lib/doomsday-server';
 import { fetchLiveCatalogCards } from '@/lib/server-cards';
+import {
+    checkRateLimit,
+    getClientIp,
+    NO_STORE_SECURITY_HEADERS,
+    rateLimitResponse,
+} from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
-const NO_STORE_HEADERS = {
-    'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
-};
+const NO_STORE_HEADERS = NO_STORE_SECURITY_HEADERS;
 
-export async function GET() {
+export async function GET(request: Request) {
     try {
+        const ip = getClientIp(request);
+        const rate = checkRateLimit('catalog-cards', ip, 60, 60_000);
+        if (!rate.allowed) {
+            return rateLimitResponse(rate.retryAfterSeconds);
+        }
+
         if (!isSupabaseConfigured()) {
             return NextResponse.json(
                 {

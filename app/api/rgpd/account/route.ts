@@ -12,14 +12,14 @@ import { listStoredTrades, resolveTradeRecord } from '@/lib/trades-store';
 import {
     assertSameOrigin,
     checkRateLimit,
+    NO_STORE_SECURITY_HEADERS,
     rateLimitResponse,
+    readJsonBodyWithLimit,
 } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
-const NO_STORE_HEADERS = {
-    'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
-};
+const NO_STORE_HEADERS = NO_STORE_SECURITY_HEADERS;
 
 /**
  * Article 17 du RGPD : Droit à l'effacement (« Droit à l'oubli »).
@@ -38,9 +38,11 @@ export async function DELETE(request: Request) {
             );
         }
 
-        const body = (await request.json().catch(() => ({}))) as {
+        const parsedBody = await readJsonBodyWithLimit<{
             confirmation?: unknown;
-        };
+        }>(request, 2_048);
+        if (!parsedBody.ok) return parsedBody.response;
+        const body = parsedBody.data;
 
         if (
             typeof body.confirmation !== 'string' ||

@@ -14,6 +14,7 @@ import {
     assertSameOrigin,
     checkRateLimit,
     rateLimitResponse,
+    readJsonBodyWithLimit,
     withResourceLock,
 } from '@/lib/security';
 import { RECYCLE_VALUES } from '@/services/tcg-config';
@@ -94,7 +95,9 @@ export async function POST(request: Request) {
         const csrfErr = assertSameOrigin(request);
         if (csrfErr) return csrfErr;
 
-        const body = await request.json().catch(() => ({}));
+        const parsedBody = await readJsonBodyWithLimit(request, 8_192);
+        if (!parsedBody.ok) return parsedBody.response;
+        const body = parsedBody.data;
         const mode = body.mode as
             | 'single'
             | 'all-duplicates'

@@ -322,7 +322,9 @@ function ConquestBattleContent() {
                 const decksRes = await fetch('/api/arena/decks', {
                     cache: 'no-store',
                 });
-                const decksData = await decksRes.json();
+                const decksData = decksRes.ok
+                    ? await decksRes.json().catch(() => ({}))
+                    : {};
                 if (cancelled) return;
 
                 const liveCatalog: MarvelCard[] =
@@ -376,11 +378,16 @@ function ConquestBattleContent() {
                         { cache: 'no-store' }
                     );
                     const roomData = await roomRes.json();
-                    if (!cancelled && roomRes.ok && roomData.match) {
+                    if (
+                        !cancelled &&
+                        roomRes.ok &&
+                        (roomData.joinable || roomData.match)
+                    ) {
                         // Si l'utilisateur n'est pas encore dans le salon et que le salon attend un adversaire, rejoindre automatiquement !
                         if (
-                            !roomData.viewerSide &&
-                            roomData.match.status === 'waiting_opponent'
+                            roomData.joinable ||
+                            (!roomData.viewerSide &&
+                                roomData.match?.status === 'waiting_opponent')
                         ) {
                             const joinRes = await fetch('/api/arena/matches', {
                                 method: 'POST',

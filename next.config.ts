@@ -87,6 +87,19 @@ const nextConfig: NextConfig = {
         headers: STATIC_ASSET_CACHE_HEADERS,
       },
       {
+        source: '/api/:path*',
+        headers: [
+          {
+            key: 'X-Robots-Tag',
+            value: 'noindex, nofollow, noarchive',
+          },
+          {
+            key: 'X-Content-Type-Options',
+            value: 'nosniff',
+          },
+        ],
+      },
+      {
         source: '/:path*',
         headers: [
           {

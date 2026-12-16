@@ -7,11 +7,16 @@ import {
     hasServiceRoleKey,
 } from '@/lib/supabase/admin';
 import { fetchLiveCatalogCards } from '@/lib/server-cards';
+import { getHiddenDirectoryUserIds } from '@/lib/rgpd-server';
 import {
     assertSameOrigin,
     checkRateLimit,
+    getClientIp,
     isValidUuid,
+    NO_STORE_SECURITY_HEADERS,
     rateLimitResponse,
+    readJsonBodyWithLimit,
+    withResourceLock,
 } from '@/lib/security';
 import {
     countCardOccurrences,
@@ -31,9 +36,7 @@ export const dynamic = 'force-dynamic';
 const MAX_CARDS_PER_SIDE = 3;
 const MAX_ACTIVE_TRADES_PER_USER = 10;
 
-const NO_STORE_HEADERS = {
-    'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
-};
+const NO_STORE_HEADERS = NO_STORE_SECURITY_HEADERS;
 
 function parseCardIdList(
     raw: unknown,
@@ -58,62 +61,46 @@ function parseCardIdList(
 
 export async function GET(request: NextRequest) {
     try {
-        if (!isSupabaseConfigured()) {
-            return NextResponse.json(
-                {
-                    configured: false,
-                    pendingTrades: [],
-                    historyTrades: [],
-                    incomingPendingCount: 0,
-                    catalogCards: [],
-                    viewerId: null,
-                    viewerProfile: null,
-                    viewerInventory: [],
-                },
-                { headers: NO_STORE_HEADERS }
-            );
+        const ip = getClientIp(request);
+        const rate = checkRateLimit('trades-read', ip, 60, 60_000);
+        if (!rate.allowed) {
+            return rateLimitResponse(rate.retryAfterSeconds);
         }
 
-        const summaryOnly =
-            request.nextUrl.searchParams.get('summaryOnly') === '1';
+        if (!isSupabaseConfigured()) {
+            return NextResponse.json(
+                { error: 'Service indisponible.' },
+                { status: 503, headers: NO_STORE_HEADERS }
+            );
+        }
 
         const supabase = await createServerSupabaseClient();
         const {
             data: { user },
+            error: authErr,
         } = await supabase.auth.getUser();
-        const viewerId = user?.id ?? null;
+
+        if (authErr || !user) {
+            return NextResponse.json(
+                { error: 'Authentification requise pour accéder aux échanges.' },
+                { status: 401, headers: NO_STORE_HEADERS }
+            );
+        }
+
+        const viewerId = user.id;
+        const summaryOnly =
+            request.nextUrl.searchParams.get('summaryOnly') === '1';
 
         if (!hasServiceRoleKey()) {
-            const { cards: fallbackLiveCards } =
-                await fetchLiveCatalogCards(supabase);
             return NextResponse.json(
-                {
-                    configured: true,
-                    serviceRoleMissing: true,
-                    pendingTrades: [],
-                    historyTrades: [],
-                    incomingPendingCount: 0,
-                    catalogCards: fallbackLiveCards,
-                    viewerId,
-                    viewerProfile: null,
-                    viewerInventory: [],
-                },
-                { headers: NO_STORE_HEADERS }
+                { error: 'Service d’échanges temporairement indisponible.' },
+                { status: 503, headers: NO_STORE_HEADERS }
             );
         }
 
         const admin = createAdminSupabaseClient();
 
         if (summaryOnly) {
-            if (!viewerId) {
-                return NextResponse.json(
-                    {
-                        configured: true,
-                        incomingPendingCount: 0,
-                    },
-                    { headers: NO_STORE_HEADERS }
-                );
-            }
             const { pending } = await listStoredTrades(admin);
             const incomingPendingCount = pending.filter(
                 (t) => t.status === 'pending' && t.receiverId === viewerId
@@ -136,7 +123,6 @@ export async function GET(request: NextRequest) {
                 fetchLiveCatalogCards(admin),
                 listStoredTrades(admin),
                 (async () => {
-                    if (!viewerId) return;
                     const [{ data: prof }, { data: invRows }] =
                         await Promise.all([
                             admin
@@ -170,29 +156,29 @@ export async function GET(request: NextRequest) {
             viewerOwnedMap.set(item.cardId, item.quantity);
         }
 
+        // Offres en cours : marché public + offres directes impliquant l'utilisateur connecté
         const visiblePending = pending
             .filter(
                 (t) =>
                     t.receiverId === null ||
-                    (viewerId !== null &&
-                        (t.senderId === viewerId || t.receiverId === viewerId))
+                    t.senderId === viewerId ||
+                    t.receiverId === viewerId
             )
             .map((t) => enrichTradeOffer(t, viewerId, viewerOwnedMap, cardMap));
 
+        // Historique strictement privé : uniquement les échanges auxquels le joueur a participé
         const visibleHistory = history
             .filter(
                 (t) =>
-                    t.receiverId === null ||
-                    (viewerId !== null &&
-                        (t.senderId === viewerId ||
-                            t.receiverId === viewerId ||
-                            t.acceptedById === viewerId))
+                    t.senderId === viewerId ||
+                    t.receiverId === viewerId ||
+                    t.acceptedById === viewerId
             )
             .map((t) => enrichTradeOffer(t, viewerId, viewerOwnedMap, cardMap));
 
-        const incomingPendingCount = viewerId
-            ? visiblePending.filter((t) => t.receiverId === viewerId).length
-            : 0;
+        const incomingPendingCount = visiblePending.filter(
+            (t) => t.receiverId === viewerId
+        ).length;
 
         return NextResponse.json(
             {
@@ -224,13 +210,16 @@ export async function POST(request: Request) {
         if (!isSupabaseConfigured() || !hasServiceRoleKey()) {
             return NextResponse.json(
                 {
-                    error: 'Clé serveur SUPABASE_SERVICE_ROLE_KEY manquante sur l’environnement de déploiement.',
+                    error: 'Service d’échanges temporairement indisponible.',
                 },
-                { status: 503 }
+                { status: 503, headers: NO_STORE_HEADERS }
             );
         }
 
-        const body = await request.json().catch(() => ({}));
+        const parsedBody = await readJsonBodyWithLimit(request, 16_384);
+        if (!parsedBody.ok) return parsedBody.response;
+        const body = parsedBody.data;
+
         const rawReceiverId =
             typeof body.receiverId === 'string' && body.receiverId.trim()
                 ? body.receiverId.trim()
@@ -274,173 +263,188 @@ export async function POST(request: Request) {
 
         const admin = createAdminSupabaseClient();
 
-        const [
-            { cardMap },
-            { data: senderProfile },
-            { data: senderCards },
-            { pending },
-        ] = await Promise.all([
-            fetchLiveCatalogCards(admin),
-            admin
-                .from('profiles')
-                .select('id, username')
-                .eq('id', user.id)
-                .single(),
-            admin
-                .from('user_cards')
-                .select('card_id, quantity')
-                .eq('user_id', user.id)
-                .gt('quantity', 0)
-                .range(0, 4999),
-            listStoredTrades(admin),
-        ]);
+        return await withResourceLock(`trade-create:${user.id}`, async () => {
+            const [
+                { cardMap },
+                { data: senderProfile },
+                { data: senderCards },
+                { pending },
+            ] = await Promise.all([
+                fetchLiveCatalogCards(admin),
+                admin
+                    .from('profiles')
+                    .select('id, username')
+                    .eq('id', user.id)
+                    .single(),
+                admin
+                    .from('user_cards')
+                    .select('card_id, quantity')
+                    .eq('user_id', user.id)
+                    .gt('quantity', 0)
+                    .range(0, 4999),
+                listStoredTrades(admin),
+            ]);
 
-        const offeredCardIds = parseCardIdList(body.offeredCardIds, cardMap);
-        const requestedCardIds = parseCardIdList(
-            body.requestedCardIds,
-            cardMap
-        );
-
-        if (!offeredCardIds || !requestedCardIds) {
-            return NextResponse.json(
-                {
-                    error: `Sélectionne entre 1 et ${MAX_CARDS_PER_SIDE} cartes valides de chaque côté.`,
-                },
-                { status: 400 }
+            const offeredCardIds = parseCardIdList(
+                body.offeredCardIds,
+                cardMap
             );
-        }
-
-        const offeredSet = new Set(offeredCardIds);
-        if (requestedCardIds.some((id) => offeredSet.has(id))) {
-            return NextResponse.json(
-                {
-                    error: 'Impossible de proposer et de demander la même carte dans un échange.',
-                },
-                { status: 400 }
+            const requestedCardIds = parseCardIdList(
+                body.requestedCardIds,
+                cardMap
             );
-        }
 
-        if (!senderProfile) {
-            return NextResponse.json(
-                { error: 'Profil joueur introuvable.' },
-                { status: 404 }
-            );
-        }
-
-        const userActiveTrades = pending.filter(
-            (t) => t.senderId === user.id && t.status === 'pending'
-        );
-        if (userActiveTrades.length >= MAX_ACTIVE_TRADES_PER_USER) {
-            return NextResponse.json(
-                {
-                    error: `Tu as déjà ${MAX_ACTIVE_TRADES_PER_USER} offres actives en attente. Annule-en une avant d'en créer une nouvelle.`,
-                },
-                { status: 400 }
-            );
-        }
-
-        const cleanSenderInv = deduplicateInventoryItems(
-            (senderCards || []).map((r) => ({
-                cardId: r.card_id,
-                quantity: r.quantity,
-            })),
-            cardMap
-        );
-        const senderOwnedMap = new Map<number, number>();
-        for (const item of cleanSenderInv) {
-            senderOwnedMap.set(item.cardId, item.quantity);
-        }
-
-        const offeredCounts = countCardOccurrences(offeredCardIds);
-        for (const [cardId, neededQty] of offeredCounts.entries()) {
-            const ownedQty = senderOwnedMap.get(cardId) || 0;
-            if (ownedQty < neededQty) {
-                const cardName = cardMap.get(cardId)?.name || `#${cardId}`;
+            if (!offeredCardIds || !requestedCardIds) {
                 return NextResponse.json(
                     {
-                        error: `Quantité insuffisante pour proposer ${cardName} (${ownedQty}/${neededQty}).`,
+                        error: `Sélectionne entre 1 et ${MAX_CARDS_PER_SIDE} cartes valides de chaque côté.`,
                     },
                     { status: 400 }
                 );
             }
-        }
 
-        let receiverUsername: string | null = null;
-        if (rawReceiverId) {
-            const [{ data: receiverProf }, { data: receiverCards }] =
-                await Promise.all([
-                    admin
-                        .from('profiles')
-                        .select('id, username')
-                        .eq('id', rawReceiverId)
-                        .single(),
-                    admin
-                        .from('user_cards')
-                        .select('card_id, quantity')
-                        .eq('user_id', rawReceiverId)
-                        .gt('quantity', 0)
-                        .range(0, 4999),
-                ]);
-
-            if (!receiverProf) {
+            const offeredSet = new Set(offeredCardIds);
+            if (requestedCardIds.some((id) => offeredSet.has(id))) {
                 return NextResponse.json(
-                    { error: 'Le joueur destinataire est introuvable.' },
+                    {
+                        error: 'Impossible de proposer et de demander la même carte dans un échange.',
+                    },
+                    { status: 400 }
+                );
+            }
+
+            if (!senderProfile) {
+                return NextResponse.json(
+                    { error: 'Profil joueur introuvable.' },
                     { status: 404 }
                 );
             }
-            receiverUsername = receiverProf.username || 'Agent';
 
-            const cleanReceiverInv = deduplicateInventoryItems(
-                (receiverCards || []).map((r) => ({
+            const userActiveTrades = pending.filter(
+                (t) => t.senderId === user.id && t.status === 'pending'
+            );
+            if (userActiveTrades.length >= MAX_ACTIVE_TRADES_PER_USER) {
+                return NextResponse.json(
+                    {
+                        error: `Tu as déjà ${MAX_ACTIVE_TRADES_PER_USER} offres actives en attente. Annule-en une avant d'en créer une nouvelle.`,
+                    },
+                    { status: 400 }
+                );
+            }
+
+            const cleanSenderInv = deduplicateInventoryItems(
+                (senderCards || []).map((r) => ({
                     cardId: r.card_id,
                     quantity: r.quantity,
                 })),
                 cardMap
             );
-            const receiverOwnedMap = new Map<number, number>();
-            for (const item of cleanReceiverInv) {
-                receiverOwnedMap.set(item.cardId, item.quantity);
+            const senderOwnedMap = new Map<number, number>();
+            for (const item of cleanSenderInv) {
+                senderOwnedMap.set(item.cardId, item.quantity);
             }
 
-            const reqCounts = countCardOccurrences(requestedCardIds);
-            for (const [cardId, neededQty] of reqCounts.entries()) {
-                if ((receiverOwnedMap.get(cardId) || 0) < neededQty) {
+            const offeredCounts = countCardOccurrences(offeredCardIds);
+            for (const [cardId, neededQty] of offeredCounts.entries()) {
+                const ownedQty = senderOwnedMap.get(cardId) || 0;
+                if (ownedQty < neededQty) {
                     const cardName = cardMap.get(cardId)?.name || `#${cardId}`;
                     return NextResponse.json(
                         {
-                            error: `${receiverUsername} ne possède pas assez d'exemplaires de ${cardName}.`,
+                            error: `Quantité insuffisante pour proposer ${cardName} (${ownedQty}/${neededQty}).`,
                         },
                         { status: 400 }
                     );
                 }
             }
-        }
 
-        const newOffer: TradeOffer = {
-            id: crypto.randomUUID(),
-            senderId: user.id,
-            senderUsername: senderProfile.username || 'Agent',
-            receiverId: rawReceiverId,
-            receiverUsername,
-            offeredCardIds,
-            requestedCardIds,
-            message: rawMessage,
-            status: 'pending',
-            createdAt: new Date().toISOString(),
-            resolvedAt: null,
-            acceptedById: null,
-            acceptedByUsername: null,
-        };
+            let receiverUsername: string | null = null;
+            if (rawReceiverId) {
+                // Respect RGPD Art. 21 : empêcher tout oracle d'inventaire/pseudo sur un profil masqué
+                const hiddenUserIds = await getHiddenDirectoryUserIds(admin);
+                if (hiddenUserIds.has(rawReceiverId)) {
+                    return NextResponse.json(
+                        { error: 'Le joueur destinataire est introuvable.' },
+                        { status: 404 }
+                    );
+                }
 
-        await createTradeRecord(admin, newOffer);
+                const [{ data: receiverProf }, { data: receiverCards }] =
+                    await Promise.all([
+                        admin
+                            .from('profiles')
+                            .select('id, username')
+                            .eq('id', rawReceiverId)
+                            .single(),
+                        admin
+                            .from('user_cards')
+                            .select('card_id, quantity')
+                            .eq('user_id', rawReceiverId)
+                            .gt('quantity', 0)
+                            .range(0, 4999),
+                    ]);
 
-        return NextResponse.json({
-            trade: enrichTradeOffer(
-                newOffer,
-                user.id,
-                senderOwnedMap,
-                cardMap
-            ),
+                if (!receiverProf) {
+                    return NextResponse.json(
+                        { error: 'Le joueur destinataire est introuvable.' },
+                        { status: 404 }
+                    );
+                }
+                receiverUsername = receiverProf.username || 'Agent';
+
+                const cleanReceiverInv = deduplicateInventoryItems(
+                    (receiverCards || []).map((r) => ({
+                        cardId: r.card_id,
+                        quantity: r.quantity,
+                    })),
+                    cardMap
+                );
+                const receiverOwnedMap = new Map<number, number>();
+                for (const item of cleanReceiverInv) {
+                    receiverOwnedMap.set(item.cardId, item.quantity);
+                }
+
+                const reqCounts = countCardOccurrences(requestedCardIds);
+                for (const [cardId, neededQty] of reqCounts.entries()) {
+                    if ((receiverOwnedMap.get(cardId) || 0) < neededQty) {
+                        const cardName =
+                            cardMap.get(cardId)?.name || `#${cardId}`;
+                        return NextResponse.json(
+                            {
+                                error: `${receiverUsername} ne possède pas assez d'exemplaires de ${cardName}.`,
+                            },
+                            { status: 400 }
+                        );
+                    }
+                }
+            }
+
+            const newOffer: TradeOffer = {
+                id: crypto.randomUUID(),
+                senderId: user.id,
+                senderUsername: senderProfile.username || 'Agent',
+                receiverId: rawReceiverId,
+                receiverUsername,
+                offeredCardIds,
+                requestedCardIds,
+                message: rawMessage,
+                status: 'pending',
+                createdAt: new Date().toISOString(),
+                resolvedAt: null,
+                acceptedById: null,
+                acceptedByUsername: null,
+            };
+
+            await createTradeRecord(admin, newOffer);
+
+            return NextResponse.json({
+                trade: enrichTradeOffer(
+                    newOffer,
+                    user.id,
+                    senderOwnedMap,
+                    cardMap
+                ),
+            });
         });
     } catch (err) {
         console.error('Erreur POST /api/trades:', err);

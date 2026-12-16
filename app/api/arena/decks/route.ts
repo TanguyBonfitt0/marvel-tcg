@@ -9,8 +9,12 @@ import { fetchLiveCatalogCards } from '@/lib/server-cards';
 import {
     assertSameOrigin,
     checkRateLimit,
+    getClientIp,
     isValidUuid,
+    NO_STORE_SECURITY_HEADERS,
     rateLimitResponse,
+    readJsonBodyWithLimit,
+    withResourceLock,
 } from '@/lib/security';
 import { deduplicateInventoryItems } from '@/lib/trade-helpers';
 import {
@@ -20,7 +24,7 @@ import {
 } from '@/lib/arena-store';
 import {
     countSquadStats,
-     validate6CardSquad,
+    validate6CardSquad,
 } from '@/services/conquest-engine';
 import {
     ArenaDeck,
@@ -33,60 +37,53 @@ export const dynamic = 'force-dynamic';
 
 const MAX_SAVED_SQUADS_PER_USER = 6;
 
-const NO_STORE_HEADERS = {
-    'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
-};
+const NO_STORE_HEADERS = NO_STORE_SECURITY_HEADERS;
 
-export async function GET() {
+export async function GET(request: Request) {
     try {
+        const ip = getClientIp(request);
+        const rate = checkRateLimit('arena-decks-read', ip, 60, 60_000);
+        if (!rate.allowed) {
+            return rateLimitResponse(rate.retryAfterSeconds);
+        }
+
         if (!isSupabaseConfigured()) {
             return NextResponse.json(
-                {
-                    configured: false,
-                    decks: [],
-                    ownedCollection: [],
-                    catalogCards: [],
-                    viewerProfile: null,
-                },
-                { headers: NO_STORE_HEADERS }
+                { error: 'Service indisponible.' },
+                { status: 503, headers: NO_STORE_HEADERS }
             );
         }
 
         const supabase = await createServerSupabaseClient();
-        const db = hasServiceRoleKey() ? createAdminSupabaseClient() : supabase;
-        const { cards: catalogCards, cardMap } = await fetchLiveCatalogCards(db);
-
         const {
             data: { user },
+            error: authErr,
         } = await supabase.auth.getUser();
 
-        if (!user) {
+        if (authErr || !user) {
             return NextResponse.json(
-                {
-                    configured: true,
-                    authenticated: false,
-                    decks: [],
-                    ownedCollection: [],
-                    catalogCards,
-                    viewerProfile: null,
-                },
-                { headers: NO_STORE_HEADERS }
+                { error: 'Authentification requise.' },
+                { status: 401, headers: NO_STORE_HEADERS }
             );
         }
 
-        const [{ data: prof }, { data: invRows }, decks] = await Promise.all([
-            db.from('profiles').select('*').eq('id', user.id).single(),
-            db
-                .from('user_cards')
-                .select('card_id, quantity')
-                .eq('user_id', user.id)
-                .gt('quantity', 0)
-                .order('card_id', { ascending: true })
-                .range(0, 4999),
-            hasServiceRoleKey()
-                ? listUserArenaDecks(createAdminSupabaseClient(), user.id)
-                : Promise.resolve([]),
-        ]);
+        const db = hasServiceRoleKey() ? createAdminSupabaseClient() : supabase;
+
+        const [{ cards: catalogCards, cardMap }, { data: prof }, { data: invRows }, decks] =
+            await Promise.all([
+                fetchLiveCatalogCards(db),
+                db.from('profiles').select('*').eq('id', user.id).single(),
+                db
+                    .from('user_cards')
+                    .select('card_id, quantity')
+                    .eq('user_id', user.id)
+                    .gt('quantity', 0)
+                    .order('card_id', { ascending: true })
+                    .range(0, 4999),
+                hasServiceRoleKey()
+                    ? listUserArenaDecks(createAdminSupabaseClient(), user.id)
+                    : Promise.resolve([]),
+            ]);
 
         const cleanInv = deduplicateInventoryItems(
             (invRows || []).map((r) => ({
@@ -134,13 +131,16 @@ export async function POST(request: Request) {
         if (!isSupabaseConfigured() || !hasServiceRoleKey()) {
             return NextResponse.json(
                 {
-                    error: 'Clé serveur SUPABASE_SERVICE_ROLE_KEY requise pour sauvegarder une escouade.',
+                    error: 'Service d’escouades temporairement indisponible.',
                 },
                 { status: 503 }
             );
         }
 
-        const body = await request.json().catch(() => ({}));
+        const parsedBody = await readJsonBodyWithLimit(request, 16_384);
+        if (!parsedBody.ok) return parsedBody.response;
+        const body = parsedBody.data;
+
         const rawId =
             typeof body.id === 'string' && body.id.trim()
                 ? body.id.trim()
@@ -189,81 +189,89 @@ export async function POST(request: Request) {
         }
 
         const admin = createAdminSupabaseClient();
-        const { cardMap } = await fetchLiveCatalogCards(admin);
 
-        const [{ data: prof }, { data: invRows }, existingDecks] =
-            await Promise.all([
-                admin
-                    .from('profiles')
-                    .select('id, username')
-                    .eq('id', user.id)
-                    .single(),
-                admin
-                    .from('user_cards')
-                    .select('card_id, quantity')
-                    .eq('user_id', user.id)
-                    .gt('quantity', 0)
-                    .range(0, 4999),
-                listUserArenaDecks(admin, user.id),
-            ]);
+        return await withResourceLock(`arena-decks:${user.id}`, async () => {
+            const { cardMap } = await fetchLiveCatalogCards(admin);
 
-        const cleanInv = deduplicateInventoryItems(
-            (invRows || []).map((r) => ({
-                cardId: r.card_id,
-                quantity: r.quantity,
-            })),
-            cardMap
-        );
-        const ownedCardIds = new Set(cleanInv.map((i) => i.cardId));
+            const [{ data: prof }, { data: invRows }, existingDecks] =
+                await Promise.all([
+                    admin
+                        .from('profiles')
+                        .select('id, username')
+                        .eq('id', user.id)
+                        .single(),
+                    admin
+                        .from('user_cards')
+                        .select('card_id, quantity')
+                        .eq('user_id', user.id)
+                        .gt('quantity', 0)
+                        .range(0, 4999),
+                    listUserArenaDecks(admin, user.id),
+                ]);
 
-        const squadCards: MarvelCard[] = [];
-        for (const id of cardIds) {
-            const card = cardMap.get(id);
-            if (!card) {
+            const cleanInv = deduplicateInventoryItems(
+                (invRows || []).map((r) => ({
+                    cardId: r.card_id,
+                    quantity: r.quantity,
+                })),
+                cardMap
+            );
+            const ownedCardIds = new Set(cleanInv.map((i) => i.cardId));
+
+            const squadCards: MarvelCard[] = [];
+            for (const id of cardIds) {
+                const card = cardMap.get(id);
+                if (!card) {
+                    return NextResponse.json(
+                        { error: `Carte #${id} introuvable dans le catalogue.` },
+                        { status: 400 }
+                    );
+                }
+                squadCards.push(card);
+            }
+
+            const validation = validate6CardSquad(
+                squadCards,
+                camp,
+                ownedCardIds
+            );
+            if (!validation.valid) {
                 return NextResponse.json(
-                    { error: `Carte #${id} introuvable dans le catalogue.` },
+                    {
+                        error:
+                            validation.errors[0] ||
+                            'Escouade de 6 cartes invalide.',
+                    },
                     { status: 400 }
                 );
             }
-            squadCards.push(card);
-        }
 
-        const validation = validate6CardSquad(squadCards, camp, ownedCardIds);
-        if (!validation.valid) {
-            return NextResponse.json(
-                {
-                    error:
-                        validation.errors[0] || 'Escouade de 6 cartes invalide.',
-                },
-                { status: 400 }
-            );
-        }
+            const isUpdate =
+                rawId !== null && existingDecks.some((d) => d.id === rawId);
+            if (!isUpdate && existingDecks.length >= MAX_SAVED_SQUADS_PER_USER) {
+                return NextResponse.json(
+                    {
+                        error: `Maximum ${MAX_SAVED_SQUADS_PER_USER} escouades sauvegardées.`,
+                    },
+                    { status: 400 }
+                );
+            }
 
-        const isUpdate =
-            rawId !== null && existingDecks.some((d) => d.id === rawId);
-        if (!isUpdate && existingDecks.length >= MAX_SAVED_SQUADS_PER_USER) {
-            return NextResponse.json(
-                {
-                    error: `Maximum ${MAX_SAVED_SQUADS_PER_USER} escouades sauvegardées.`,
-                },
-                { status: 400 }
-            );
-        }
+            const savedDeck: ArenaDeck = {
+                id: isUpdate && rawId ? rawId : crypto.randomUUID(),
+                userId: user.id,
+                username: prof?.username || 'Agent',
+                name,
+                camp,
+                cardIds,
+                averageOvr: countSquadStats(squadCards).averageOvr,
+                updatedAt: new Date().toISOString(),
+            };
 
-        const savedDeck: ArenaDeck = {
-            id: isUpdate && rawId ? rawId : crypto.randomUUID(),
-            userId: user.id,
-            username: prof?.username || 'Agent',
-            name,
-            camp,
-            cardIds,
-            averageOvr: countSquadStats(squadCards).averageOvr,
-            updatedAt: new Date().toISOString(),
-        };
+            await saveUserArenaDeck(admin, savedDeck);
 
-        await saveUserArenaDeck(admin, savedDeck);
-
-        return NextResponse.json({ deck: savedDeck });
+            return NextResponse.json({ deck: savedDeck });
+        });
     } catch (err) {
         console.error('Erreur POST /api/arena/decks:', err);
         return NextResponse.json(

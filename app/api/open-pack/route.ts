@@ -15,6 +15,7 @@ import {
     assertSameOrigin,
     checkRateLimit,
     rateLimitResponse,
+    readJsonBodyWithLimit,
     withResourceLock,
 } from '@/lib/security';
 import {
@@ -30,7 +31,9 @@ export async function POST(request: Request) {
         const csrfErr = assertSameOrigin(request);
         if (csrfErr) return csrfErr;
 
-        const body = await request.json().catch(() => ({}));
+        const parsedBody = await readJsonBodyWithLimit(request, 4_096);
+        if (!parsedBody.ok) return parsedBody.response;
+        const body = parsedBody.data;
         const packType = body.packType as PackType;
         const requestedCount =
             body.packCount === undefined ? 1 : Number(body.packCount);

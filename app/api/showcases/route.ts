@@ -6,13 +6,17 @@ import {
     hasServiceRoleKey,
 } from '@/lib/supabase/admin';
 import { fetchLiveCatalogCards } from '@/lib/server-cards';
+import { getHiddenDirectoryUserIds } from '@/lib/rgpd-server';
 import { deduplicateInventoryItems } from '@/lib/trade-helpers';
 import {
     assertSameOrigin,
     checkRateLimit,
     getClientIp,
     isValidUuid,
+    NO_STORE_SECURITY_HEADERS,
     rateLimitResponse,
+    readJsonBodyWithLimit,
+    withResourceLock,
 } from '@/lib/security';
 import {
     MAX_SHOWCASES_PER_USER,
@@ -27,9 +31,7 @@ import { MarvelCard, PlayerShowcase } from '@/types/tcg';
 
 export const dynamic = 'force-dynamic';
 
-const NO_STORE_HEADERS = {
-    'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
-};
+const NO_STORE_HEADERS = NO_STORE_SECURITY_HEADERS;
 
 function sanitizeShowcasesForCatalog(
     showcases: PlayerShowcase[],
@@ -53,16 +55,25 @@ export async function GET(request: NextRequest) {
 
         if (!isSupabaseConfigured() || !hasServiceRoleKey()) {
             return NextResponse.json(
-                {
-                    configured: isSupabaseConfigured(),
-                    serviceRoleMissing:
-                        isSupabaseConfigured() && !hasServiceRoleKey(),
-                    showcases: [],
-                },
-                { headers: NO_STORE_HEADERS }
+                { error: 'Service indisponible.' },
+                { status: 503, headers: NO_STORE_HEADERS }
             );
         }
 
+        const supabase = await createServerSupabaseClient();
+        const {
+            data: { user },
+            error: authErr,
+        } = await supabase.auth.getUser();
+
+        if (authErr || !user) {
+            return NextResponse.json(
+                { error: 'Authentification requise.' },
+                { status: 401, headers: NO_STORE_HEADERS }
+            );
+        }
+
+        const viewerId = user.id;
         const requestedPlayerId =
             request.nextUrl.searchParams.get('playerId')?.trim() || null;
         if (requestedPlayerId && !isValidUuid(requestedPlayerId)) {
@@ -72,39 +83,17 @@ export async function GET(request: NextRequest) {
             );
         }
 
-        const supabase = await createServerSupabaseClient();
-        const {
-            data: { user },
-        } = await supabase.auth.getUser();
-        const viewerId = user?.id ?? null;
-
         const targetUserId = requestedPlayerId ?? viewerId;
-        if (!targetUserId) {
-            return NextResponse.json(
-                { configured: true, showcases: [] },
-                { headers: NO_STORE_HEADERS }
-            );
-        }
-
         const admin = createAdminSupabaseClient();
 
-        // Respect RGPD Art. 21 : ne pas exposer les vitrines d'un joueur ayant masqué son profil public
-        if (requestedPlayerId && requestedPlayerId !== viewerId) {
-            try {
-                const { data: targetAuth } =
-                    await admin.auth.admin.getUserById(requestedPlayerId);
-                const meta = (targetAuth?.user?.user_metadata || {}) as Record<
-                    string,
-                    unknown
-                >;
-                if (meta.rgpd_hide_from_directory === true) {
-                    return NextResponse.json(
-                        { configured: true, showcases: [] },
-                        { headers: NO_STORE_HEADERS }
-                    );
-                }
-            } catch {
-                // Continue gracefully
+        // Respect RGPD Art. 21 (FAIL-CLOSED) : ne jamais exposer les vitrines d'un joueur masqué
+        if (targetUserId !== viewerId) {
+            const hiddenIds = await getHiddenDirectoryUserIds(admin);
+            if (hiddenIds.has(targetUserId)) {
+                return NextResponse.json(
+                    { error: 'Vitrines indisponibles.' },
+                    { status: 404, headers: NO_STORE_HEADERS }
+                );
             }
         }
 
@@ -163,158 +152,161 @@ export async function POST(request: Request) {
             return rateLimitResponse(rate.retryAfterSeconds);
         }
 
-        const body = (await request.json().catch(() => ({}))) as Record<
-            string,
-            unknown
-        >;
+        const parsedBody = await readJsonBodyWithLimit(request, 16_384);
+        if (!parsedBody.ok) return parsedBody.response;
+        const body = parsedBody.data;
         const admin = createAdminSupabaseClient();
 
-        // Action spéciale : réordonner l'ordre d'affichage des vitrines existantes
-        if (body.action === 'reorder') {
-            const orderedIds = Array.isArray(body.orderedIds)
-                ? body.orderedIds.filter(
-                      (id): id is string =>
-                          typeof id === 'string' && isValidUuid(id)
-                  )
-                : [];
+        return await withResourceLock(`showcases:${user.id}`, async () => {
+            // Action spéciale : réordonner l'ordre d'affichage des vitrines existantes
+            if (body.action === 'reorder') {
+                const orderedIds = Array.isArray(body.orderedIds)
+                    ? body.orderedIds.filter(
+                          (id): id is string =>
+                              typeof id === 'string' && isValidUuid(id)
+                      )
+                    : [];
 
-            const existing = await listUserShowcases(admin, user.id);
-            const existingById = new Map(existing.map((s) => [s.id, s]));
-            const nowIso = new Date().toISOString();
+                const existing = await listUserShowcases(admin, user.id);
+                const existingById = new Map(existing.map((s) => [s.id, s]));
+                const nowIso = new Date().toISOString();
 
-            const nextList: PlayerShowcase[] = [];
-            const placed = new Set<string>();
+                const nextList: PlayerShowcase[] = [];
+                const placed = new Set<string>();
 
-            for (const id of orderedIds) {
-                const found = existingById.get(id);
-                if (found && !placed.has(id)) {
-                    placed.add(id);
-                    nextList.push({
-                        ...found,
-                        orderIndex: nextList.length,
-                        updatedAt: nowIso,
-                    });
+                for (const id of orderedIds) {
+                    const found = existingById.get(id);
+                    if (found && !placed.has(id)) {
+                        placed.add(id);
+                        nextList.push({
+                            ...found,
+                            orderIndex: nextList.length,
+                            updatedAt: nowIso,
+                        });
+                    }
                 }
-            }
-            for (const s of existing) {
-                if (!placed.has(s.id)) {
-                    nextList.push({
-                        ...s,
-                        orderIndex: nextList.length,
-                    });
+                for (const s of existing) {
+                    if (!placed.has(s.id)) {
+                        nextList.push({
+                            ...s,
+                            orderIndex: nextList.length,
+                        });
+                    }
                 }
+
+                await Promise.all(
+                    nextList.map((s) => saveUserShowcase(admin, s))
+                );
+
+                return NextResponse.json({ showcases: nextList });
             }
 
-            await Promise.all(
-                nextList.map((s) => saveUserShowcase(admin, s))
-            );
-
-            return NextResponse.json({ showcases: nextList });
-        }
-
-        const rawId =
-            typeof body.id === 'string' && body.id.trim()
-                ? body.id.trim()
-                : null;
-        if (rawId && !isValidUuid(rawId)) {
-            return NextResponse.json(
-                { error: 'Identifiant de vitrine invalide.' },
-                { status: 400 }
-            );
-        }
-
-        const validated = validateShowcaseInput({
-            title: body.title,
-            subtitle: body.subtitle,
-            layout: body.layout,
-            theme: body.theme,
-            cardIds: body.cardIds,
-        });
-
-        if (!validated.valid) {
-            return NextResponse.json(
-                { error: validated.error },
-                { status: 400 }
-            );
-        }
-
-        const [{ cardMap }, { data: invRows }, existingShowcases] =
-            await Promise.all([
-                fetchLiveCatalogCards(admin),
-                admin
-                    .from('user_cards')
-                    .select('card_id, quantity')
-                    .eq('user_id', user.id)
-                    .gt('quantity', 0)
-                    .range(0, 4999),
-                listUserShowcases(admin, user.id),
-            ]);
-
-        const cleanInv = deduplicateInventoryItems(
-            (invRows || []).map((r) => ({
-                cardId: r.card_id,
-                quantity: r.quantity,
-            })),
-            cardMap
-        );
-        const ownedIds = new Set(cleanInv.map((i) => i.cardId));
-
-        for (const cardId of validated.cardIds) {
-            if (!cardMap.has(cardId)) {
+            const rawId =
+                typeof body.id === 'string' && body.id.trim()
+                    ? body.id.trim()
+                    : null;
+            if (rawId && !isValidUuid(rawId)) {
                 return NextResponse.json(
-                    { error: `Carte #${cardId} introuvable dans le catalogue.` },
+                    { error: 'Identifiant de vitrine invalide.' },
                     { status: 400 }
                 );
             }
-            if (!ownedIds.has(cardId)) {
-                const name = cardMap.get(cardId)?.name || `#${cardId}`;
+
+            const validated = validateShowcaseInput({
+                title: body.title,
+                subtitle: body.subtitle,
+                layout: body.layout,
+                theme: body.theme,
+                cardIds: body.cardIds,
+            });
+
+            if (!validated.valid) {
                 return NextResponse.json(
-                    {
-                        error: `Tu dois posséder ${name} dans ton album pour l’exposer en vitrine.`,
-                    },
-                    { status: 403 }
+                    { error: validated.error },
+                    { status: 400 }
                 );
             }
-        }
 
-        const existingMatch = rawId
-            ? existingShowcases.find((s) => s.id === rawId) ?? null
-            : null;
+            const [{ cardMap }, { data: invRows }, existingShowcases] =
+                await Promise.all([
+                    fetchLiveCatalogCards(admin),
+                    admin
+                        .from('user_cards')
+                        .select('card_id, quantity')
+                        .eq('user_id', user.id)
+                        .gt('quantity', 0)
+                        .range(0, 4999),
+                    listUserShowcases(admin, user.id),
+                ]);
 
-        if (
-            !existingMatch &&
-            existingShowcases.length >= MAX_SHOWCASES_PER_USER
-        ) {
-            return NextResponse.json(
-                {
-                    error: `Tu as atteint la limite de ${MAX_SHOWCASES_PER_USER} vitrines. Modifie ou supprime une vitrine existante pour en créer une nouvelle.`,
-                },
-                { status: 400 }
+            const cleanInv = deduplicateInventoryItems(
+                (invRows || []).map((r) => ({
+                    cardId: r.card_id,
+                    quantity: r.quantity,
+                })),
+                cardMap
             );
-        }
+            const ownedIds = new Set(cleanInv.map((i) => i.cardId));
 
-        const nowIso = new Date().toISOString();
-        const saved: PlayerShowcase = {
-            id: existingMatch ? existingMatch.id : crypto.randomUUID(),
-            userId: user.id,
-            title: validated.title,
-            subtitle: validated.subtitle,
-            layout: validated.layout,
-            theme: validated.theme,
-            cardIds: validated.cardIds,
-            orderIndex: existingMatch
-                ? existingMatch.orderIndex
-                : existingShowcases.length,
-            createdAt: existingMatch ? existingMatch.createdAt : nowIso,
-            updatedAt: nowIso,
-        };
+            for (const cardId of validated.cardIds) {
+                if (!cardMap.has(cardId)) {
+                    return NextResponse.json(
+                        {
+                            error: `Carte #${cardId} introuvable dans le catalogue.`,
+                        },
+                        { status: 400 }
+                    );
+                }
+                if (!ownedIds.has(cardId)) {
+                    const name = cardMap.get(cardId)?.name || `#${cardId}`;
+                    return NextResponse.json(
+                        {
+                            error: `Tu dois posséder ${name} dans ton album pour l’exposer en vitrine.`,
+                        },
+                        { status: 403 }
+                    );
+                }
+            }
 
-        await saveUserShowcase(admin, saved);
-        const updatedList = await listUserShowcases(admin, user.id);
+            const existingMatch = rawId
+                ? existingShowcases.find((s) => s.id === rawId) ?? null
+                : null;
 
-        return NextResponse.json({
-            showcase: saved,
-            showcases: sanitizeShowcasesForCatalog(updatedList, cardMap),
+            if (
+                !existingMatch &&
+                existingShowcases.length >= MAX_SHOWCASES_PER_USER
+            ) {
+                return NextResponse.json(
+                    {
+                        error: `Tu as atteint la limite de ${MAX_SHOWCASES_PER_USER} vitrines. Modifie ou supprime une vitrine existante pour en créer une nouvelle.`,
+                    },
+                    { status: 400 }
+                );
+            }
+
+            const nowIso = new Date().toISOString();
+            const saved: PlayerShowcase = {
+                id: existingMatch ? existingMatch.id : crypto.randomUUID(),
+                userId: user.id,
+                title: validated.title,
+                subtitle: validated.subtitle,
+                layout: validated.layout,
+                theme: validated.theme,
+                cardIds: validated.cardIds,
+                orderIndex: existingMatch
+                    ? existingMatch.orderIndex
+                    : existingShowcases.length,
+                createdAt: existingMatch ? existingMatch.createdAt : nowIso,
+                updatedAt: nowIso,
+            };
+
+            await saveUserShowcase(admin, saved);
+            const updatedList = await listUserShowcases(admin, user.id);
+
+            return NextResponse.json({
+                showcase: saved,
+                showcases: sanitizeShowcasesForCatalog(updatedList, cardMap),
+            });
         });
     } catch (err) {
         console.error('Erreur POST /api/showcases:', err);

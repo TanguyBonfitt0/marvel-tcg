@@ -11,20 +11,29 @@ import { listUserArenaDecks } from '@/lib/arena-store';
 import { listUserShowcases } from '@/lib/showcases-store';
 import { listStoredTrades } from '@/lib/trades-store';
 import { RGPD_POLICY_VERSION } from '@/lib/rgpd';
-import { checkRateLimit, rateLimitResponse } from '@/lib/security';
+import {
+    checkRateLimit,
+    getClientIp,
+    NO_STORE_SECURITY_HEADERS,
+    rateLimitResponse,
+} from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
-const NO_STORE_HEADERS = {
-    'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
-};
+const NO_STORE_HEADERS = NO_STORE_SECURITY_HEADERS;
 
 /**
  * Article 15 (Droit d'accès) & Article 20 (Droit à la portabilité) du RGPD.
  * Exporte l'intégralité des données personnelles associées à l'utilisateur connecté au format JSON structuré.
  */
-export async function GET() {
+export async function GET(request: Request) {
     try {
+        const ip = getClientIp(request);
+        const ipRate = checkRateLimit('rgpd-export-ip', ip, 10, 5 * 60_000);
+        if (!ipRate.allowed) {
+            return rateLimitResponse(ipRate.retryAfterSeconds);
+        }
+
         if (!isSupabaseConfigured()) {
             return NextResponse.json(
                 { error: 'Supabase non configuré sur cet environnement.' },

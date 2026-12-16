@@ -123,6 +123,75 @@ export function assertSameOrigin(request: Request): NextResponse | null {
     );
 }
 
+/**
+ * En-têtes stricts anti-cache pour toutes les routes API privées ou sensibles.
+ */
+export const NO_STORE_SECURITY_HEADERS: Record<string, string> = {
+    'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+    Pragma: 'no-cache',
+    Vary: 'Cookie',
+    'X-Content-Type-Options': 'nosniff',
+};
+
+/**
+ * Parse un corps JSON avec plafond strict d'octets (protection anti-DoS / OOM).
+ */
+export async function readJsonBodyWithLimit<
+    T extends Record<string, unknown> = Record<string, unknown>,
+>(
+    request: Request,
+    maxBytes: number = 32_768
+): Promise<{ ok: true; data: T } | { ok: false; response: NextResponse }> {
+    const contentLengthHeader = request.headers.get('content-length');
+    if (contentLengthHeader) {
+        const declared = Number(contentLengthHeader);
+        if (Number.isFinite(declared) && declared > maxBytes) {
+            return {
+                ok: false,
+                response: NextResponse.json(
+                    { error: 'Charge utile trop volumineuse.' },
+                    { status: 413, headers: NO_STORE_SECURITY_HEADERS }
+                ),
+            };
+        }
+    }
+
+    try {
+        const rawText = await request.text();
+        if (Buffer.byteLength(rawText, 'utf8') > maxBytes) {
+            return {
+                ok: false,
+                response: NextResponse.json(
+                    { error: 'Charge utile trop volumineuse.' },
+                    { status: 413, headers: NO_STORE_SECURITY_HEADERS }
+                ),
+            };
+        }
+        if (!rawText.trim()) {
+            return { ok: true, data: {} as T };
+        }
+        const parsed = JSON.parse(rawText);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            return {
+                ok: false,
+                response: NextResponse.json(
+                    { error: 'Corps JSON invalide.' },
+                    { status: 400, headers: NO_STORE_SECURITY_HEADERS }
+                ),
+            };
+        }
+        return { ok: true, data: parsed as T };
+    } catch {
+        return {
+            ok: false,
+            response: NextResponse.json(
+                { error: 'Corps JSON malformé.' },
+                { status: 400, headers: NO_STORE_SECURITY_HEADERS }
+            ),
+        };
+    }
+}
+
 // ============================================================================
 // Rate Limiter borné en mémoire (anti-spam / anti-DoS)
 // ============================================================================

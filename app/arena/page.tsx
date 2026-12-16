@@ -106,10 +106,22 @@ export default function ConquestArenaHubPage() {
         if (!supabaseReady) return;
         let cancelled = false;
 
+        type ArenaDecksFallback = {
+            viewerProfile?: PlayerProfile | null;
+            catalogCards?: MarvelCard[];
+            decks?: ArenaDeck[];
+            ownedCollection?: Array<{ card: MarvelCard }>;
+        };
+
         Promise.all([
-            fetch('/api/arena/decks', { cache: 'no-store' }).then((r) =>
-                r.json()
-            ),
+            fetch('/api/arena/decks', { cache: 'no-store' })
+                .then(
+                    (r) =>
+                        (r.ok
+                            ? r.json()
+                            : {}) as Promise<ArenaDecksFallback>
+                )
+                .catch((): ArenaDecksFallback => ({})),
             fetch('/api/arena/matches?list=open', { cache: 'no-store' })
                 .then((r) => (r.ok ? r.json() : { openRooms: [] }))
                 .catch(() => ({ openRooms: [] })),

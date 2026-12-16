@@ -11,6 +11,7 @@ import {
     checkRateLimit,
     getClientIp,
     isValidUuid,
+    NO_STORE_SECURITY_HEADERS,
     rateLimitResponse,
 } from '@/lib/security';
 import {
@@ -37,9 +38,7 @@ interface RawUserCardRow {
     quantity: number;
 }
 
-const NO_STORE_HEADERS = {
-    'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
-};
+const NO_STORE_HEADERS = NO_STORE_SECURITY_HEADERS;
 
 interface PublicProfileDirectoryRow {
     id: string;
@@ -202,24 +201,27 @@ export async function GET(request: NextRequest) {
 
         if (!isSupabaseConfigured()) {
             return NextResponse.json(
-                {
-                    configured: false,
-                    players: [],
-                    catalogCards: [],
-                    totalCatalogCount: 0,
-                    viewerId: null,
-                    viewerProfile: null,
-                    viewerInventory: [],
-                },
-                { headers: NO_STORE_HEADERS }
+                { error: 'Service indisponible.' },
+                { status: 503, headers: NO_STORE_HEADERS }
             );
         }
 
         const serverClient = await createServerSupabaseClient();
         const {
             data: { user },
+            error: authErr,
         } = await serverClient.auth.getUser();
-        const viewerId = user?.id ?? null;
+
+        if (authErr || !user) {
+            return NextResponse.json(
+                {
+                    error: 'Authentification requise pour consulter l’annuaire des agents.',
+                },
+                { status: 401, headers: NO_STORE_HEADERS }
+            );
+        }
+
+        const viewerId = user.id;
 
         const serviceRoleReady = hasServiceRoleKey();
         const db: SupabaseClient = serviceRoleReady
@@ -234,17 +236,15 @@ export async function GET(request: NextRequest) {
         const viewerOwnedMap = new Map<number, number>();
         let viewerInventory: PublicPlayerInventoryItem[] = [];
 
-        if (viewerId) {
-            const [{ data: prof }, rawViewerCards] = await Promise.all([
-                db.from('profiles').select('*').eq('id', viewerId).single(),
-                fetchSingleUserCards(db, viewerId),
-            ]);
+        const [{ data: prof }, rawViewerCards] = await Promise.all([
+            db.from('profiles').select('*').eq('id', viewerId).single(),
+            fetchSingleUserCards(db, viewerId),
+        ]);
 
-            if (prof) viewerProfile = prof as PlayerProfile;
-            viewerInventory = deduplicateInventoryItems(rawViewerCards, cardMap);
-            for (const item of viewerInventory) {
-                viewerOwnedMap.set(item.cardId, item.quantity);
-            }
+        if (prof) viewerProfile = prof as PlayerProfile;
+        viewerInventory = deduplicateInventoryItems(rawViewerCards, cardMap);
+        for (const item of viewerInventory) {
+            viewerOwnedMap.set(item.cardId, item.quantity);
         }
 
         // Helper RGPD Art. 21 : liste des utilisateurs ayant choisi de masquer leur profil dans l'annuaire public (cachée 45 s)

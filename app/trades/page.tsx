@@ -145,6 +145,7 @@ export default function TradesPage() {
     } | null>(null);
 
     const [zoomedCard, setZoomedCard] = useState<MarvelCard | null>(null);
+    const [authRequired, setAuthRequired] = useState(false);
     const [composerSession, setComposerSession] = useState<{
         open: boolean;
         key: number;
@@ -164,6 +165,22 @@ export default function TradesPage() {
                 fetch('/api/trades', { cache: 'no-store' }),
                 fetch('/api/players', { cache: 'no-store' }),
             ]);
+
+            if (tradesRes.status === 401) {
+                setAuthRequired(true);
+                setViewerId(null);
+                setViewerProfile(null);
+                setViewerInventory([]);
+                setPendingTrades([]);
+                setHistoryTrades([]);
+                setAvailablePlayers([]);
+                return;
+            }
+
+            setAuthRequired(false);
+            if (!tradesRes.ok) {
+                return;
+            }
 
             const tradesData = (await tradesRes.json()) as {
                 configured?: boolean;
@@ -747,6 +764,24 @@ export default function TradesPage() {
                                 className="h-56 animate-pulse rounded-2xl border border-white/10 bg-white/[0.03]"
                             />
                         ))}
+                    </div>
+                ) : authRequired ? (
+                    <div className="surface-vault rounded-2xl border-2 border-emerald-500/35 p-10 text-center space-y-4">
+                        <ArrowLeftRight className="mx-auto h-10 w-10 text-[#4ade80]" />
+                        <h2 className="font-comic-display text-2xl font-black uppercase tracking-wide text-white">
+                            Connexion requise — Bourse S.H.I.E.L.D.
+                        </h2>
+                        <p className="mx-auto max-w-md text-xs sm:text-sm text-zinc-300">
+                            Pour protéger la confidentialité des échanges et des
+                            agents, l’accès au Marché Global et aux offres
+                            directes est réservé aux joueurs connectés.
+                        </p>
+                        <Link
+                            href="/login"
+                            className="mt-2 inline-flex items-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#22c55e] hover:brightness-110 px-6 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] transition"
+                        >
+                            <span>Se connecter</span>
+                        </Link>
                     </div>
                 ) : displayedTrades.length === 0 ? (
                     <div className="surface-vault rounded-2xl border border-white/10 p-12 text-center space-y-3">

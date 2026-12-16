@@ -13,6 +13,7 @@ import {
     checkRateLimit,
     isValidUuid,
     rateLimitResponse,
+    readJsonBodyWithLimit,
     withResourceLock,
 } from '@/lib/security';
 import { countCardOccurrences } from '@/lib/trade-helpers';
@@ -262,12 +263,14 @@ export async function POST(
 
         if (!isSupabaseConfigured() || !hasServiceRoleKey()) {
             return NextResponse.json(
-                { error: 'Supabase non configuré.' },
+                { error: 'Service indisponible.' },
                 { status: 503 }
             );
         }
 
-        const body = await request.json().catch(() => ({}));
+        const parsedBody = await readJsonBodyWithLimit(request, 2_048);
+        if (!parsedBody.ok) return parsedBody.response;
+        const body = parsedBody.data;
         const action = body.action as 'accept' | 'decline' | 'cancel';
 
         if (!['accept', 'decline', 'cancel'].includes(action)) {

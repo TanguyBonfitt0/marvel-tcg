@@ -9,8 +9,11 @@ import { fetchLiveCatalogCards } from '@/lib/server-cards';
 import {
     assertSameOrigin,
     checkRateLimit,
+    getClientIp,
     isValidRoomCode,
+    NO_STORE_SECURITY_HEADERS,
     rateLimitResponse,
+    readJsonBodyWithLimit,
     withResourceLock,
 } from '@/lib/security';
 import { deduplicateInventoryItems } from '@/lib/trade-helpers';
@@ -32,16 +35,20 @@ import { MarvelCard, MatchSideKey, PlayableCamp } from '@/types/tcg';
 
 export const dynamic = 'force-dynamic';
 
-const NO_STORE_HEADERS = {
-    'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
-};
+const NO_STORE_HEADERS = NO_STORE_SECURITY_HEADERS;
 
 export async function GET(request: NextRequest) {
     try {
+        const ip = getClientIp(request);
+        const ipRate = checkRateLimit('arena-match-ip', ip, 120, 60_000);
+        if (!ipRate.allowed) {
+            return rateLimitResponse(ipRate.retryAfterSeconds);
+        }
+
         if (!isSupabaseConfigured() || !hasServiceRoleKey()) {
             return NextResponse.json(
-                { configured: false, openRooms: [], match: null },
-                { headers: NO_STORE_HEADERS }
+                { error: 'Service PvP indisponible.' },
+                { status: 503, headers: NO_STORE_HEADERS }
             );
         }
 
@@ -76,7 +83,9 @@ export async function GET(request: NextRequest) {
 
         if (!code || !isValidRoomCode(code)) {
             return NextResponse.json(
-                { error: 'Code de salon manquant ou invalide (4 caractères alphanumériques).' },
+                {
+                    error: 'Code de salon manquant ou invalide (4 caractères alphanumériques).',
+                },
                 { status: 400, headers: NO_STORE_HEADERS }
             );
         }
@@ -93,8 +102,39 @@ export async function GET(request: NextRequest) {
             room.playerA.playerId === user.id
                 ? 'playerA'
                 : room.playerB?.playerId === user.id
-                ? 'playerB'
-                : null;
+                  ? 'playerB'
+                  : null;
+
+        // Protection anti-espionnage / anti-énumération :
+        // Un joueur extérieur ne peut JAMAIS lire l'état d'un salon privé ou d'un match déjà lancé
+        if (!viewerSide) {
+            const probeRate = checkRateLimit(
+                'arena-room-probe',
+                user.id,
+                20,
+                60_000
+            );
+            if (!probeRate.allowed) {
+                return rateLimitResponse(probeRate.retryAfterSeconds);
+            }
+
+            if (room.status === 'waiting_opponent') {
+                return NextResponse.json(
+                    {
+                        configured: true,
+                        viewerSide: null,
+                        joinable: true,
+                        match: null,
+                    },
+                    { headers: NO_STORE_HEADERS }
+                );
+            }
+
+            return NextResponse.json(
+                { error: 'Accès refusé : tu ne participes pas à ce match.' },
+                { status: 403, headers: NO_STORE_HEADERS }
+            );
+        }
 
         return NextResponse.json(
             {
@@ -121,13 +161,15 @@ export async function POST(request: Request) {
         if (!isSupabaseConfigured() || !hasServiceRoleKey()) {
             return NextResponse.json(
                 {
-                    error: 'Clé serveur SUPABASE_SERVICE_ROLE_KEY requise pour le mode PvP en ligne.',
+                    error: 'Service PvP temporairement indisponible.',
                 },
                 { status: 503 }
             );
         }
 
-        const body = await request.json().catch(() => ({}));
+        const parsedBody = await readJsonBodyWithLimit(request, 16_384);
+        if (!parsedBody.ok) return parsedBody.response;
+        const body = parsedBody.data;
         const action = body.action as 'create' | 'join' | 'submit_turn';
 
         const supabase = await createServerSupabaseClient();
@@ -146,6 +188,18 @@ export async function POST(request: Request) {
         const rate = checkRateLimit('arena-match-write', user.id, 40, 60_000);
         if (!rate.allowed) {
             return rateLimitResponse(rate.retryAfterSeconds);
+        }
+
+        if (action === 'join') {
+            const joinRate = checkRateLimit(
+                'arena-match-join',
+                user.id,
+                15,
+                60_000
+            );
+            if (!joinRate.allowed) {
+                return rateLimitResponse(joinRate.retryAfterSeconds);
+            }
         }
 
         const admin = createAdminSupabaseClient();
