@@ -85,3 +85,50 @@ BEGIN
         EXECUTE 'REVOKE ALL ON public.arena_matches FROM anon, authenticated';
     END IF;
 END $$;
+
+-- 6. Contraintes d'intégrité PostgreSQL (impossible d'avoir des crédits ou quantités négatifs)
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'profiles_credits_non_negative'
+    ) THEN
+        ALTER TABLE public.profiles
+            ADD CONSTRAINT profiles_credits_non_negative CHECK (credits >= 0);
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'user_cards_quantity_non_negative'
+    ) THEN
+        ALTER TABLE public.user_cards
+            ADD CONSTRAINT user_cards_quantity_non_negative CHECK (quantity >= 0);
+    END IF;
+END $$;
+
+-- 7. Verrouillage absolu des buckets Storage privés contre `anon` et `authenticated`
+--    (seul `service_role` sur le serveur Next.js peut lire/écrire ces buckets)
+DO $$
+BEGIN
+    DROP POLICY IF EXISTS "marvel_tcg_private_buckets_deny_all" ON storage.objects;
+    CREATE POLICY "marvel_tcg_private_buckets_deny_all"
+        ON storage.objects
+        AS RESTRICTIVE
+        FOR ALL
+        TO anon, authenticated
+        USING (
+            bucket_id NOT IN (
+                'marvel-tcg-security',
+                'marvel-tcg-trades',
+                'marvel-tcg-arena',
+                'marvel-tcg-showcases'
+            )
+        )
+        WITH CHECK (
+            bucket_id NOT IN (
+                'marvel-tcg-security',
+                'marvel-tcg-trades',
+                'marvel-tcg-arena',
+                'marvel-tcg-showcases'
+            )
+        );
+END $$;
+

@@ -419,10 +419,52 @@ export const DEMO_SHOWCASE_CARDS: MarvelCard[] = [
     },
 ];
 
+/**
+ * Génère un flottant cryptographiquement sûr dans [0, 1[ (Web Crypto CSPRNG, Node & navigateur).
+ */
+function secureRandomFloat(): number {
+    if (
+        typeof globalThis !== 'undefined' &&
+        globalThis.crypto &&
+        typeof globalThis.crypto.getRandomValues === 'function'
+    ) {
+        const buf = new Uint32Array(2);
+        globalThis.crypto.getRandomValues(buf);
+        // 53 bits d'entropie (précision IEEE 754 complète)
+        const hi = buf[0] >>> 5; // 27 bits
+        const lo = buf[1] >>> 6; // 26 bits
+        return (hi * 67108864 + lo) / 9007199254740992;
+    }
+    return Math.random();
+}
+
+/**
+ * Génère un entier uniforme sans biais modulo dans [0, maxExclusive[ via CSPRNG.
+ */
+function secureRandomInt(maxExclusive: number): number {
+    if (maxExclusive <= 1) return 0;
+    if (
+        typeof globalThis !== 'undefined' &&
+        globalThis.crypto &&
+        typeof globalThis.crypto.getRandomValues === 'function'
+    ) {
+        const maxUint32 = 0x100000000;
+        const limit = maxUint32 - (maxUint32 % maxExclusive);
+        const buf = new Uint32Array(1);
+        let value = 0;
+        do {
+            globalThis.crypto.getRandomValues(buf);
+            value = buf[0];
+        } while (value >= limit);
+        return value % maxExclusive;
+    }
+    return Math.floor(Math.random() * maxExclusive);
+}
+
 export function rollRarity(weights: Record<CardRarity, number>): CardRarity {
     const entries = Object.entries(weights) as [CardRarity, number][];
     const total = entries.reduce((sum, [, weight]) => sum + weight, 0);
-    let random = Math.random() * total;
+    let random = secureRandomFloat() * total;
 
     for (const [rarity, weight] of entries) {
         if (random < weight) return rarity;
@@ -468,7 +510,7 @@ export function drawCardsFromPool(
                 pool = normalizedAll;
             }
 
-            const chosen = pool[Math.floor(Math.random() * pool.length)];
+            const chosen = pool[secureRandomInt(pool.length)];
             drawn.push(chosen);
         }
     }

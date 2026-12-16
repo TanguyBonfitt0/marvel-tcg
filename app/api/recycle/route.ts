@@ -124,12 +124,20 @@ export async function POST(request: Request) {
             return rateLimitResponse(rate.retryAfterSeconds);
         }
 
-        const admin = hasServiceRoleKey()
-            ? createAdminSupabaseClient()
-            : supabase;
+        const useServiceRole = hasServiceRoleKey();
+        if (!useServiceRole && process.env.NODE_ENV === 'production') {
+            return NextResponse.json(
+                {
+                    error: 'Service de forge temporairement indisponible (clé serveur requise).',
+                },
+                { status: 503 }
+            );
+        }
+
+        const admin = useServiceRole ? createAdminSupabaseClient() : supabase;
 
         return await withResourceLock(`economy:${user.id}`, async () => {
-            if (hasServiceRoleKey()) {
+            if (useServiceRole) {
                 await repairDuplicateCardsInSupabase(admin);
             }
 

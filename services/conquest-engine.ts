@@ -523,9 +523,27 @@ function makeEmptyLocation(
 
 export function generateRoomCode(): string {
     const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // Sans I ni O pour éviter toute confusion visuelle
+    const len = alphabet.length;
     let code = '';
+    if (
+        typeof globalThis !== 'undefined' &&
+        globalThis.crypto &&
+        typeof globalThis.crypto.getRandomValues === 'function'
+    ) {
+        const limit = 256 - (256 % len);
+        const buf = new Uint8Array(1);
+        for (let i = 0; i < 4; i++) {
+            let v = 0;
+            do {
+                globalThis.crypto.getRandomValues(buf);
+                v = buf[0];
+            } while (v >= limit);
+            code += alphabet[v % len];
+        }
+        return code;
+    }
     for (let i = 0; i < 4; i++) {
-        code += alphabet[Math.floor(Math.random() * alphabet.length)];
+        code += alphabet[Math.floor(Math.random() * len)];
     }
     return code;
 }

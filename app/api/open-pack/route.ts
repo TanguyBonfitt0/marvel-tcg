@@ -8,6 +8,10 @@ import {
 import { fetchLiveCatalogCards } from '@/lib/server-cards';
 import { getServerDoomsdayStatus } from '@/lib/doomsday-server';
 import {
+    hasClaimedFreeIncursion,
+    tryClaimFreeIncursionAtomically,
+} from '@/lib/incursion-claim-store';
+import {
     assertSameOrigin,
     checkRateLimit,
     rateLimitResponse,
@@ -34,6 +38,13 @@ export async function POST(request: Request) {
         if (!packType || !PACK_DEFINITIONS[packType]) {
             return NextResponse.json(
                 { error: 'Type de booster invalide.' },
+                { status: 400 }
+            );
+        }
+
+        if (!Number.isInteger(requestedCount) || requestedCount < 1) {
+            return NextResponse.json(
+                { error: 'Quantité de boosters invalide.' },
                 { status: 400 }
             );
         }
@@ -87,6 +98,15 @@ export async function POST(request: Request) {
         }
 
         const useServiceRole = hasServiceRoleKey();
+        if (!useServiceRole && process.env.NODE_ENV === 'production') {
+            return NextResponse.json(
+                {
+                    error: 'Service économique temporairement indisponible (clé serveur requise).',
+                },
+                { status: 503 }
+            );
+        }
+
         const admin = useServiceRole ? createAdminSupabaseClient() : supabase;
         const packDef = PACK_DEFINITIONS[packType];
 
@@ -97,14 +117,18 @@ export async function POST(request: Request) {
             !doomsdayStatus.isRealLive &&
             doomsdayStatus.isPreview
         ) {
-            const [{ data: profile }, { cards: poolCards }] = await Promise.all([
-                admin
-                    .from('profiles')
-                    .select('credits, last_free_pack')
-                    .eq('id', user.id)
-                    .single(),
-                fetchLiveCatalogCards(admin, { includeUnreleased: true }),
-            ]);
+            const [{ data: profile }, { cards: poolCards }, alreadyClaimed] =
+                await Promise.all([
+                    admin
+                        .from('profiles')
+                        .select('credits, last_free_pack')
+                        .eq('id', user.id)
+                        .single(),
+                    fetchLiveCatalogCards(admin, { includeUnreleased: true }),
+                    useServiceRole
+                        ? hasClaimedFreeIncursion(admin, user).catch(() => true)
+                        : Promise.resolve(true),
+                ]);
 
             const simulatedCards: OpenedCardResult[] = drawCardsFromPool(
                 poolCards,
@@ -116,7 +140,6 @@ export async function POST(request: Request) {
                 isNew: true,
             }));
 
-            const meta = (user.user_metadata || {}) as Record<string, unknown>;
             return NextResponse.json({
                 simulated: true,
                 packType,
@@ -124,9 +147,7 @@ export async function POST(request: Request) {
                 cards: simulatedCards,
                 credits: profile?.credits ?? 0,
                 lastFreePack: profile?.last_free_pack ?? null,
-                incursionFreeAvailable: !Boolean(
-                    meta.incursion_free_claimed_at
-                ),
+                incursionFreeAvailable: !alreadyClaimed,
             });
         }
 
@@ -223,53 +244,37 @@ export async function POST(request: Request) {
                 }
             } else {
                 // Pour le Booster Incursion Doomsday : le 1er est OFFERT (0 CR), puis 1 500 CR
+                // Verrou triple-couche infalsifiable (Storage privé upsert:false + HMAC email + app_metadata)
                 let isFirstIncursionFree = false;
-                if (packType === 'incursion') {
-                    let currentMeta = (user.user_metadata || {}) as Record<
-                        string,
-                        unknown
-                    >;
-                    if (useServiceRole) {
-                        const { data: freshData } =
-                            await admin.auth.admin.getUserById(user.id);
-                        if (freshData?.user?.user_metadata) {
-                            currentMeta = freshData.user
-                                .user_metadata as Record<string, unknown>;
-                        }
-                    }
-
-                    if (!currentMeta.incursion_free_claimed_at) {
+                if (packType === 'incursion' && useServiceRole) {
+                    const claimResult = await tryClaimFreeIncursionAtomically(
+                        admin,
+                        user
+                    );
+                    if (claimResult.claimed) {
                         isFirstIncursionFree = true;
-                        const nextMeta = {
-                            ...currentMeta,
-                            incursion_free_claimed_at: new Date().toISOString(),
-                        };
-                        const { error: claimErr } = useServiceRole
-                            ? await admin.auth.admin.updateUserById(user.id, {
-                                  user_metadata: nextMeta,
-                              })
-                            : await supabase.auth.updateUser({
-                                  data: nextMeta,
-                              });
-                        if (claimErr) throw claimErr;
                         usedFreeIncursionOffer = true;
                     }
                 }
 
                 if (!isFirstIncursionFree) {
-                    if (profile.credits < packDef.cost) {
+                    const currentCredits = Number(profile.credits);
+                    if (
+                        !Number.isFinite(currentCredits) ||
+                        currentCredits < packDef.cost
+                    ) {
                         return NextResponse.json(
                             { error: 'Crédits S.H.I.E.L.D. insuffisants.' },
                             { status: 400 }
                         );
                     }
-                    updatedCredits = profile.credits - packDef.cost;
+                    updatedCredits = currentCredits - packDef.cost;
 
                     const { data: casPaidRow, error: casPaidErr } = await admin
                         .from('profiles')
                         .update({ credits: updatedCredits })
                         .eq('id', user.id)
-                        .eq('credits', profile.credits)
+                        .eq('credits', currentCredits)
                         .gte('credits', packDef.cost)
                         .select('id, credits')
                         .maybeSingle();

@@ -55,38 +55,72 @@ export function getClientIp(request: Request): string {
 }
 
 /**
- * Protection CSRF / Cross-Site Request Forgery sur les mutations (POST/PATCH/DELETE).
- * Si l'en-tête Origin est présent, il doit correspondre à l'hôte du serveur.
+ * Protection CSRF stricte (défense en profondeur) sur les mutations (POST/PATCH/PUT/DELETE) :
+ * 1. Rejette toute requête cross-site signalée par `Sec-Fetch-Site`
+ * 2. Exige un en-tête `Origin` ou `Referer` correspondant exactement à l'hôte du serveur
  */
 export function assertSameOrigin(request: Request): NextResponse | null {
-    const originHeader = request.headers.get('origin');
-    if (!originHeader) {
-        return null;
+    const fetchSite = request.headers.get('sec-fetch-site')?.trim().toLowerCase();
+    if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
+        return NextResponse.json(
+            { error: 'Requête cross-site refusée (protection CSRF).' },
+            { status: 403 }
+        );
     }
 
     const hostHeader =
         request.headers.get('x-forwarded-host') || request.headers.get('host');
     if (!hostHeader) {
-        return null;
-    }
-
-    try {
-        const originUrl = new URL(originHeader);
-        const expectedHost = hostHeader.split(',')[0].trim().toLowerCase();
-        if (originUrl.host.toLowerCase() !== expectedHost) {
-            return NextResponse.json(
-                { error: 'Requête cross-origin refusée (protection CSRF).' },
-                { status: 403 }
-            );
-        }
-    } catch {
         return NextResponse.json(
-            { error: 'En-tête Origin invalide.' },
+            { error: 'En-tête Host manquant (protection CSRF).' },
             { status: 403 }
         );
     }
 
-    return null;
+    const expectedHost = hostHeader.split(',')[0].trim().toLowerCase();
+    const originHeader = request.headers.get('origin');
+    const refererHeader = request.headers.get('referer');
+
+    if (originHeader) {
+        try {
+            const originUrl = new URL(originHeader);
+            if (originUrl.host.toLowerCase() !== expectedHost) {
+                return NextResponse.json(
+                    { error: 'Requête cross-origin refusée (protection CSRF).' },
+                    { status: 403 }
+                );
+            }
+            return null;
+        } catch {
+            return NextResponse.json(
+                { error: 'En-tête Origin invalide.' },
+                { status: 403 }
+            );
+        }
+    }
+
+    if (refererHeader) {
+        try {
+            const refererUrl = new URL(refererHeader);
+            if (refererUrl.host.toLowerCase() !== expectedHost) {
+                return NextResponse.json(
+                    { error: 'En-tête Referer cross-origin refusé (protection CSRF).' },
+                    { status: 403 }
+                );
+            }
+            return null;
+        } catch {
+            return NextResponse.json(
+                { error: 'En-tête Referer invalide.' },
+                { status: 403 }
+            );
+        }
+    }
+
+    return NextResponse.json(
+        { error: 'Origine de requête requise (protection CSRF).' },
+        { status: 403 }
+    );
 }
 
 // ============================================================================

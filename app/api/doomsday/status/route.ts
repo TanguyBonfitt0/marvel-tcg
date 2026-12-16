@@ -1,6 +1,11 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { getServerDoomsdayStatus } from '@/lib/doomsday-server';
+import { hasClaimedFreeIncursion } from '@/lib/incursion-claim-store';
+import {
+    createAdminSupabaseClient,
+    hasServiceRoleKey,
+} from '@/lib/supabase/admin';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
@@ -10,25 +15,34 @@ export async function GET() {
     const cookieStore = await cookies();
     const status = getServerDoomsdayStatus(cookieStore);
 
-    let incursionFreeAvailable = true;
+    let incursionFreeAvailable = false;
     if (isSupabaseConfigured()) {
         try {
             const supabase = await createServerSupabaseClient();
             const {
                 data: { user },
             } = await supabase.auth.getUser();
-            if (user) {
-                const meta = (user.user_metadata || {}) as Record<
-                    string,
-                    unknown
-                >;
-                incursionFreeAvailable = !Boolean(
-                    meta.incursion_free_claimed_at
+            if (!user) {
+                // Visiteur non connecté : afficher l'offre promotionnelle sur l'interface
+                incursionFreeAvailable = true;
+            } else if (hasServiceRoleKey()) {
+                const admin = createAdminSupabaseClient();
+                const alreadyClaimed = await hasClaimedFreeIncursion(
+                    admin,
+                    user
                 );
+                incursionFreeAvailable = !alreadyClaimed;
+            } else {
+                // Fail-closed : jamais d'offre gratuite sans clé serveur vérifiable
+                incursionFreeAvailable = false;
             }
         } catch {
-            // Repli silencieux si session absente
+            // Fail-closed en cas d'erreur de lecture sécurité
+            incursionFreeAvailable = false;
         }
+    } else {
+        // Mode démo locale hors-ligne sans Supabase
+        incursionFreeAvailable = true;
     }
 
     return NextResponse.json(

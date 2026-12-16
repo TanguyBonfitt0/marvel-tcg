@@ -123,44 +123,85 @@ async function downloadFolderOffers(
         );
 }
 
-export async function listStoredTrades(admin: SupabaseClient): Promise<{
+const TRADES_LIST_CACHE_TTL_MS = 20_000;
+
+interface TradesListSnapshot {
     pending: TradeOffer[];
     history: TradeOffer[];
-}> {
-    if (await hasNativeTradesTable(admin)) {
-        const [{ data: pendingRows }, { data: historyRows }] =
-            await Promise.all([
-                admin
-                    .from('trades')
-                    .select('*')
-                    .eq('status', 'pending')
-                    .order('created_at', { ascending: false })
-                    .limit(100),
-                admin
-                    .from('trades')
-                    .select('*')
-                    .neq('status', 'pending')
-                    .order('resolved_at', { ascending: false })
-                    .limit(60),
-            ]);
+}
 
-        return {
-            pending: ((pendingRows as SqlTradeRow[]) || []).map(
-                mapSqlRowToOffer
-            ),
-            history: ((historyRows as SqlTradeRow[]) || []).map(
-                mapSqlRowToOffer
-            ),
-        };
+let cachedTradesList: {
+    data: TradesListSnapshot;
+    expiresAt: number;
+} | null = null;
+let tradesListInflight: Promise<TradesListSnapshot> | null = null;
+
+export function invalidateTradesListCache(): void {
+    cachedTradesList = null;
+}
+
+export async function listStoredTrades(
+    admin: SupabaseClient
+): Promise<TradesListSnapshot> {
+    const now = Date.now();
+    if (cachedTradesList && cachedTradesList.expiresAt > now) {
+        return cachedTradesList.data;
     }
 
-    await ensureTradesBucket(admin);
-    const [pending, history] = await Promise.all([
-        downloadFolderOffers(admin, 'pending', 100),
-        downloadFolderOffers(admin, 'history', 50),
-    ]);
+    if (tradesListInflight) {
+        return tradesListInflight;
+    }
 
-    return { pending, history };
+    const loadPromise = (async (): Promise<TradesListSnapshot> => {
+        if (await hasNativeTradesTable(admin)) {
+            const [{ data: pendingRows }, { data: historyRows }] =
+                await Promise.all([
+                    admin
+                        .from('trades')
+                        .select('*')
+                        .eq('status', 'pending')
+                        .order('created_at', { ascending: false })
+                        .limit(100),
+                    admin
+                        .from('trades')
+                        .select('*')
+                        .neq('status', 'pending')
+                        .order('resolved_at', { ascending: false })
+                        .limit(60),
+                ]);
+
+            return {
+                pending: ((pendingRows as SqlTradeRow[]) || []).map(
+                    mapSqlRowToOffer
+                ),
+                history: ((historyRows as SqlTradeRow[]) || []).map(
+                    mapSqlRowToOffer
+                ),
+            };
+        }
+
+        await ensureTradesBucket(admin);
+        const [pending, history] = await Promise.all([
+            downloadFolderOffers(admin, 'pending', 100),
+            downloadFolderOffers(admin, 'history', 50),
+        ]);
+
+        return { pending, history };
+    })();
+
+    tradesListInflight = loadPromise;
+    try {
+        const result = await loadPromise;
+        cachedTradesList = {
+            data: result,
+            expiresAt: Date.now() + TRADES_LIST_CACHE_TTL_MS,
+        };
+        return result;
+    } finally {
+        if (tradesListInflight === loadPromise) {
+            tradesListInflight = null;
+        }
+    }
 }
 
 export async function getPendingTradeById(
@@ -220,6 +261,7 @@ export async function createTradeRecord(
             accepted_by_username: offer.acceptedByUsername,
         });
         if (error) throw error;
+        invalidateTradesListCache();
         return;
     }
 
@@ -233,6 +275,7 @@ export async function createTradeRecord(
         });
 
     if (error) throw error;
+    invalidateTradesListCache();
 }
 
 /**
@@ -264,6 +307,7 @@ export async function claimPendingTradeRecord(
             .maybeSingle();
 
         if (error) throw error;
+        if (data) invalidateTradesListCache();
         return Boolean(data);
     }
 
@@ -298,6 +342,7 @@ export async function claimPendingTradeRecord(
         console.warn('Avertissement suppression offre pending:', removeErr);
     }
 
+    invalidateTradesListCache();
     return true;
 }
 
@@ -320,6 +365,7 @@ export async function revertClaimedTradeRecord(
                 accepted_by_username: null,
             })
             .eq('id', originalPendingOffer.id);
+        invalidateTradesListCache();
         return;
     }
 
@@ -337,6 +383,7 @@ export async function revertClaimedTradeRecord(
     await admin.storage
         .from(TRADES_BUCKET)
         .remove([`history/${originalPendingOffer.id}.json`]);
+    invalidateTradesListCache();
 }
 
 export async function resolveTradeRecord(
@@ -358,6 +405,7 @@ export async function resolveTradeRecord(
             })
             .eq('id', offer.id);
         if (error) throw error;
+        invalidateTradesListCache();
         return;
     }
 
@@ -380,4 +428,5 @@ export async function resolveTradeRecord(
     if (removeErr) {
         console.warn('Avertissement suppression offre pending:', removeErr);
     }
+    invalidateTradesListCache();
 }

@@ -147,8 +147,31 @@ export default function ShopPage() {
 
         async function fetchInitial() {
             try {
-                let loadedCards: MarvelCardType[] =
-                    (await getCatalogCardsCached()) ?? [];
+                // Parallélisation du chargement initial : catalogue + session en 1 seul aller-retour
+                const [cachedCatalog, authResult] = await Promise.all([
+                    getCatalogCardsCached(),
+                    supabase.auth.getUser(),
+                ]);
+
+                let loadedCards: MarvelCardType[] = cachedCatalog ?? [];
+                const user = authResult.data?.user ?? null;
+
+                // Si connecté, lancer immédiatement profil + inventaire en parallèle du éventuel fallback catalogue
+                const userBundlePromise = user
+                    ? Promise.all([
+                          supabase
+                              .from('profiles')
+                              .select('*')
+                              .eq('id', user.id)
+                              .single(),
+                          supabase
+                              .from('user_cards')
+                              .select('card_id')
+                              .eq('user_id', user.id)
+                              .gt('quantity', 0)
+                              .range(0, 4999),
+                      ])
+                    : null;
 
                 if (loadedCards.length === 0) {
                     const isUnlockedNow = isDoomsdayLiveAt(Date.now());
@@ -196,52 +219,35 @@ export default function ShopPage() {
                     )
                 );
 
-                const {
-                    data: { user },
-                } = await supabase.auth.getUser();
-
-                if (cancelled) return;
-                if (!user) {
+                if (!user || !userBundlePromise) {
                     setProfile(null);
                     setOwnedUniqueCount(0);
                     return;
                 }
 
-                const { data: prof } = await supabase
-                    .from('profiles')
-                    .select('*')
-                    .eq('id', user.id)
-                    .single();
+                const [{ data: prof }, { data: ownedRows }] =
+                    await userBundlePromise;
 
                 if (cancelled) return;
                 if (prof) setProfile(prof as PlayerProfile);
 
-                const { data: ownedRows } = await supabase
-                    .from('user_cards')
-                    .select('card_id')
-                    .eq('user_id', user.id)
-                    .gt('quantity', 0)
-                    .range(0, 4999);
-
-                if (!cancelled) {
-                    const uniqueIds = new Set<number>();
-                    for (const r of ownedRows || []) {
-                        if (
-                            r.card_id > PRE_DOOMSDAY_MAX_CARD_ID &&
-                            !validCardIds.has(r.card_id)
-                        ) {
-                            continue;
-                        }
-                        const resolvedId = remapDuplicateCardId(
-                            r.card_id,
-                            validCardIds
-                        );
-                        if (validCardIds.has(resolvedId)) {
-                            uniqueIds.add(resolvedId);
-                        }
+                const uniqueIds = new Set<number>();
+                for (const r of ownedRows || []) {
+                    if (
+                        r.card_id > PRE_DOOMSDAY_MAX_CARD_ID &&
+                        !validCardIds.has(r.card_id)
+                    ) {
+                        continue;
                     }
-                    setOwnedUniqueCount(uniqueIds.size);
+                    const resolvedId = remapDuplicateCardId(
+                        r.card_id,
+                        validCardIds
+                    );
+                    if (validCardIds.has(resolvedId)) {
+                        uniqueIds.add(resolvedId);
+                    }
                 }
+                setOwnedUniqueCount(uniqueIds.size);
             } catch {
                 // Mode hors-ligne gracieux si variables Supabase absentes
             } finally {

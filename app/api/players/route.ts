@@ -41,6 +41,24 @@ const NO_STORE_HEADERS = {
     'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
 };
 
+interface PublicProfileDirectoryRow {
+    id: string;
+    username: string;
+    created_at: string;
+}
+
+interface DirectorySnapshot {
+    profilesData: PublicProfileDirectoryRow[];
+    allUserCards: RawUserCardRow[];
+}
+
+const DIRECTORY_SNAPSHOT_TTL_MS = 20_000;
+let directorySnapshotCache: {
+    data: DirectorySnapshot;
+    expiresAt: number;
+} | null = null;
+let directorySnapshotInflight: Promise<DirectorySnapshot> | null = null;
+
 async function fetchAllPositiveUserCards(
     db: SupabaseClient
 ): Promise<RawUserCardRow[]> {
@@ -67,6 +85,70 @@ async function fetchAllPositiveUserCards(
     }
 
     return allRows;
+}
+
+async function fetchGlobalDirectorySnapshot(
+    db: SupabaseClient,
+    canCache: boolean
+): Promise<DirectorySnapshot> {
+    if (canCache) {
+        const now = Date.now();
+        if (
+            directorySnapshotCache &&
+            directorySnapshotCache.expiresAt > now
+        ) {
+            return directorySnapshotCache.data;
+        }
+        if (directorySnapshotInflight) {
+            return directorySnapshotInflight;
+        }
+    }
+
+    const loadPromise = (async (): Promise<DirectorySnapshot> => {
+        const [{ data: profilesData, error: profilesErr }, allUserCards] =
+            await Promise.all([
+                db
+                    .from('profiles')
+                    .select('id, username, created_at')
+                    .order('created_at', { ascending: true }),
+                fetchAllPositiveUserCards(db),
+            ]);
+
+        if (profilesErr) throw profilesErr;
+        const normalizedProfiles: PublicProfileDirectoryRow[] = (
+            (profilesData as Array<{
+                id: string;
+                username: string | null;
+                created_at: string;
+            }>) || []
+        ).map((row) => ({
+            id: row.id,
+            username: row.username || 'Agent',
+            created_at: row.created_at,
+        }));
+        return {
+            profilesData: normalizedProfiles,
+            allUserCards,
+        };
+    })();
+
+    if (!canCache) {
+        return loadPromise;
+    }
+
+    directorySnapshotInflight = loadPromise;
+    try {
+        const result = await loadPromise;
+        directorySnapshotCache = {
+            data: result,
+            expiresAt: Date.now() + DIRECTORY_SNAPSHOT_TTL_MS,
+        };
+        return result;
+    } finally {
+        if (directorySnapshotInflight === loadPromise) {
+            directorySnapshotInflight = null;
+        }
+    }
 }
 
 async function fetchSingleUserCards(
@@ -252,19 +334,11 @@ export async function GET(request: NextRequest) {
             );
         }
 
-        // 4. Mode annuaire global : tous les profils visibles + toutes leurs cartes débloquées
-        const [{ data: profilesData, error: profilesErr }, allUserCards] =
-            await Promise.all([
-                db
-                    .from('profiles')
-                    .select('id, username, created_at')
-                    .order('created_at', { ascending: true }),
-                fetchAllPositiveUserCards(db),
-            ]);
+        // 4. Mode annuaire global : tous les profils visibles + toutes leurs cartes débloquées (snapshot caché 20 s)
+        const { profilesData, allUserCards } =
+            await fetchGlobalDirectorySnapshot(db, serviceRoleReady);
 
-        if (profilesErr) throw profilesErr;
-
-        const visibleProfiles = (profilesData || []).filter(
+        const visibleProfiles = profilesData.filter(
             (prof) => !hiddenUserIds.has(prof.id) || prof.id === viewerId
         );
 

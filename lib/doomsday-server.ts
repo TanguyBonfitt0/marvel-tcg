@@ -9,35 +9,45 @@ import {
 } from '@/lib/doomsday-event';
 import { safeTimingEqual } from '@/lib/security';
 
-const DEFAULT_PREVIEW_SECRET = 'latveria-1612-doom';
+const DEV_FALLBACK_PREVIEW_SECRET = 'latveria-1612-doom';
 
 /**
  * Clé secrète strictement côté serveur (jamais exposée dans le bundle navigateur).
- * Surchargeable via la variable d'environnement `DOOMSDAY_PREVIEW_SECRET`.
+ * En production, `DOOMSDAY_PREVIEW_SECRET` doit être explicitement défini (aucun secret par défaut).
  */
 export function getDoomsdayPreviewSecret(): string {
-    return process.env.DOOMSDAY_PREVIEW_SECRET?.trim() || DEFAULT_PREVIEW_SECRET;
+    const envSecret = process.env.DOOMSDAY_PREVIEW_SECRET?.trim();
+    if (envSecret) return envSecret;
+    return process.env.NODE_ENV === 'production'
+        ? ''
+        : DEV_FALLBACK_PREVIEW_SECRET;
 }
 
 export function computeDoomsdayPreviewCookieToken(): string {
+    const secret = getDoomsdayPreviewSecret();
+    if (!secret) return '';
     return crypto
-        .createHmac('sha256', getDoomsdayPreviewSecret())
+        .createHmac('sha256', secret)
         .update('marvel-tcg-doomsday-preview-v1')
         .digest('hex');
 }
 
 export function verifyDoomsdayPreviewKey(candidate: string): boolean {
+    const secret = getDoomsdayPreviewSecret();
+    if (!secret) return false;
     const cleaned = candidate.trim();
     if (!cleaned) return false;
-    return safeTimingEqual(cleaned, getDoomsdayPreviewSecret());
+    return safeTimingEqual(cleaned, secret);
 }
 
 export function hasValidDoomsdayPreviewCookie(
     cookieStore: ReadonlyRequestCookies
 ): boolean {
+    const expected = computeDoomsdayPreviewCookieToken();
+    if (!expected) return false;
     const rawCookie = cookieStore.get(DOOMSDAY_PREVIEW_COOKIE)?.value;
     if (!rawCookie) return false;
-    return safeTimingEqual(rawCookie, computeDoomsdayPreviewCookieToken());
+    return safeTimingEqual(rawCookie, expected);
 }
 
 export function getServerDoomsdayStatus(

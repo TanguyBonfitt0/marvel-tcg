@@ -145,6 +145,14 @@ export async function PATCH(request: Request) {
                     { status: 400, headers: NO_STORE_HEADERS }
                 );
             }
+            if (!/^[\p{L}\p{N}_\- .]+$/u.test(cleaned)) {
+                return NextResponse.json(
+                    {
+                        error: 'Le nom de code ne peut contenir que des lettres, chiffres, espaces, tirets, points ou underscores.',
+                    },
+                    { status: 400, headers: NO_STORE_HEADERS }
+                );
+            }
             updatedUsername = cleaned;
             nextMeta.username = cleaned;
         }
@@ -159,7 +167,21 @@ export async function PATCH(request: Request) {
             nextMeta.rgpd_policy_version = RGPD_POLICY_VERSION;
         }
 
-        const db = hasServiceRoleKey() ? createAdminSupabaseClient() : supabase;
+        const useServiceRole = hasServiceRoleKey();
+        if (
+            updatedUsername &&
+            !useServiceRole &&
+            process.env.NODE_ENV === 'production'
+        ) {
+            return NextResponse.json(
+                {
+                    error: 'Service de mise à jour du profil indisponible (clé serveur requise).',
+                },
+                { status: 503, headers: NO_STORE_HEADERS }
+            );
+        }
+
+        const db = useServiceRole ? createAdminSupabaseClient() : supabase;
 
         if (updatedUsername) {
             const { error: profErr } = await db

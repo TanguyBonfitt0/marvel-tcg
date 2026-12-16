@@ -177,6 +177,7 @@ function ShowcaseStudioModalInner({
     );
     const [searchQuery, setSearchQuery] = useState('');
     const [rarityFilter, setRarityFilter] = useState<'all' | CardRarity>('all');
+    const [visibleLimit, setVisibleLimit] = useState(48);
 
     const layoutDef = SHOWCASE_LAYOUT_BY_ID[layout];
 
@@ -501,9 +502,10 @@ function ShowcaseStudioModalInner({
                                 <input
                                     type="text"
                                     value={searchQuery}
-                                    onChange={(e) =>
-                                        setSearchQuery(e.target.value)
-                                    }
+                                    onChange={(e) => {
+                                        setSearchQuery(e.target.value);
+                                        setVisibleLimit(48);
+                                    }}
                                     placeholder="Rechercher dans tes cartes débloquées…"
                                     className="w-full rounded-xl border border-white/10 bg-black/55 py-2 pl-9 pr-3 text-xs text-white placeholder-zinc-500 focus:border-[#4ade80] focus:outline-none"
                                 />
@@ -513,7 +515,10 @@ function ShowcaseStudioModalInner({
                                     <button
                                         key={rf.id}
                                         type="button"
-                                        onClick={() => setRarityFilter(rf.id)}
+                                        onClick={() => {
+                                            setRarityFilter(rf.id);
+                                            setVisibleLimit(48);
+                                        }}
                                         className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
                                             rarityFilter === rf.id
                                                 ? 'border-[#4ade80] bg-emerald-500/20 text-white'
@@ -543,96 +548,135 @@ function ShowcaseStudioModalInner({
                                 Aucune carte possédée ne correspond à ce filtre.
                             </div>
                         ) : (
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[340px] overflow-y-auto pr-1">
-                                {sortedOwnedCards.map((card) => {
-                                    const orderIdx = selectedCardIds.indexOf(
-                                        card.id
-                                    );
-                                    const isSelected = orderIdx !== -1;
-                                    const slotTag = isSelected
-                                        ? layoutDef.slotLabels[orderIdx] ||
-                                          `#${orderIdx + 1}`
-                                        : null;
-                                    const isFull =
-                                        !isSelected &&
-                                        selectedCardIds.length >=
-                                            layoutDef.maxCards &&
-                                        layoutDef.maxCards > 1;
-                                    const rarityMeta =
-                                        RARITY_METADATA[card.rarity];
-                                    const ovr = computeCardOvr(card);
+                            <div className="space-y-3">
+                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[340px] overflow-y-auto pr-1">
+                                    {sortedOwnedCards
+                                        .slice(0, visibleLimit)
+                                        .map((card) => {
+                                            const orderIdx =
+                                                selectedCardIds.indexOf(card.id);
+                                            const isSelected = orderIdx !== -1;
+                                            const slotTag = isSelected
+                                                ? layoutDef.slotLabels[
+                                                      orderIdx
+                                                  ] || `#${orderIdx + 1}`
+                                                : null;
+                                            const isFull =
+                                                !isSelected &&
+                                                selectedCardIds.length >=
+                                                    layoutDef.maxCards &&
+                                                layoutDef.maxCards > 1;
+                                            const rarityMeta =
+                                                RARITY_METADATA[card.rarity];
+                                            const ovr = computeCardOvr(card);
 
-                                    return (
-                                        <button
-                                            key={card.id}
-                                            type="button"
-                                            disabled={isFull}
-                                            onClick={() => toggleCard(card.id)}
-                                            className={`group relative flex flex-col overflow-hidden rounded-xl border-2 text-left transition ${
-                                                isSelected
-                                                    ? 'border-[#4ade80] bg-emerald-950/45 shadow-[0_0_20px_rgba(34,197,94,0.3)] cursor-pointer'
-                                                    : isFull
-                                                      ? 'border-white/5 bg-black/40 opacity-45 cursor-not-allowed'
-                                                      : 'border-white/10 bg-black/55 hover:border-white/30 cursor-pointer'
-                                            }`}
-                                        >
-                                            <div className="relative aspect-[3/4] w-full overflow-hidden bg-zinc-950">
-                                                {(() => {
-                                                    const resolvedImg =
-                                                        resolveMarvelCardImage(
-                                                            card.id,
-                                                            card.image_url
-                                                        );
-                                                    return resolvedImg ? (
-                                                        // eslint-disable-next-line @next/next/no-img-element
-                                                        <img
-                                                            src={resolvedImg}
-                                                            alt={card.name}
-                                                            loading="lazy"
-                                                            className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
-                                                        />
-                                                    ) : (
-                                                        <div className="flex h-full w-full items-center justify-center font-comic-display text-xs text-zinc-500">
-                                                            #{card.id}
-                                                        </div>
-                                                    );
-                                                })()}
-                                                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black via-black/75 to-transparent" />
+                                            return (
+                                                <button
+                                                    key={card.id}
+                                                    type="button"
+                                                    disabled={isFull}
+                                                    onClick={() =>
+                                                        toggleCard(card.id)
+                                                    }
+                                                    className={`group relative flex flex-col overflow-hidden rounded-xl border-2 text-left transition ${
+                                                        isSelected
+                                                            ? 'border-[#4ade80] bg-emerald-950/45 shadow-[0_0_20px_rgba(34,197,94,0.3)] cursor-pointer'
+                                                            : isFull
+                                                              ? 'border-white/5 bg-black/40 opacity-45 cursor-not-allowed'
+                                                              : 'border-white/10 bg-black/55 hover:border-white/30 cursor-pointer'
+                                                    }`}
+                                                >
+                                                    <div className="relative aspect-[3/4] w-full overflow-hidden bg-zinc-950">
+                                                        {(() => {
+                                                            const resolvedImg =
+                                                                resolveMarvelCardImage(
+                                                                    card.id,
+                                                                    card.image_url
+                                                                );
+                                                            return resolvedImg ? (
+                                                                // eslint-disable-next-line @next/next/no-img-element
+                                                                <img
+                                                                    src={
+                                                                        resolvedImg
+                                                                    }
+                                                                    alt={
+                                                                        card.name
+                                                                    }
+                                                                    loading="lazy"
+                                                                    decoding="async"
+                                                                    className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
+                                                                />
+                                                            ) : (
+                                                                <div className="flex h-full w-full items-center justify-center font-comic-display text-xs text-zinc-500">
+                                                                    #{card.id}
+                                                                </div>
+                                                            );
+                                                        })()}
+                                                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black via-black/75 to-transparent" />
 
-                                                {/* Badge OVR en haut à gauche */}
-                                                <span className="absolute left-1.5 top-1.5 rounded border border-black bg-black/80 px-1.5 py-0.5 font-mono text-[10px] font-black text-amber-300">
-                                                    {ovr}
-                                                </span>
-
-                                                {/* Badge position choisie */}
-                                                {slotTag && (
-                                                    <span className="absolute right-1.5 top-1.5 -skew-x-6 rounded-[3px] border-2 border-black bg-[#a3e635] px-1.5 py-0.5 font-comic-display text-[10px] font-black text-zinc-950 shadow-[2px_2px_0_#000]">
-                                                        {slotTag}
-                                                    </span>
-                                                )}
-
-                                                <div className="absolute inset-x-0 bottom-0 p-2">
-                                                    <div className="flex items-center gap-1">
-                                                        <span
-                                                            className={`h-1.5 w-1.5 rounded-full ${rarityMeta.dotColor}`}
-                                                        />
-                                                        <span
-                                                            className={`font-mono text-[9px] font-extrabold uppercase ${rarityMeta.colorText}`}
-                                                        >
-                                                            {rarityMeta.label}
+                                                        {/* Badge OVR en haut à gauche */}
+                                                        <span className="absolute left-1.5 top-1.5 rounded border border-black bg-black/80 px-1.5 py-0.5 font-mono text-[10px] font-black text-amber-300">
+                                                            {ovr}
                                                         </span>
+
+                                                        {/* Badge position choisie */}
+                                                        {slotTag && (
+                                                            <span className="absolute right-1.5 top-1.5 -skew-x-6 rounded-[3px] border-2 border-black bg-[#a3e635] px-1.5 py-0.5 font-comic-display text-[10px] font-black text-zinc-950 shadow-[2px_2px_0_#000]">
+                                                                {slotTag}
+                                                            </span>
+                                                        )}
+
+                                                        <div className="absolute inset-x-0 bottom-0 p-2">
+                                                            <div className="flex items-center gap-1">
+                                                                <span
+                                                                    className={`h-1.5 w-1.5 rounded-full ${rarityMeta.dotColor}`}
+                                                                />
+                                                                <span
+                                                                    className={`font-mono text-[9px] font-extrabold uppercase ${rarityMeta.colorText}`}
+                                                                >
+                                                                    {
+                                                                        rarityMeta.label
+                                                                    }
+                                                                </span>
+                                                            </div>
+                                                            <p className="truncate font-comic-display text-sm font-black tracking-wide text-white leading-tight">
+                                                                {card.name}
+                                                            </p>
+                                                            <p className="font-mono text-[9px] text-zinc-400">
+                                                                #
+                                                                {String(
+                                                                    card.id
+                                                                ).padStart(
+                                                                    3,
+                                                                    '0'
+                                                                )}
+                                                            </p>
+                                                        </div>
                                                     </div>
-                                                    <p className="truncate font-comic-display text-sm font-black tracking-wide text-white leading-tight">
-                                                        {card.name}
-                                                    </p>
-                                                    <p className="font-mono text-[9px] text-zinc-400">
-                                                        #{String(card.id).padStart(3, '0')}
-                                                    </p>
-                                                </div>
-                                            </div>
+                                                </button>
+                                            );
+                                        })}
+                                </div>
+                                {sortedOwnedCards.length > visibleLimit && (
+                                    <div className="flex justify-center">
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setVisibleLimit(
+                                                    (prev) => prev + 48
+                                                )
+                                            }
+                                            className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 hover:bg-emerald-500/20 px-4 py-2 text-xs font-bold text-emerald-200 transition cursor-pointer"
+                                        >
+                                            Afficher plus de cartes (
+                                            {Math.min(
+                                                visibleLimit,
+                                                sortedOwnedCards.length
+                                            )}
+                                            /{sortedOwnedCards.length})
                                         </button>
-                                    );
-                                })}
+                                    </div>
+                                )}
                             </div>
                         )}
                     </section>

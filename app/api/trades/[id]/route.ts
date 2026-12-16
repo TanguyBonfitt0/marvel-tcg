@@ -29,7 +29,145 @@ interface UserCardDbRow {
     quantity: number;
 }
 
-async function applyInventoryDeltas(
+class InventoryConflictError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'InventoryConflictError';
+    }
+}
+
+/**
+ * Phase 1 : Applique toutes les déductions (delta < 0) avec vérification CAS exacte
+ * sur `quantity` pour empêcher toute double-dépense multi-instances (ex: forge + échange simultanés).
+ * Retourne une fonction de rollback pour restaurer l'inventaire en cas d'échec de l'autre joueur.
+ */
+async function applyCasDeductions(
+    admin: SupabaseClient,
+    userId: string,
+    existingRows: UserCardDbRow[],
+    deltas: Map<number, number>
+): Promise<() => Promise<void>> {
+    const rowsByCardId = new Map<number, UserCardDbRow[]>();
+    for (const row of existingRows) {
+        const group = rowsByCardId.get(row.card_id) || [];
+        group.push(row);
+        rowsByCardId.set(row.card_id, group);
+    }
+
+    const rollbackSteps: Array<() => Promise<void>> = [];
+
+    const runRollback = async () => {
+        for (let i = rollbackSteps.length - 1; i >= 0; i--) {
+            await rollbackSteps[i]().catch(() => undefined);
+        }
+    };
+
+    try {
+        for (const [cardId, delta] of deltas.entries()) {
+            if (delta >= 0) continue;
+            const group = rowsByCardId.get(cardId) || [];
+            const currentTotal = group.reduce(
+                (sum, r) => sum + Math.max(0, r.quantity),
+                0
+            );
+            const nextQty = currentTotal + delta;
+
+            if (group.length === 0 || nextQty < 0) {
+                throw new InventoryConflictError(
+                    `Inventaire insuffisant pour transférer la carte #${cardId}.`
+                );
+            }
+
+            const [primaryRow, ...extraDuplicateRows] = group;
+
+            for (const extra of extraDuplicateRows) {
+                const { data: deletedExtra, error: extraErr } = await admin
+                    .from('user_cards')
+                    .delete()
+                    .eq('id', extra.id)
+                    .eq('user_id', userId)
+                    .eq('quantity', extra.quantity)
+                    .select('id')
+                    .maybeSingle();
+
+                if (extraErr) throw extraErr;
+                if (!deletedExtra) {
+                    throw new InventoryConflictError(
+                        `Conflit concurrent détecté sur la carte #${cardId}.`
+                    );
+                }
+
+                rollbackSteps.push(async () => {
+                    await admin.from('user_cards').insert({
+                        user_id: userId,
+                        card_id: cardId,
+                        quantity: extra.quantity,
+                    });
+                });
+            }
+
+            if (nextQty === 0) {
+                const { data: deletedPrimary, error: delErr } = await admin
+                    .from('user_cards')
+                    .delete()
+                    .eq('id', primaryRow.id)
+                    .eq('user_id', userId)
+                    .eq('quantity', primaryRow.quantity)
+                    .select('id')
+                    .maybeSingle();
+
+                if (delErr) throw delErr;
+                if (!deletedPrimary) {
+                    throw new InventoryConflictError(
+                        `Conflit concurrent détecté sur la carte #${cardId}.`
+                    );
+                }
+
+                rollbackSteps.push(async () => {
+                    await admin.from('user_cards').insert({
+                        user_id: userId,
+                        card_id: cardId,
+                        quantity: primaryRow.quantity,
+                    });
+                });
+            } else {
+                const { data: updatedPrimary, error: updErr } = await admin
+                    .from('user_cards')
+                    .update({ quantity: nextQty })
+                    .eq('id', primaryRow.id)
+                    .eq('user_id', userId)
+                    .eq('quantity', primaryRow.quantity)
+                    .select('id')
+                    .maybeSingle();
+
+                if (updErr) throw updErr;
+                if (!updatedPrimary) {
+                    throw new InventoryConflictError(
+                        `Conflit concurrent détecté sur la carte #${cardId}.`
+                    );
+                }
+
+                rollbackSteps.push(async () => {
+                    await admin
+                        .from('user_cards')
+                        .update({ quantity: primaryRow.quantity })
+                        .eq('id', primaryRow.id)
+                        .eq('user_id', userId);
+                });
+            }
+        }
+
+        return runRollback;
+    } catch (err) {
+        await runRollback();
+        throw err;
+    }
+}
+
+/**
+ * Phase 2 : Crédite toutes les cartes reçues (delta > 0) une fois les deux déductions CAS validées.
+ */
+async function applyInventoryAdditions(
     admin: SupabaseClient,
     userId: string,
     existingRows: UserCardDbRow[],
@@ -52,19 +190,13 @@ async function applyInventoryDeltas(
     }> = [];
 
     for (const [cardId, delta] of deltas.entries()) {
-        if (delta === 0) continue;
+        if (delta <= 0) continue;
         const group = rowsByCardId.get(cardId) || [];
         const currentTotal = group.reduce(
             (sum, r) => sum + Math.max(0, r.quantity),
             0
         );
         const nextQty = currentTotal + delta;
-
-        if (nextQty < 0) {
-            throw new Error(
-                `Quantité négative détectée lors du transfert de la carte #${cardId}`
-            );
-        }
 
         if (group.length > 0) {
             const [primaryRow, ...extraDuplicateRows] = group;
@@ -79,27 +211,17 @@ async function applyInventoryDeltas(
                 );
             }
 
-            if (nextQty === 0) {
-                operations.push(
-                    admin
-                        .from('user_cards')
-                        .delete()
-                        .eq('id', primaryRow.id)
-                        .eq('user_id', userId)
-                );
-            } else {
-                operations.push(
-                    admin
-                        .from('user_cards')
-                        .update({
-                            quantity: nextQty,
-                            ...(delta > 0 ? { obtained_at: nowIso } : {}),
-                        })
-                        .eq('id', primaryRow.id)
-                        .eq('user_id', userId)
-                );
-            }
-        } else if (nextQty > 0) {
+            operations.push(
+                admin
+                    .from('user_cards')
+                    .update({
+                        quantity: nextQty,
+                        obtained_at: nowIso,
+                    })
+                    .eq('id', primaryRow.id)
+                    .eq('user_id', userId)
+            );
+        } else {
             toInsert.push({
                 user_id: userId,
                 card_id: cardId,
@@ -423,16 +545,32 @@ export async function POST(
                         );
                     }
 
+                    let rollbackSender: (() => Promise<void>) | null = null;
+                    let rollbackAcceptor: (() => Promise<void>) | null = null;
+
                     try {
+                        rollbackSender = await applyCasDeductions(
+                            admin,
+                            offer.senderId,
+                            senderList,
+                            senderDeltas
+                        );
+                        rollbackAcceptor = await applyCasDeductions(
+                            admin,
+                            user.id,
+                            acceptorList,
+                            acceptorDeltas
+                        );
+
                         await Promise.all([
-                            applyInventoryDeltas(
+                            applyInventoryAdditions(
                                 admin,
                                 offer.senderId,
                                 senderList,
                                 senderDeltas,
                                 nowIso
                             ),
-                            applyInventoryDeltas(
+                            applyInventoryAdditions(
                                 admin,
                                 user.id,
                                 acceptorList,
@@ -441,9 +579,23 @@ export async function POST(
                             ),
                         ]);
                     } catch (transferErr) {
+                        if (rollbackAcceptor) {
+                            await rollbackAcceptor().catch(() => undefined);
+                        }
+                        if (rollbackSender) {
+                            await rollbackSender().catch(() => undefined);
+                        }
                         await revertClaimedTradeRecord(admin, offer).catch(
                             () => undefined
                         );
+                        if (transferErr instanceof InventoryConflictError) {
+                            return NextResponse.json(
+                                {
+                                    error: 'Un inventaire a changé simultanément pendant la transaction. Réessaie dans un instant.',
+                                },
+                                { status: 409 }
+                            );
+                        }
                         throw transferErr;
                     }
 
