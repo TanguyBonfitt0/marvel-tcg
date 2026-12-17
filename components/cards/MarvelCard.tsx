@@ -320,24 +320,24 @@ const UnlockedMarvelCard = React.memo(function UnlockedMarvelCard({
                                 <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.42)_0%,transparent_28%,transparent_52%,rgba(9,9,11,0.92)_86%,#09090b_100%)]" />
                             </div>
 
-                            {/* HOLOGRAPHIE PRISMATIQUE + PAILLETTES + REFLET CURSEUR 3D */}
-                            <div className="pointer-events-none absolute inset-0 z-20 holo-mythic-prismatic mix-blend-soft-light opacity-75" />
+                            {/* HOLOGRAPHIE PRISMATIQUE + PAILLETTES + REFLET CURSEUR 3D (compositing GPU pur) */}
+                            <div className="pointer-events-none absolute inset-0 z-20 holo-mythic-prismatic opacity-35" />
                             <div className="pointer-events-none absolute inset-0 z-20 holo-sparkle-dots" />
                             <div
                                 style={
                                     {
-                                        '--prism-opacity': 0.72,
+                                        '--prism-opacity': 0.58,
                                     } as React.CSSProperties
                                 }
-                                className="pointer-events-none absolute inset-0 z-20 card-cursor-prismatic mix-blend-screen"
+                                className="pointer-events-none absolute inset-0 z-20 card-cursor-prismatic"
                             />
                             <div
                                 style={
                                     {
-                                        '--sheen-opacity': 0.68,
+                                        '--sheen-opacity': 0.55,
                                     } as React.CSSProperties
                                 }
-                                className="pointer-events-none absolute inset-0 z-20 card-cursor-sheen mix-blend-overlay"
+                                className="pointer-events-none absolute inset-0 z-20 card-cursor-sheen"
                             />
 
                             {/* EN-TÊTE COUVERTURE MARVEL COMICS : CORNER BOX + MASTHEAD + STARBURST OVR */}
@@ -509,24 +509,24 @@ const UnlockedMarvelCard = React.memo(function UnlockedMarvelCard({
                         {/* Cadre filigrane intérieur Or Asgardien ciselé */}
                         <div className="pointer-events-none absolute inset-2 z-20 rounded-[10px] border border-amber-300/55 shadow-[inset_0_0_18px_rgba(251,191,36,0.25)]" />
 
-                        {/* HOLOGRAPHIE OR & ARC-EN-CIEL + REFLET CURSEUR */}
-                        <div className="pointer-events-none absolute inset-0 z-20 holo-legendary-foil mix-blend-soft-light opacity-70" />
+                        {/* HOLOGRAPHIE OR & ARC-EN-CIEL + REFLET CURSEUR (compositing GPU pur) */}
+                        <div className="pointer-events-none absolute inset-0 z-20 holo-legendary-foil opacity-35" />
                         <div className="pointer-events-none absolute inset-0 z-20 holo-sparkle-dots" />
                         <div
                             style={
                                 {
-                                    '--prism-opacity': 0.68,
+                                    '--prism-opacity': 0.55,
                                 } as React.CSSProperties
                             }
-                            className="pointer-events-none absolute inset-0 z-20 card-cursor-prismatic mix-blend-screen"
+                            className="pointer-events-none absolute inset-0 z-20 card-cursor-prismatic"
                         />
                         <div
                             style={
                                 {
-                                    '--sheen-opacity': 0.62,
+                                    '--sheen-opacity': 0.52,
                                 } as React.CSSProperties
                             }
-                            className="pointer-events-none absolute inset-0 z-20 card-cursor-sheen mix-blend-overlay"
+                            className="pointer-events-none absolute inset-0 z-20 card-cursor-sheen"
                         />
 
                         {/* En-tête Couronne Légendaire */}
@@ -678,7 +678,7 @@ const UnlockedMarvelCard = React.memo(function UnlockedMarvelCard({
                             <div className="pointer-events-none absolute right-1.5 top-1.5 z-30 h-3.5 w-3.5 rounded-tr-md border-r-2 border-t-2 border-purple-300/85" />
                             <div className="pointer-events-none absolute bottom-1.5 left-1.5 z-30 h-3.5 w-3.5 rounded-bl-md border-b-2 border-l-2 border-purple-300/85" />
                             <div className="pointer-events-none absolute bottom-1.5 right-1.5 z-30 h-3.5 w-3.5 rounded-br-md border-b-2 border-r-2 border-purple-300/85" />
-                            <div className="pointer-events-none absolute inset-0 z-20 holo-epic-foil mix-blend-soft-light opacity-65" />
+                            <div className="pointer-events-none absolute inset-0 z-20 holo-epic-foil opacity-32" />
                         </>
                     )}
 
@@ -689,16 +689,16 @@ const UnlockedMarvelCard = React.memo(function UnlockedMarvelCard({
                                 '--sheen-opacity': theme.holoOpacity,
                             } as React.CSSProperties
                         }
-                        className="pointer-events-none absolute inset-0 z-30 card-cursor-sheen mix-blend-screen"
+                        className="pointer-events-none absolute inset-0 z-30 card-cursor-sheen"
                     />
                     {normalizedRarity !== 'common' && (
                         <div
                             style={
                                 {
-                                    '--prism-opacity': isEpic ? 0.48 : 0.2,
+                                    '--prism-opacity': isEpic ? 0.42 : 0.18,
                                 } as React.CSSProperties
                             }
-                            className="pointer-events-none absolute inset-0 z-30 card-cursor-prismatic mix-blend-screen"
+                            className="pointer-events-none absolute inset-0 z-30 card-cursor-prismatic"
                         />
                     )}
 

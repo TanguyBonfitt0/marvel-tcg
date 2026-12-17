@@ -26,11 +26,14 @@ interface NavbarProps {
     isLoggedIn: boolean;
 }
 
-export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
+export const Navbar = React.memo(function Navbar({
+    username,
+    credits,
+    isLoggedIn,
+}: NavbarProps) {
     const pathname = usePathname();
     const router = useRouter();
     const supabaseReady = isSupabaseConfigured();
-    const supabase = createClient();
 
     const [incomingTradesCount, setIncomingTradesCount] = useState<number>(() => {
         if (supabaseReady) return 0;
@@ -101,6 +104,7 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
     }, [supabaseReady, isLoggedIn]);
 
     async function handleLogout() {
+        const supabase = createClient();
         await supabase.auth.signOut();
         router.push('/login');
         router.refresh();
@@ -137,7 +141,7 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
 
     return (
         <>
-            <header className="sticky top-0 z-40 border-b border-emerald-500/20 bg-[#040906]/92 backdrop-blur-xl">
+            <header className="sticky top-0 z-40 border-b border-emerald-500/20 bg-[#040906]/97">
                 {/* Bandeau Doomsday Clock en direct jusqu'au 16 décembre */}
                 <DoomsdayNavbarStrip />
 
@@ -274,7 +278,7 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
             <nav
                 id="mobile-bottom-nav"
                 aria-label="Navigation mobile"
-                className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-emerald-500/25 bg-[#040906]/95 backdrop-blur-xl shadow-[0_-8px_24px_rgba(0,0,0,0.75)] pb-[env(safe-area-inset-bottom)]"
+                className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-emerald-500/25 bg-[#040906]/98 shadow-[0_-8px_24px_rgba(0,0,0,0.75)] pb-[env(safe-area-inset-bottom)]"
             >
                 <div className="grid grid-cols-5 h-16">
                     {navItems.map((item) => {
@@ -318,4 +322,4 @@ export function Navbar({ username, credits, isLoggedIn }: NavbarProps) {
             </nav>
         </>
     );
-}
+});

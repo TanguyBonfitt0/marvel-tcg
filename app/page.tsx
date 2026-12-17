@@ -97,26 +97,17 @@ export default function ShopPage() {
         ? profile.last_free_pack
         : demoLastFreePack;
     const freeStackState = getFreePackStackState(activeLastFreePack, nowMs);
-    const msUntilDoomsday =
-        DOOMSDAY_UNLOCK_MS - (nowMs + doomsdayServerOffsetMs);
-    const needsOneSecondTick =
-        !freeStackState.isFull ||
-        (msUntilDoomsday > 0 && msUntilDoomsday <= 600_000);
 
-    // Tick 1 s uniquement si la jauge gratuite recharge ou dans les 10 dernières minutes avant le 16/12 (sinon 30 s = 0 lag)
+    // Zéro intervalle 1s sur la page racine : le chrono de recharge est isolé dans le Booster Gratuit,
+    // et un unique setTimeout bascule l'événement si le 16/12 n'est pas encore atteint.
     useEffect(() => {
-        const tickMs = needsOneSecondTick ? 1000 : 30_000;
-        const interval = setInterval(() => {
-            if (
-                typeof document !== 'undefined' &&
-                document.visibilityState === 'hidden'
-            ) {
-                return;
-            }
-            setNowMs(Date.now());
-        }, tickMs);
-        return () => clearInterval(interval);
-    }, [needsOneSecondTick]);
+        const remainingMs =
+            DOOMSDAY_UNLOCK_MS - (Date.now() + doomsdayServerOffsetMs);
+        if (remainingMs <= 0) return;
+        const delay = Math.min(remainingMs + 250, 2_147_483_000);
+        const timer = window.setTimeout(() => setNowMs(Date.now()), delay);
+        return () => window.clearTimeout(timer);
+    }, [doomsdayServerOffsetMs]);
 
     useEffect(() => {
         let cancelled = false;
@@ -260,17 +251,6 @@ export default function ShopPage() {
             cancelled = true;
         };
     }, [supabaseReady]);
-
-    function formatCountdown(ms: number): string {
-        const totalSec = Math.ceil(ms / 1000);
-        const h = Math.floor(totalSec / 3600);
-        const m = Math.floor((totalSec % 3600) / 60);
-        const s = totalSec % 60;
-        if (h > 0) {
-            return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
-        }
-        return `${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
-    }
 
     const ceremonySessionRef = useRef(0);
 
@@ -624,7 +604,7 @@ export default function ShopPage() {
 
                         {/* Module Progression Album (si connecté) ou Bonus Agent (si visiteur) */}
                         {profile && totalCatalogCount > 0 ? (
-                            <div className="w-full lg:w-80 rounded-2xl border-2 border-black bg-[#07130c]/90 p-4 backdrop-blur-md shadow-[5px_5px_0_#000000] space-y-2.5">
+                            <div className="w-full lg:w-80 rounded-2xl border-2 border-black bg-[#07130c]/96 p-4 shadow-[5px_5px_0_#000000] space-y-2.5">
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-2">
                                         <Trophy className="w-5 h-5 text-[#a3e635]" />
@@ -661,7 +641,7 @@ export default function ShopPage() {
                             </div>
                         ) : (
                             !loadingInit && (
-                                <div className="w-full lg:w-auto rounded-2xl border-2 border-black bg-[#07130c]/90 p-4 sm:px-5 backdrop-blur-md shadow-[5px_5px_0_#000000] flex flex-col sm:flex-row items-start sm:items-center gap-3.5 sm:gap-4">
+                                <div className="w-full lg:w-auto rounded-2xl border-2 border-black bg-[#07130c]/96 p-4 sm:px-5 shadow-[5px_5px_0_#000000] flex flex-col sm:flex-row items-start sm:items-center gap-3.5 sm:gap-4">
                                     <div className="space-y-0.5">
                                         <div className="font-comic-display text-base sm:text-lg font-black tracking-wide text-[#a3e635]">
                                             DOTATION SPÉCIALE DOOMSDAY : 500 CRÉDITS OFFERTS
@@ -722,10 +702,24 @@ export default function ShopPage() {
                             transition={{ duration: 0.45, ease: 'easeOut' }}
                             className="relative overflow-hidden rounded-3xl border-[3px] border-black bg-gradient-to-br from-[#0b2616] via-[#05120a] to-[#081c0f] p-5 sm:p-8 shadow-[8px_8px_0_#000000] outline outline-1 outline-[#a3e635]/40"
                         >
-                            {/* Halftone comics + halo Faille Multiverselle */}
+                            {/* Halftone comics + halos Faille Multiverselle pré-adoucis (0 GPU blur-3xl) */}
                             <div className="pointer-events-none absolute inset-0 bg-comic-halftone-doom opacity-45" />
-                            <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-[#a3e635]/20 blur-3xl" />
-                            <div className="pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-[#22c55e]/20 blur-3xl" />
+                            <div
+                                aria-hidden="true"
+                                style={{
+                                    background:
+                                        'radial-gradient(circle, rgba(163,230,53,0.18) 0%, transparent 68%)',
+                                }}
+                                className="pointer-events-none absolute -right-28 -top-28 h-96 w-96 rounded-full"
+                            />
+                            <div
+                                aria-hidden="true"
+                                style={{
+                                    background:
+                                        'radial-gradient(circle, rgba(34,197,94,0.18) 0%, transparent 68%)',
+                                }}
+                                className="pointer-events-none absolute -bottom-28 -left-28 h-88 w-88 rounded-full"
+                            />
 
                             <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-7 items-center">
                                 {/* Colonne Infos & Taux Garantis */}
@@ -868,10 +862,10 @@ export default function ShopPage() {
                         {packList.map((packId) => {
                             const def = PACK_DEFINITIONS[packId];
                             const isFree = packId === 'free';
-                            const isCoolingDown =
-                                isFree && freeStackState.available <= 0;
                             const notEnoughCredits =
-                                !isFree && profile !== null && profile.credits < def.cost;
+                                !isFree &&
+                                profile !== null &&
+                                profile.credits < def.cost;
                             const isBusy = openingPack !== null || loadingInit;
 
                             return (
@@ -879,11 +873,9 @@ export default function ShopPage() {
                                     key={packId}
                                     packType={packId}
                                     isLoggedIn={Boolean(profile)}
-                                    freeStack={isFree ? freeStackState : undefined}
-                                    isCoolingDown={isCoolingDown}
-                                    cooldownText={formatCountdown(
-                                        freeStackState.nextChargeRemainingMs
-                                    )}
+                                    lastFreePackIso={
+                                        isFree ? activeLastFreePack : undefined
+                                    }
                                     notEnoughCredits={notEnoughCredits}
                                     isBusy={isBusy}
                                     isOpeningThis={openingPack === packId}

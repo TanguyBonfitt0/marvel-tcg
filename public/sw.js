@@ -1,4 +1,4 @@
-const CACHE_NAME = 'marvel-tcg-doomsday-static-v3';
+const CACHE_NAME = 'marvel-tcg-doomsday-static-v4';
 const PRECACHE_ASSETS = [
     '/icons/icon-192.png',
     '/icons/icon-512.png',

@@ -192,6 +192,8 @@ export async function GET(request: NextRequest) {
         }
 
         const targetPlayerId = request.nextUrl.searchParams.get('playerId');
+        const omitCatalog =
+            request.nextUrl.searchParams.get('omitCatalog') === '1';
         if (targetPlayerId && !isValidUuid(targetPlayerId)) {
             return NextResponse.json(
                 { error: 'Identifiant joueur invalide.' },
@@ -324,7 +326,7 @@ export async function GET(request: NextRequest) {
                     configured: true,
                     serviceRoleMissing: !serviceRoleReady,
                     player: detail,
-                    catalogCards,
+                    ...(omitCatalog ? {} : { catalogCards }),
                     totalCatalogCount: catalogCards.length,
                     viewerId,
                     viewerProfile,
@@ -379,7 +381,7 @@ export async function GET(request: NextRequest) {
                 configured: true,
                 serviceRoleMissing: !serviceRoleReady,
                 players: summaries,
-                catalogCards,
+                ...(omitCatalog ? {} : { catalogCards }),
                 totalCatalogCount: catalogCards.length,
                 viewerId,
                 viewerProfile,

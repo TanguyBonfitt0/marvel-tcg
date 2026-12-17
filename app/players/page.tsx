@@ -6,6 +6,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import {
+    getCatalogCardsMemorySnapshot,
+    primeCatalogCardsCache,
+} from '@/lib/client-cache';
+import {
     MARVEL_CATALOG,
     MARVEL_CARD_BY_ID,
     MARVEL_CATALOG_COUNT,
@@ -179,7 +183,12 @@ export default function PlayersPage() {
         if (!supabaseReady) return;
         let cancelled = false;
 
-        fetch('/api/players', { cache: 'no-store' })
+        const cachedCatalog = getCatalogCardsMemorySnapshot();
+        const playersUrl = cachedCatalog
+            ? '/api/players?omitCatalog=1'
+            : '/api/players';
+
+        fetch(playersUrl, { cache: 'no-store' })
             .then(async (res) => {
                 if (cancelled) return;
                 if (res.status === 401) {
@@ -215,7 +224,10 @@ export default function PlayersPage() {
                 setApiError(null);
                 setServiceRoleMissing(Boolean(data.serviceRoleMissing));
                 if (data.catalogCards && data.catalogCards.length > 0) {
+                    primeCatalogCardsCache(data.catalogCards);
                     setCatalogCards(data.catalogCards);
+                } else if (cachedCatalog && cachedCatalog.length > 0) {
+                    setCatalogCards(cachedCatalog);
                 }
                 setPlayers(data.players || []);
                 setViewerId(data.viewerId ?? null);
@@ -897,7 +909,14 @@ export default function PlayersPage() {
                         {/* Bandeau Héro Annuaire */}
                         <section className="surface-vault relative overflow-hidden rounded-2xl border-2 border-black p-6 sm:p-8 shadow-[6px_6px_0_#000000]">
                             <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#15803d] via-[#4ade80] to-[#a3e635]" />
-                            <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-emerald-500/15 blur-3xl" />
+                            <div
+                                aria-hidden="true"
+                                style={{
+                                    background:
+                                        'radial-gradient(circle, rgba(16,185,129,0.18) 0%, transparent 68%)',
+                                }}
+                                className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full"
+                            />
 
                             <div className="relative flex flex-wrap items-center justify-between gap-6">
                                 <div className="max-w-2xl space-y-2.5">

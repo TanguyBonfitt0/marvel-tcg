@@ -2,15 +2,10 @@
 
 import React, { useRef, useState } from 'react';
 import Image from 'next/image';
-import {
-    motion,
-    useMotionTemplate,
-    useMotionValue,
-    useSpring,
-} from 'framer-motion';
 import { PackType } from '@/types/tcg';
 import {
     FreePackStackState,
+    getFreePackStackState,
     PACK_DEFINITIONS,
     PACK_VISUALS,
     RARITY_METADATA,
@@ -36,13 +31,10 @@ interface FoilBoosterVisualProps {
 
 /**
  * Représentation physique réaliste d'un vrai sachet booster scellé en aluminium/Mylar :
- * - Soudures thermiques crantées (haut & bas) avec rainures pressées verticales
- * - Encoche latérale de déchirure ("tear notch")
- * - Courbure cylindrique bombée autour du paquet de cartes rigides à l'intérieur
- * - Reflet spéculaire métallique + holographique réactif en 3D
- * - Verso authentique avec languette centrale de soudure dorsale ("fin seal"), taux officiels & code-barres
+ * Optimisée 60/120 FPS : inclinaison 3D CSS pure (rAF souris uniquement, 0 Framer Motion),
+ * zéro `backdrop-blur` ni `filter: drop-shadow` dans les calques 3D.
  */
-export function FoilBoosterVisual({
+export const FoilBoosterVisual = React.memo(function FoilBoosterVisual({
     packType,
     flipped = false,
     hideTopSeal = false,
@@ -52,38 +44,57 @@ export function FoilBoosterVisual({
 }: FoilBoosterVisualProps) {
     const def = PACK_DEFINITIONS[packType];
     const vis = PACK_VISUALS[packType];
-    const wrapperRef = useRef<HTMLDivElement>(null);
+    const tiltRef = useRef<HTMLDivElement>(null);
+    const rafRef = useRef<number | null>(null);
 
-    const glareX = useMotionValue(50);
-    const glareY = useMotionValue(35);
-    const bandPos = useMotionValue(45);
+    function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+        if (!interactiveTilt || e.pointerType !== 'mouse' || !tiltRef.current) {
+            return;
+        }
+        const el = tiltRef.current;
+        const clientX = e.clientX;
+        const clientY = e.clientY;
 
-    const tiltX = useSpring(useMotionValue(0), { stiffness: 220, damping: 20 });
-    const tiltY = useSpring(useMotionValue(0), { stiffness: 220, damping: 20 });
+        if (rafRef.current !== null) return;
+        rafRef.current = window.requestAnimationFrame(() => {
+            rafRef.current = null;
+            const rect = el.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) return;
+            const xPct = Math.max(
+                0,
+                Math.min(1, (clientX - rect.left) / rect.width)
+            );
+            const yPct = Math.max(
+                0,
+                Math.min(1, (clientY - rect.top) / rect.height)
+            );
 
-    const specularGlare = useMotionTemplate`radial-gradient(circle at ${glareX}% ${glareY}%, rgba(255,255,255,0.58) 0%, rgba(255,255,255,0.16) 26%, transparent 60%)`;
-    const foilRibbon = useMotionTemplate`linear-gradient(118deg, transparent ${bandPos}%, rgba(255,255,255,0.34) calc(${bandPos}% + 8%), rgba(251,191,36,0.22) calc(${bandPos}% + 14%), transparent calc(${bandPos}% + 24%))`;
-
-    function handleMouseMove(e: React.MouseEvent<HTMLDivElement>) {
-        if (!interactiveTilt || !wrapperRef.current) return;
-        const rect = wrapperRef.current.getBoundingClientRect();
-        const xPct = (e.clientX - rect.left) / rect.width;
-        const yPct = (e.clientY - rect.top) / rect.height;
-
-        glareX.set(xPct * 100);
-        glareY.set(yPct * 100);
-        bandPos.set(10 + xPct * 65);
-
-        tiltX.set((0.5 - yPct) * 18);
-        tiltY.set((xPct - 0.5) * 22);
+            el.classList.add('is-tilting');
+            el.style.setProperty(
+                '--brx',
+                `${((0.5 - yPct) * 16).toFixed(2)}deg`
+            );
+            el.style.setProperty(
+                '--bry',
+                `${((xPct - 0.5) * 20).toFixed(2)}deg`
+            );
+            el.style.setProperty('--bsx', `${(xPct * 100).toFixed(1)}%`);
+            el.style.setProperty('--bsy', `${(yPct * 100).toFixed(1)}%`);
+        });
     }
 
-    function handleMouseLeave() {
-        tiltX.set(0);
-        tiltY.set(0);
-        glareX.set(50);
-        glareY.set(35);
-        bandPos.set(45);
+    function handlePointerLeave() {
+        if (rafRef.current !== null) {
+            window.cancelAnimationFrame(rafRef.current);
+            rafRef.current = null;
+        }
+        const el = tiltRef.current;
+        if (!el) return;
+        el.classList.remove('is-tilting');
+        el.style.setProperty('--brx', '0deg');
+        el.style.setProperty('--bry', '0deg');
+        el.style.setProperty('--bsx', '50%');
+        el.style.setProperty('--bsy', '35%');
     }
 
     const dimensions =
@@ -95,28 +106,25 @@ export function FoilBoosterVisual({
 
     return (
         <div
-            ref={wrapperRef}
-            onMouseMove={handleMouseMove}
-            onMouseLeave={handleMouseLeave}
+            onPointerMove={handlePointerMove}
+            onPointerLeave={handlePointerLeave}
             onClick={onClickPack}
             style={{ perspective: 1200 }}
-            className={`relative mx-auto select-none drop-shadow-[0_28px_36px_rgba(0,0,0,0.88)] ${dimensions} ${
+            className={`booster-hover-root relative mx-auto select-none ${dimensions} ${
                 onClickPack ? 'cursor-pointer' : ''
             }`}
         >
-            <motion.div
-                style={{
-                    rotateX: tiltX,
-                    rotateY: tiltY,
-                    transformStyle: 'preserve-3d',
-                }}
-                className="relative h-full w-full"
-            >
-                <motion.div
-                    animate={{ rotateY: flipped ? 180 : 0 }}
-                    transition={{ type: 'spring', stiffness: 180, damping: 22 }}
-                    style={{ transformStyle: 'preserve-3d' }}
-                    className="relative h-full w-full"
+            {/* Ombre portée douce pré-calculée (évite le coût GPU de `filter: drop-shadow` sur un élément 3D) */}
+            <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -inset-x-3 -bottom-5 top-6 rounded-3xl bg-black/55 shadow-[0_24px_38px_rgba(0,0,0,0.85)]"
+            />
+            <div ref={tiltRef} className="booster-3d-tilt relative h-full w-full">
+                <div
+                    style={{
+                        transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
+                    }}
+                    className="booster-flip-stage relative h-full w-full"
                 >
                     {/* =========================================================
                         FACE AVANT DU BOOSTER PHYSIQUE
@@ -136,7 +144,7 @@ export function FoilBoosterVisual({
                                 className="relative h-7 w-full shrink-0 booster-serrated-top overflow-hidden border-b border-black/70 shadow-[0_3px_6px_rgba(0,0,0,0.65)] z-20"
                             >
                                 <div className="absolute inset-0 booster-crimp-ridges opacity-85" />
-                                <div className="relative z-10 flex h-full items-end justify-between px-3 pb-1 font-mono text-[8px] font-bold tracking-[0.18em] text-white/85 drop-shadow">
+                                <div className="relative z-10 flex h-full items-end justify-between px-3 pb-1 font-mono text-[8px] font-bold tracking-[0.18em] text-white/85">
                                     <span>{vis.lotCode}</span>
                                     <span>SEALED FOIL</span>
                                 </div>
@@ -153,47 +161,42 @@ export function FoilBoosterVisual({
                                 alt={def.name}
                                 fill
                                 sizes="300px"
+                                loading="eager"
+                                decoding="async"
                                 draggable={false}
                                 className="object-cover object-center scale-[1.03] saturate-115 contrast-105"
                             />
 
-                            {/* Vernis métallisé léger selon l'édition */}
+                            {/* Vernis métallisé léger selon l'édition (compositing GPU alpha pur) */}
                             <div
                                 style={{ background: vis.foilOverlay }}
-                                className="pointer-events-none absolute inset-0 mix-blend-soft-light opacity-80"
+                                className="pointer-events-none absolute inset-0 opacity-45"
                             />
 
                             {/* Vignettage haut & bas ciblé pour lisibilité sans assombrir le centre */}
                             <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.68)_0%,rgba(0,0,0,0.12)_26%,rgba(0,0,0,0.06)_64%,rgba(0,0,0,0.88)_100%)]" />
 
                             {/* Relief subtil du paquet de cartes rigides scellé à l'intérieur */}
-                            <div className="pointer-events-none absolute inset-x-5 inset-y-6 rounded-md border border-white/[0.12] shadow-[inset_0_0_18px_rgba(0,0,0,0.35)]" />
+                            <div className="pointer-events-none absolute inset-x-5 inset-y-6 rounded-md border border-white/[0.12]" />
 
                             {/* Ombrage cylindrique 3D & plis métalliques d'angle */}
                             <div className="pointer-events-none absolute inset-0 booster-pillow-shading z-10" />
                             <div className="pointer-events-none absolute inset-0 booster-foil-crinkles z-10" />
 
-                            {/* Balayage lumineux périodique sur le film aluminium */}
+                            {/* Balayage lumineux périodique sur le film aluminium (desktop uniquement) */}
                             <div className="pointer-events-none absolute inset-0 overflow-hidden z-20">
-                                <div className="h-full w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent animate-foil-sweep" />
+                                <div className="h-full w-1/2 bg-gradient-to-r from-transparent via-white/22 to-transparent animate-foil-sweep" />
                             </div>
 
-                            {/* Reflets spéculaires dynamiques au survol */}
-                            <motion.div
-                                style={{ background: specularGlare }}
-                                className="pointer-events-none absolute inset-0 z-20 mix-blend-screen opacity-55"
-                            />
-                            <motion.div
-                                style={{ background: foilRibbon }}
-                                className="pointer-events-none absolute inset-0 z-20 mix-blend-color-dodge opacity-55"
-                            />
+                            {/* Reflet spéculaire dynamique au survol souris (CSS pur) */}
+                            <div className="pointer-events-none absolute inset-0 z-20 booster-cursor-glare" />
 
                             {/* Encoche latérale de déchirure ("Tear Notch") en haut à droite */}
                             <div
                                 title="Encoche d'ouverture"
                                 className="pointer-events-none absolute right-0 top-2.5 z-30 flex items-center"
                             >
-                                <span className="mr-1 font-mono text-[7px] font-bold uppercase tracking-widest text-white/85 drop-shadow">
+                                <span className="mr-1 font-mono text-[7px] font-bold uppercase tracking-widest text-white/85">
                                     TEAR ▸
                                 </span>
                                 <div className="h-2.5 w-2 bg-[#040906] [clip-path:polygon(100%_0,0_50%,100%_100%)]" />
@@ -203,7 +206,7 @@ export function FoilBoosterVisual({
                             <div className="relative z-20 flex h-full flex-col justify-between px-4 py-3.5">
                                 {/* En-tête officiel MARVEL TCG */}
                                 <div className="flex flex-col items-center text-center">
-                                    <div className="rounded border border-emerald-300/35 bg-black/75 px-2 py-0.5 font-mono text-[8px] font-bold tracking-[0.2em] text-emerald-100 backdrop-blur-sm">
+                                    <div className="rounded border border-emerald-300/35 bg-black/82 px-2 py-0.5 font-mono text-[8px] font-bold tracking-[0.2em] text-emerald-100">
                                         {vis.editionTag}
                                     </div>
 
@@ -310,7 +313,7 @@ export function FoilBoosterVisual({
                                     </p>
 
                                     {/* Tableau officiel des taux imprimé au dos du sachet */}
-                                    <div className="mt-2.5 rounded-lg border border-white/15 bg-black/70 p-2.5 backdrop-blur-sm space-y-1.5">
+                                    <div className="mt-2.5 rounded-lg border border-white/15 bg-black/82 p-2.5 space-y-1.5">
                                         {def.lastSlotWeights ? (
                                             <>
                                                 <div className="font-mono text-[9px] font-bold uppercase tracking-widest text-zinc-300 border-b border-white/10 pb-1">
@@ -468,18 +471,31 @@ export function FoilBoosterVisual({
                             <div className="absolute inset-0 booster-crimp-ridges opacity-85" />
                         </div>
                     </div>
-                </motion.div>
-            </motion.div>
+                </div>
+            </div>
         </div>
     );
+});
+
+function formatFreePackCountdown(ms: number): string {
+    const totalSec = Math.ceil(ms / 1000);
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    if (h > 0) {
+        return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+    }
+    return `${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
 }
 
 interface BoosterPackCardProps {
     packType: PackType;
     isLoggedIn: boolean;
     freeStack?: FreePackStackState;
-    isCoolingDown: boolean;
-    cooldownText: string;
+    /** Horodatage ISO utilisé par le Booster Gratuit pour gérer son propre timer isolé (0 re-render parent) */
+    lastFreePackIso?: string | null;
+    isCoolingDown?: boolean;
+    cooldownText?: string;
     notEnoughCredits: boolean;
     isBusy: boolean;
     isOpeningThis: boolean;
@@ -494,9 +510,10 @@ interface BoosterPackCardProps {
 export const BoosterPackCard = React.memo(function BoosterPackCard({
     packType,
     isLoggedIn,
-    freeStack,
-    isCoolingDown,
-    cooldownText,
+    freeStack: propFreeStack,
+    lastFreePackIso,
+    isCoolingDown: propIsCoolingDown,
+    cooldownText: propCooldownText,
     notEnoughCredits,
     isBusy,
     isOpeningThis,
@@ -506,9 +523,35 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
     onDemoOpen,
 }: BoosterPackCardProps) {
     const [flipped, setFlipped] = useState(false);
+    const [localNowMs, setLocalNowMs] = useState<number>(() => Date.now());
     const def = PACK_DEFINITIONS[packType];
     const vis = PACK_VISUALS[packType];
     const isFree = packType === 'free';
+
+    const selfManagedFree = isFree && propFreeStack === undefined;
+    const computedFreeStack = selfManagedFree
+        ? getFreePackStackState(lastFreePackIso, localNowMs)
+        : propFreeStack;
+    const freeStack = computedFreeStack;
+
+    const needsSelfTick = Boolean(selfManagedFree && freeStack && !freeStack.isFull);
+
+    React.useEffect(() => {
+        if (!needsSelfTick) return;
+        const timer = window.setInterval(() => {
+            if (document.visibilityState === 'hidden') return;
+            setLocalNowMs(Date.now());
+        }, 1000);
+        return () => window.clearInterval(timer);
+    }, [needsSelfTick]);
+
+    const isCoolingDown =
+        propIsCoolingDown ?? Boolean(isFree && freeStack && freeStack.available <= 0);
+    const cooldownText =
+        propCooldownText ??
+        (freeStack
+            ? formatFreePackCountdown(freeStack.nextChargeRemainingMs)
+            : '');
 
     const effectiveNotEnoughCredits =
         !previewSandbox && !isFirstFree && notEnoughCredits;
@@ -580,25 +623,13 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
 
                 {/* Scène d'exposition du vrai sachet booster flottant au-dessus de son socle */}
                 <div className="relative my-1 flex w-full flex-col items-center">
-                    {/* Halo lumineux de socle */}
+                    {/* Halo lumineux de socle pré-adouci (zéro GPU blur-xl) */}
                     <div
                         style={{ background: vis.pedestalGlow }}
-                        className="pointer-events-none absolute -bottom-3 h-20 w-56 blur-xl transition-opacity duration-500 opacity-75 group-hover:opacity-100"
+                        className="pointer-events-none absolute -bottom-4 h-24 w-64 transition-opacity duration-300 opacity-75 group-hover:opacity-100"
                     />
 
-                    <motion.div
-                        animate={{ y: [0, -6, 0] }}
-                        transition={{
-                            duration:
-                                packType === 'elite' || packType === 'incursion'
-                                    ? 4.2
-                                    : packType === 'standard'
-                                      ? 4.8
-                                      : 5.2,
-                            repeat: Infinity,
-                            ease: 'easeInOut',
-                        }}
-                    >
+                    <div className="transition-transform duration-300 ease-out group-hover:-translate-y-1.5">
                         <FoilBoosterVisual
                             packType={packType}
                             flipped={flipped}
@@ -610,10 +641,17 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                                 }
                             }}
                         />
-                    </motion.div>
+                    </div>
 
                     {/* Socle métallique elliptique sous le sachet */}
-                    <div className="mt-4 h-3 w-48 rounded-full bg-black/85 blur-[3px]" />
+                    <div
+                        aria-hidden="true"
+                        style={{
+                            background:
+                                'radial-gradient(ellipse at center, rgba(0,0,0,0.85) 0%, transparent 72%)',
+                        }}
+                        className="mt-4 h-4 w-52 rounded-full"
+                    />
                 </div>
 
                 {/* Titre & Bouton retourner le sachet */}

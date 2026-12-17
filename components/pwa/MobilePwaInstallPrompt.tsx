@@ -166,7 +166,7 @@ export function MobilePwaInstallPrompt() {
                         animate={{ y: 0, opacity: 1 }}
                         exit={{ y: 24, opacity: 0 }}
                         transition={{ duration: 0.22 }}
-                        className="md:hidden fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border-2 border-black bg-[#07160d]/96 p-3 shadow-[0_10px_30px_rgba(0,0,0,0.85),3px_3px_0_#000] backdrop-blur-xl"
+                        className="md:hidden fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border-2 border-black bg-[#07160d]/98 p-3 shadow-[0_10px_30px_rgba(0,0,0,0.85),3px_3px_0_#000]"
                     >
                         <div className="pointer-events-none absolute inset-0 rounded-2xl bg-comic-halftone-doom opacity-25" />
 

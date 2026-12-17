@@ -541,6 +541,31 @@ export default function CollectionPage() {
                 prev ? { ...prev, credits: data.credits } : prev
             );
 
+            // Mise à jour optimiste immédiate de l'inventaire (0 flash de chargement squelette !)
+            const activeForgedRarities =
+                mode === 'by-rarities'
+                    ? (raritiesToForge ?? selectedForgeRarities)
+                    : null;
+            setOwnedMap((prev) => {
+                const next = new Map(prev);
+                if (mode === 'single' && cardId !== undefined) {
+                    const cur = next.get(cardId) || 0;
+                    if (cur > 1) next.set(cardId, cur - 1);
+                } else {
+                    const targetSet = activeForgedRarities
+                        ? new Set(activeForgedRarities)
+                        : null;
+                    for (const card of allCards) {
+                        const cur = next.get(card.id) || 0;
+                        if (cur <= 1) continue;
+                        if (!targetSet || targetSet.has(card.rarity)) {
+                            next.set(card.id, 1);
+                        }
+                    }
+                }
+                return next;
+            });
+
             const rarityTag = labelsBefore ? ` [${labelsBefore}]` : '';
             const keptTag =
                 keptBefore > 0
@@ -551,14 +576,17 @@ export default function CollectionPage() {
                 type: 'success',
                 text: `${data.recycledCount} doublon(s) forgé(s)${rarityTag} pour +${data.earnedCredits} crédits S.H.I.E.L.D. !${keptTag}`,
             });
-            setLoading(true);
-            await fetchRemoteCollection();
+            // Resynchronisation silencieuse en arrière-plan sans effacer la grille
+            void fetchRemoteCollection();
         } finally {
             setRecycling(false);
         }
     }
 
+    const deferredSearchQuery = React.useDeferredValue(searchQuery);
+
     const filteredCards = useMemo(() => {
+        const q = deferredSearchQuery.trim().toLowerCase();
         const list = allCards.filter((card) => {
             const qty = ownedMap.get(card.id) || 0;
             const isOwned = qty > 0;
@@ -568,8 +596,7 @@ export default function CollectionPage() {
             if (ownershipFilter === 'duplicates' && qty <= 1) return false;
             if (rarityFilter !== 'all' && card.rarity !== rarityFilter)
                 return false;
-            if (searchQuery.trim()) {
-                const q = searchQuery.trim().toLowerCase();
+            if (q) {
                 const matchName = card.name.toLowerCase().includes(q);
                 const matchFull = card.full_name?.toLowerCase().includes(q);
                 if (!matchName && !matchFull) return false;
@@ -596,7 +623,7 @@ export default function CollectionPage() {
         ownedMap,
         ownershipFilter,
         rarityFilter,
-        searchQuery,
+        deferredSearchQuery,
         sortMode,
     ]);
 

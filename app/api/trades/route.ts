@@ -90,6 +90,8 @@ export async function GET(request: NextRequest) {
         const viewerId = user.id;
         const summaryOnly =
             request.nextUrl.searchParams.get('summaryOnly') === '1';
+        const omitCatalog =
+            request.nextUrl.searchParams.get('omitCatalog') === '1';
 
         if (!hasServiceRoleKey()) {
             return NextResponse.json(
@@ -186,7 +188,7 @@ export async function GET(request: NextRequest) {
                 pendingTrades: visiblePending,
                 historyTrades: visibleHistory,
                 incomingPendingCount,
-                catalogCards,
+                ...(omitCatalog ? {} : { catalogCards }),
                 viewerId,
                 viewerProfile,
                 viewerInventory,

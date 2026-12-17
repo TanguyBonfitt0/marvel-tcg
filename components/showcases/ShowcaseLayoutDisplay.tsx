@@ -381,7 +381,7 @@ export function ShowcaseLayoutDisplay({
                                         style={{
                                             background: `radial-gradient(circle, ${theme.accentHex}38 0%, transparent 68%)`,
                                         }}
-                                        className="pointer-events-none absolute -inset-8 rounded-full blur-2xl"
+                                        className="pointer-events-none absolute -inset-10 rounded-full"
                                     />
                                     <span className="relative z-10 mb-3 -skew-x-6 inline-flex items-center gap-1.5 rounded-[3px] border-2 border-black bg-[#facc15] px-3 py-0.5 font-comic-display text-xs font-black uppercase tracking-widest text-zinc-950 shadow-[3px_3px_0_#000]">
                                         <Star className="h-3.5 w-3.5 fill-zinc-950" />

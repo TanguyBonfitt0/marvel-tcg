@@ -754,7 +754,7 @@ function ConquestBattleContent() {
             />
 
             {/* Barre de commande supérieure */}
-            <header className="border-b border-emerald-500/15 bg-[#050d08]/90 backdrop-blur-md px-3 sm:px-6 py-2">
+            <header className="border-b border-emerald-500/15 bg-[#050d08]/90 px-3 sm:px-6 py-2">
                 <div className="mx-auto flex max-w-[1460px] flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                         <Link
@@ -971,7 +971,7 @@ function ConquestBattleContent() {
                     </AnimatePresence>
 
                     {/* 1. Bandeau HUD Supérieur style Comics : Adversaire + Timeline 5 Tours + Contrôle des Lieux */}
-                    <section className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-b-2 border-black bg-zinc-950/90 px-4 py-1.5 backdrop-blur-md">
+                    <section className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-b-2 border-black bg-zinc-950/96 px-4 py-1.5">
                         <div className="flex items-center gap-2.5">
                             <span className="marvel-brick inline-flex h-8 px-2.5 items-center justify-center rounded-md border-2 border-black text-sm font-black shadow-[2px_2px_0_#000]">
                                 VS
@@ -1141,7 +1141,7 @@ function ConquestBattleContent() {
                     )}
 
                     {/* 4. DOCK INFÉRIEUR : RÉACTEUR DE BUDGET OVR + MAIN 6 CARTES + BOUTON COMICS VALIDER */}
-                    <section className="relative z-20 border-t-2 border-black bg-zinc-950/95 px-3 sm:px-5 py-2.5 backdrop-blur-md space-y-2">
+                    <section className="relative z-20 border-t-2 border-black bg-zinc-950/95 px-3 sm:px-5 py-2.5 space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             {/* Réacteur Visuel du Budget OVR du Tour */}
                             <div className="flex flex-wrap items-center gap-3">
@@ -1279,7 +1279,7 @@ function ConquestBattleContent() {
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
                                 exit={{ opacity: 0 }}
-                                className="absolute inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4"
+                                className="absolute inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
                             >
                                 <motion.div
                                     initial={{ scale: 0.86, y: 16 }}
@@ -1514,7 +1514,7 @@ function ConquestBattleContent() {
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         onClick={() => setZoomedLocationId(null)}
-                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4"
+                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
                     >
                         <motion.div
                             initial={{ scale: 0.88, y: 16 }}

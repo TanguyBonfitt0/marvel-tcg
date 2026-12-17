@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { AnimatePresence, motion } from 'framer-motion';
 import {
     DOOMSDAY_UNLOCK_MS,
     DoomsdayEventStatus,
@@ -63,34 +62,61 @@ function pad2(n: number): string {
     return String(n).padStart(2, '0');
 }
 
+const STATIC_TICK_INDICES = Array.from({ length: 60 }, (_, idx) => idx);
+
+const StaticClockTicks = React.memo(function StaticClockTicks() {
+    return (
+        <>
+            {STATIC_TICK_INDICES.map((idx) => {
+                const isMajor = idx % 5 === 0;
+                return (
+                    <line
+                        key={idx}
+                        x1="80"
+                        y1={isMajor ? '15' : '17.5'}
+                        x2="80"
+                        y2={isMajor ? '24' : '21.5'}
+                        stroke={isMajor ? '#cbd5e1' : 'rgba(148,163,184,0.35)'}
+                        strokeWidth={isMajor ? '2' : '1'}
+                        transform={`rotate(${idx * 6} 80 80)`}
+                    />
+                );
+            })}
+        </>
+    );
+});
+
 /**
  * Cadran mécanique & arcanique Latvérien (SVG encré style Marvel Comics + Armure de Fatalis).
- * L'aiguille principale frôle Minuit (XII = 16 Décembre) tandis que la trotteuse émeraude bat chaque seconde.
+ * Optimisé GPU : zéro `blur-md`, zéro `drop-shadow` SVG, graduations statiques mémoïsées.
  */
-function LatverianChronoDial({
+const LatverianChronoDial = React.memo(function LatverianChronoDial({
     seconds,
     proximityPct,
     mounted,
+    isArrived,
 }: {
     seconds: number;
     proximityPct: number;
     mounted: boolean;
+    isArrived: boolean;
 }) {
-    const secAngle = mounted ? seconds * 6 : 0;
-    // L'aiguille Doomsday s'approche inexorablement de XII (360°) entre 328° et 358°
-    const doomHandAngle = 328 + ((proximityPct - 72) / 28) * 30;
+    const secAngle = mounted ? (isArrived ? 0 : seconds * 6) : 0;
+    const doomHandAngle = isArrived
+        ? 360
+        : 328 + ((proximityPct - 72) / 28) * 30;
 
     return (
         <div className="relative flex h-28 w-28 sm:h-40 sm:w-40 shrink-0 items-center justify-center select-none">
-            {/* Halo émeraude de vitrail cathédrale derrière le cadran */}
+            {/* Halo émeraude pré-adouci (zéro GPU blur) */}
             <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-1 rounded-full bg-[radial-gradient(circle,rgba(74,222,128,0.34)_0%,rgba(22,163,74,0.12)_52%,transparent_74%)] blur-md"
+                className="pointer-events-none absolute -inset-2 rounded-full bg-[radial-gradient(circle,rgba(74,222,128,0.28)_0%,rgba(22,163,74,0.1)_48%,transparent_72%)]"
             />
 
             <svg
                 viewBox="0 0 160 160"
-                className="relative z-10 h-full w-full drop-shadow-[4px_5px_0_#000000]"
+                className="relative z-10 h-full w-full"
                 role="img"
                 aria-label="Cadran de la Doomsday Clock pointant vers minuit le 16 décembre"
             >
@@ -100,7 +126,13 @@ function LatverianChronoDial({
                         <stop offset="65%" stopColor="#07130b" />
                         <stop offset="100%" stopColor="#030805" />
                     </radialGradient>
-                    <linearGradient id="doomTitaniumRing" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <linearGradient
+                        id="doomTitaniumRing"
+                        x1="0%"
+                        y1="0%"
+                        x2="100%"
+                        y2="100%"
+                    >
                         <stop offset="0%" stopColor="#e2e8f0" />
                         <stop offset="35%" stopColor="#64748b" />
                         <stop offset="70%" stopColor="#cbd5e1" />
@@ -151,37 +183,7 @@ function LatverianChronoDial({
                     strokeWidth="1"
                 />
 
-                {/* 60 graduations de secondes autour du cadran */}
-                {Array.from({ length: 60 }).map((_, idx) => {
-                    const isMajor = idx % 5 === 0;
-                    const angle = idx * 6;
-                    const activeTick = mounted && idx === seconds;
-                    const trailTick =
-                        mounted &&
-                        ((seconds - idx + 60) % 60 > 0 &&
-                            (seconds - idx + 60) % 60 <= 4);
-
-                    return (
-                        <line
-                            key={idx}
-                            x1="80"
-                            y1={isMajor ? '15' : '17.5'}
-                            x2="80"
-                            y2={isMajor ? '24' : '21.5'}
-                            stroke={
-                                activeTick
-                                    ? '#a3e635'
-                                    : trailTick
-                                      ? '#4ade80'
-                                      : isMajor
-                                        ? '#cbd5e1'
-                                        : 'rgba(148,163,184,0.35)'
-                            }
-                            strokeWidth={activeTick ? '2.6' : isMajor ? '2' : '1'}
-                            transform={`rotate(${angle} 80 80)`}
-                        />
-                    );
-                })}
+                <StaticClockTicks />
 
                 {/* Repères cardinaux Comics (XII = Minuit Fatidique) */}
                 <text
@@ -238,7 +240,7 @@ function LatverianChronoDial({
                     strokeWidth="1.2"
                 />
 
-                {/* Aiguille lourde Doomsday (Minuit moins quelques minutes) */}
+                {/* Aiguille lourde Doomsday (Minuit) */}
                 <g transform={`rotate(${doomHandAngle} 80 80)`}>
                     <polygon
                         points="77.5,86 80,27 82.5,86"
@@ -256,7 +258,7 @@ function LatverianChronoDial({
                     />
                 </g>
 
-                {/* Trotteuse Émeraude Temps Réel */}
+                {/* Trotteuse Émeraude */}
                 <g transform={`rotate(${secAngle} 80 80)`}>
                     <line
                         x1="80"
@@ -290,12 +292,12 @@ function LatverianChronoDial({
             </svg>
         </div>
     );
-}
+});
 
 /**
- * Bloc numérique monolithique façon plaque d'armure de Fatalis + case de Comics encrée.
+ * Bloc numérique monolithique façon plaque d'armure de Fatalis + case de Comics encrée (CSS pur, 0 Framer Motion).
  */
-function DoomCountdownDigitBlock({
+const DoomCountdownDigitBlock = React.memo(function DoomCountdownDigitBlock({
     value,
     label,
     highlight = false,
@@ -313,34 +315,20 @@ function DoomCountdownDigitBlock({
                         : 'bg-gradient-to-b from-[#16271c] via-[#0b150f] to-[#050a07]'
                 }`}
             >
-                {/* Trame Ben-Day subtile dans la plaque */}
                 <div className="pointer-events-none absolute inset-0 bg-comic-halftone opacity-45" />
-
-                {/* Rivets métalliques aux 4 coins façon masque de Doom */}
                 <span className="pointer-events-none absolute left-1.5 top-1.5 h-1.5 w-1.5 rounded-full border border-black bg-slate-400/70" />
                 <span className="pointer-events-none absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full border border-black bg-slate-400/70" />
                 <span className="pointer-events-none absolute bottom-1.5 left-1.5 h-1.5 w-1.5 rounded-full border border-black bg-slate-400/70" />
                 <span className="pointer-events-none absolute bottom-1.5 right-1.5 h-1.5 w-1.5 rounded-full border border-black bg-slate-400/70" />
-
-                {/* Rainure mécanique horizontale façon horloge à volets (split-flap) */}
                 <div className="pointer-events-none absolute inset-x-0 top-1/2 h-[1.5px] -translate-y-1/2 bg-black/85 shadow-[0_1px_0_rgba(134,239,172,0.14)] z-20" />
 
-                <AnimatePresence mode="popLayout" initial={false}>
-                    <motion.span
-                        key={value}
-                        initial={{ y: -14, opacity: 0.25 }}
-                        animate={{ y: 0, opacity: 1 }}
-                        exit={{ y: 14, opacity: 0 }}
-                        transition={{ duration: 0.2, ease: 'easeOut' }}
-                        className={`relative z-10 font-mono text-2xl sm:text-5xl font-black tracking-tight tabular-nums comic-text-outline ${
-                            highlight
-                                ? 'text-[#4ade80] drop-shadow-[0_0_18px_rgba(74,222,128,0.55)]'
-                                : 'text-zinc-100 drop-shadow-[0_2px_10px_rgba(74,222,128,0.2)]'
-                        }`}
-                    >
-                        {value}
-                    </motion.span>
-                </AnimatePresence>
+                <span
+                    className={`relative z-10 font-mono text-2xl sm:text-5xl font-black tracking-tight tabular-nums comic-text-outline ${
+                        highlight ? 'text-[#4ade80]' : 'text-zinc-100'
+                    }`}
+                >
+                    {value}
+                </span>
             </div>
 
             <span
@@ -354,7 +342,7 @@ function DoomCountdownDigitBlock({
             </span>
         </div>
     );
-}
+});
 
 export interface DoomsdayClockProps {
     forceArrived?: boolean;
@@ -363,23 +351,40 @@ export interface DoomsdayClockProps {
 
 /**
  * Composant principal : DOOMSDAY CLOCK (Décompte officiel jusqu'au 16 décembre 00:00 Paris).
- * Bascule automatiquement en mode « INCURSION DÉCLENCHÉE » à 00:00:00 sans rechargement.
+ * Stoppe automatiquement le timer (0 % CPU) dès que le 16 décembre est atteint.
  */
-export function DoomsdayClock({
+export const DoomsdayClock = React.memo(function DoomsdayClock({
     forceArrived = false,
     serverOffsetMs = 0,
 }: DoomsdayClockProps = {}) {
     const [nowMs, setNowMs] = useState<number | null>(null);
 
     useEffect(() => {
-        const update = () => setNowMs(Date.now());
-        update();
-        const timer = setInterval(update, 1000);
-        return () => clearInterval(timer);
-    }, []);
+        const initNow = Date.now();
+        const initTimer = window.setTimeout(() => setNowMs(initNow), 0);
+
+        if (forceArrived || initNow + serverOffsetMs >= DOOMSDAY_UNLOCK_MS) {
+            return () => window.clearTimeout(initTimer);
+        }
+
+        const timer = window.setInterval(() => {
+            if (document.visibilityState === 'hidden') return;
+            const current = Date.now();
+            setNowMs(current);
+            if (current + serverOffsetMs >= DOOMSDAY_UNLOCK_MS) {
+                window.clearInterval(timer);
+            }
+        }, 1000);
+
+        return () => {
+            window.clearTimeout(initTimer);
+            window.clearInterval(timer);
+        };
+    }, [forceArrived, serverOffsetMs]);
 
     const mounted = nowMs !== null;
-    const syncedNowMs = (nowMs ?? Date.UTC(2026, 11, 14, 12, 0, 0)) + serverOffsetMs;
+    const syncedNowMs =
+        (nowMs ?? Date.UTC(2026, 11, 14, 12, 0, 0)) + serverOffsetMs;
     const state = computeDoomsdayCountdown(syncedNowMs, forceArrived);
 
     const daysText = mounted ? pad2(state.days) : '--';
@@ -403,14 +408,22 @@ export function DoomsdayClock({
                 className="pointer-events-none absolute inset-0 h-full w-full opacity-20"
             >
                 <defs>
-                    <radialGradient id="cathedralBacklight" cx="72%" cy="35%" r="55%">
+                    <radialGradient
+                        id="cathedralBacklight"
+                        cx="72%"
+                        cy="35%"
+                        r="55%"
+                    >
                         <stop offset="0%" stopColor="#a3e635" stopOpacity="0.55" />
-                        <stop offset="45%" stopColor="#22c55e" stopOpacity="0.22" />
+                        <stop
+                            offset="45%"
+                            stopColor="#22c55e"
+                            stopOpacity="0.22"
+                        />
                         <stop offset="100%" stopColor="#040906" stopOpacity="0" />
                     </radialGradient>
                 </defs>
                 <rect width="800" height="240" fill="url(#cathedralBacklight)" />
-                {/* Arches gothiques Art-Déco verticales */}
                 {[90, 210, 330, 450, 570, 690].map((x) => (
                     <g
                         key={x}
@@ -419,8 +432,12 @@ export function DoomsdayClock({
                         strokeWidth="1.5"
                         fill="none"
                     >
-                        <path d={`M${x - 42},240 L${x - 42},68 Q${x},4 ${x + 42},68 L${x + 42},240`} />
-                        <path d={`M${x - 22},240 L${x - 22},78 Q${x},28 ${x + 22},78 L${x + 22},240`} />
+                        <path
+                            d={`M${x - 42},240 L${x - 42},68 Q${x},4 ${x + 42},68 L${x + 42},240`}
+                        />
+                        <path
+                            d={`M${x - 22},240 L${x - 22},78 Q${x},28 ${x + 22},78 L${x + 22},240`}
+                        />
                         <line x1={x} y1="18" x2={x} y2="240" />
                         <line x1={x - 42} y1="125" x2={x + 42} y2="125" />
                     </g>
@@ -460,6 +477,7 @@ export function DoomsdayClock({
                         seconds={state.seconds}
                         proximityPct={state.midnightProximityPct}
                         mounted={mounted}
+                        isArrived={showArrived}
                     />
 
                     <div className="max-w-[260px] sm:max-w-[230px] space-y-1.5">
@@ -532,47 +550,69 @@ export function DoomsdayClock({
             </div>
         </section>
     );
-}
+});
 
 /**
  * Bandeau supérieur persistant de la Doomsday Clock intégré à la navigation sur toutes les pages.
+ * Zéro timer actif après le 16 décembre (0 % CPU sur toutes les pages).
  */
-export function DoomsdayNavbarStrip() {
+export const DoomsdayNavbarStrip = React.memo(function DoomsdayNavbarStrip() {
     const [nowMs, setNowMs] = useState<number | null>(null);
     const [serverOffsetMs, setServerOffsetMs] = useState<number>(0);
     const [isPreview, setIsPreview] = useState<boolean>(false);
 
     useEffect(() => {
         let cancelled = false;
-        const update = () => {
-            if (
-                typeof document !== 'undefined' &&
-                document.visibilityState === 'hidden'
-            ) {
+        let intervalId: number | null = null;
+        const initNow = Date.now();
+        const initTimer = window.setTimeout(() => {
+            if (!cancelled) setNowMs(initNow);
+        }, 0);
+
+        const startTickerIfNeeded = (offsetMs: number, preview: boolean) => {
+            if (preview || Date.now() + offsetMs >= DOOMSDAY_UNLOCK_MS) {
+                if (intervalId !== null) {
+                    window.clearInterval(intervalId);
+                    intervalId = null;
+                }
                 return;
             }
-            setNowMs(Date.now());
+            if (intervalId === null) {
+                intervalId = window.setInterval(() => {
+                    if (document.visibilityState === 'hidden') return;
+                    const cur = Date.now();
+                    setNowMs(cur);
+                    if (cur + offsetMs >= DOOMSDAY_UNLOCK_MS && intervalId !== null) {
+                        window.clearInterval(intervalId);
+                        intervalId = null;
+                    }
+                }, 1000);
+            }
         };
-        const initTimer = setTimeout(update, 0);
-        const timer = setInterval(update, 1000);
+
+        startTickerIfNeeded(0, false);
 
         getDoomsdayStatusCached()
             .then((data: DoomsdayEventStatus | null) => {
                 if (cancelled || !data) return;
-                setServerOffsetMs(data.serverNowMs - Date.now());
-                setIsPreview(Boolean(data.isPreview));
+                const offset = data.serverNowMs - Date.now();
+                const preview = Boolean(data.isPreview);
+                setServerOffsetMs(offset);
+                setIsPreview(preview);
+                startTickerIfNeeded(offset, preview);
             })
             .catch(() => undefined);
 
         return () => {
             cancelled = true;
-            clearTimeout(initTimer);
-            clearInterval(timer);
+            window.clearTimeout(initTimer);
+            if (intervalId !== null) window.clearInterval(intervalId);
         };
     }, []);
 
     const mounted = nowMs !== null;
-    const syncedNowMs = (nowMs ?? Date.UTC(2026, 11, 14, 12, 0, 0)) + serverOffsetMs;
+    const syncedNowMs =
+        (nowMs ?? Date.UTC(2026, 11, 14, 12, 0, 0)) + serverOffsetMs;
     const st = computeDoomsdayCountdown(syncedNowMs, isPreview);
 
     return (
@@ -620,4 +660,4 @@ export function DoomsdayNavbarStrip() {
             </div>
         </div>
     );
-}
+});

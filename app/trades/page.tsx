@@ -6,6 +6,10 @@ import { useRouter } from 'next/navigation';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { MARVEL_CATALOG } from '@/lib/marvel-catalog';
 import {
+    getCatalogCardsMemorySnapshot,
+    primeCatalogCardsCache,
+} from '@/lib/client-cache';
+import {
     countCardOccurrences,
     DEMO_SELF_ID,
     DEMO_SELF_USERNAME,
@@ -161,9 +165,18 @@ export default function TradesPage() {
 
     const fetchRemoteTrades = useCallback(async () => {
         try {
+            const cachedCatalog = getCatalogCardsMemorySnapshot();
+            if (cachedCatalog && cachedCatalog.length > 0) {
+                setCatalogCards(cachedCatalog);
+            }
+
+            const tradesUrl = cachedCatalog
+                ? '/api/trades?omitCatalog=1'
+                : '/api/trades';
+
             const [tradesRes, playersRes] = await Promise.all([
-                fetch('/api/trades', { cache: 'no-store' }),
-                fetch('/api/players', { cache: 'no-store' }),
+                fetch(tradesUrl, { cache: 'no-store' }),
+                fetch('/api/players?omitCatalog=1', { cache: 'no-store' }),
             ]);
 
             if (tradesRes.status === 401) {
@@ -195,6 +208,7 @@ export default function TradesPage() {
 
             setServiceRoleMissing(Boolean(tradesData.serviceRoleMissing));
             if (tradesData.catalogCards && tradesData.catalogCards.length > 0) {
+                primeCatalogCardsCache(tradesData.catalogCards);
                 setCatalogCards(tradesData.catalogCards);
             }
             setViewerId(tradesData.viewerId ?? null);
@@ -213,6 +227,7 @@ export default function TradesPage() {
                     playersData.catalogCards &&
                     playersData.catalogCards.length > 0
                 ) {
+                    primeCatalogCardsCache(playersData.catalogCards);
                     setCatalogCards(playersData.catalogCards);
                 }
             }
@@ -537,7 +552,14 @@ export default function TradesPage() {
                 {/* En-tête Centre d'Échanges */}
                 <section className="surface-vault relative overflow-hidden rounded-2xl border-2 border-black p-6 sm:p-8 shadow-[6px_6px_0_#000000]">
                     <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#15803d] via-[#4ade80] to-[#a3e635]" />
-                    <div className="pointer-events-none absolute -left-24 -bottom-24 h-64 w-64 rounded-full bg-emerald-500/10 blur-3xl" />
+                    <div
+                        aria-hidden="true"
+                        style={{
+                            background:
+                                'radial-gradient(circle, rgba(16,185,129,0.14) 0%, transparent 68%)',
+                        }}
+                        className="pointer-events-none absolute -left-24 -bottom-24 h-72 w-72 rounded-full"
+                    />
 
                     <div className="relative flex flex-wrap items-center justify-between gap-6">
                         <div className="max-w-2xl space-y-2.5">

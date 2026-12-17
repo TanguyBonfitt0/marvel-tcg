@@ -86,6 +86,14 @@ export default function RootLayout({
       lang="fr"
       className={`dark ${anton.variable} ${barlowCondensed.variable} ${jakarta.variable} ${jetbrainsMono.variable}`}
     >
+      <head>
+        <link
+          rel="preconnect"
+          href="https://cdn.jsdelivr.net"
+          crossOrigin="anonymous"
+        />
+        <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
+      </head>
       <body className="bg-[#040906] text-zinc-100 antialiased min-h-screen flex flex-col selection:bg-[#16a34a] selection:text-white">
         <div className="flex-1">{children}</div>
         <SiteFooter />

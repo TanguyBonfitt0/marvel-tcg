@@ -260,7 +260,7 @@ function ShowcaseStudioModalInner({
             role="dialog"
             aria-modal="true"
             aria-labelledby="showcase-studio-title"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-2 sm:p-4 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/92 p-2 sm:p-4"
         >
             <div className="relative flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border-2 border-black bg-[#070d09] shadow-[0_24px_80px_rgba(0,0,0,0.9),0_0_0_1px_rgba(74,222,128,0.22)]">
                 {/* Ligne supérieure Marvel Doomsday */}

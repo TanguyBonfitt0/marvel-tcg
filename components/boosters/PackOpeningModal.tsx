@@ -66,10 +66,12 @@ function MarvelCardBack({
     rarity,
     onFlip,
     index,
+    isBulk = false,
 }: {
     rarity: CardRarity;
     onFlip: () => void;
     index: number;
+    isBulk?: boolean;
 }) {
     const edgeClass = CARD_BACK_EDGE[rarity];
     const isMythic = rarity === 'mythic';
@@ -82,14 +84,14 @@ function MarvelCardBack({
             onClick={onFlip}
             aria-label={`Révéler la carte ${index + 1}`}
             animate={
-                isMythic
+                !isBulk && isMythic
                     ? { scale: [1, 1.025, 1], rotate: [0, -0.8, 0.8, 0] }
-                    : isLegendary
+                    : !isBulk && isLegendary
                       ? { scale: [1, 1.018, 1] }
                       : undefined
             }
             transition={
-                isMythic || isLegendary
+                !isBulk && (isMythic || isLegendary)
                     ? { duration: 1.8, repeat: Infinity, ease: 'easeInOut' }
                     : undefined
             }
@@ -101,9 +103,11 @@ function MarvelCardBack({
             )}
             <div className="pointer-events-none absolute inset-3 rounded-xl border border-emerald-400/15" />
 
-            <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                <div className="h-full w-1/2 bg-gradient-to-r from-transparent via-emerald-200/20 to-transparent animate-foil-sweep" />
-            </div>
+            {!isBulk && (
+                <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                    <div className="h-full w-1/2 bg-gradient-to-r from-transparent via-emerald-200/20 to-transparent animate-foil-sweep" />
+                </div>
+            )}
 
             <div className="relative z-10 flex w-full items-center justify-between font-mono text-[9px] font-bold tracking-widest text-emerald-300/75">
                 <span>DOOMSDAY • 16.12</span>
@@ -186,7 +190,7 @@ function HighRaritySpotlightOverlay({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.22 }}
             onClick={onDismiss}
-            className="fixed inset-0 z-[70] flex flex-col items-center justify-center bg-black/90 px-4 backdrop-blur-xl cursor-pointer overflow-hidden"
+            className="fixed inset-0 z-[70] flex flex-col items-center justify-center bg-black/94 px-4 cursor-pointer overflow-hidden"
         >
             {/* Flash d'impact initial */}
             <motion.div
@@ -201,14 +205,14 @@ function HighRaritySpotlightOverlay({
                 className="pointer-events-none absolute inset-0"
             />
 
-            {/* Halo volumétrique central */}
+            {/* Halo volumétrique central pré-adouci (zéro GPU blur-2xl) */}
             <div
                 style={{
                     background: isMythic
-                        ? 'radial-gradient(circle, rgba(236,29,36,0.52) 0%, rgba(251,191,36,0.22) 34%, transparent 66%)'
-                        : 'radial-gradient(circle, rgba(251,191,36,0.48) 0%, rgba(245,158,11,0.18) 36%, transparent 66%)',
+                        ? 'radial-gradient(circle, rgba(236,29,36,0.48) 0%, rgba(251,191,36,0.2) 34%, transparent 68%)'
+                        : 'radial-gradient(circle, rgba(251,191,36,0.44) 0%, rgba(245,158,11,0.16) 36%, transparent 68%)',
                 }}
-                className="pointer-events-none absolute h-[680px] w-[680px] rounded-full blur-2xl"
+                className="pointer-events-none absolute h-[740px] w-[740px] rounded-full"
             />
 
             {/* Rayons volumétriques rotatifs avec fondu radial doux */}
@@ -524,7 +528,7 @@ function PackOpeningCeremonyInner({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 overflow-y-auto bg-[#030704]/95 backdrop-blur-xl"
+            className="fixed inset-0 z-50 overflow-y-auto bg-[#030704]/97"
         >
             {/* Animation plein écran Légendaire / Mythique */}
             <AnimatePresence>
@@ -1011,10 +1015,47 @@ function PackOpeningCeremonyInner({
                                 const rarity: CardRarity = item
                                     ? item.card.rarity
                                     : 'common';
+                                const isBulk = totalSlots > 5;
                                 const entryDelay = Math.min(
-                                    renderPos * (totalSlots > 5 ? 0.016 : 0.06),
-                                    0.7
+                                    renderPos * 0.06,
+                                    0.45
                                 );
+
+                                if (isBulk) {
+                                    return (
+                                        <div
+                                            key={
+                                                item
+                                                    ? `${item.card.id}-${idx}`
+                                                    : `slot-${idx}`
+                                            }
+                                        >
+                                            {!isRevealed || !item ? (
+                                                <MarvelCardBack
+                                                    rarity={rarity}
+                                                    index={idx}
+                                                    isBulk
+                                                    onFlip={() => revealOne(idx)}
+                                                />
+                                            ) : (
+                                                <MarvelCard
+                                                    card={item.card}
+                                                    quantity={item.quantity}
+                                                    isNew={item.isNew}
+                                                    onSelect={
+                                                        onInspectCard
+                                                            ? (c) =>
+                                                                  onInspectCard(
+                                                                      c,
+                                                                      item.quantity
+                                                                  )
+                                                            : undefined
+                                                    }
+                                                />
+                                            )}
+                                        </div>
+                                    );
+                                }
 
                                 return (
                                     <motion.div

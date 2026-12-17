@@ -376,7 +376,7 @@ export function TradeComposerModal({
     }
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 sm:p-5 backdrop-blur-md">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/92 p-3 sm:p-5">
             <div className="surface-vault relative flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border-2 border-black bg-[#060f0a] shadow-[0_30px_90px_rgba(0,0,0,0.9)]">
                 {/* Ligne supérieure Doomsday HUD */}
                 <div className="h-[3px] w-full bg-gradient-to-r from-[#15803d] via-[#4ade80] to-[#a3e635]" />

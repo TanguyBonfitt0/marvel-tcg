@@ -233,7 +233,7 @@ export function CookieConsentBanner() {
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         onClick={() => setShowModal(false)}
-                        className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-3 sm:p-5 backdrop-blur-md"
+                        className="fixed inset-0 z-[60] flex items-center justify-center bg-black/92 p-3 sm:p-5"
                     >
                         <motion.div
                             initial={{ opacity: 0, scale: 0.94, y: 12 }}
