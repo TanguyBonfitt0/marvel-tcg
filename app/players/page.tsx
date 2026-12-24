@@ -581,8 +581,8 @@ export default function PlayersPage() {
                    ========================================================= */}
                 {inspectedPlayer ? (
                     <section className="space-y-6">
-                        <div className="surface-vault relative overflow-hidden rounded-2xl border-2 border-black p-5 sm:p-6 shadow-[6px_6px_0_#000000]">
-                            <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#15803d] via-[#4ade80] to-[#a3e635]" />
+                        <div className="surface-comic-panel relative overflow-hidden rounded-2xl p-5 sm:p-6">
+                            <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#b91c1c] via-[#ec1d24] to-[#facc15]" />
 
                             <div className="flex flex-wrap items-center justify-between gap-4">
                                 <div className="space-y-2">
@@ -628,7 +628,7 @@ export default function PlayersPage() {
                                         {!inspectedPlayer.isSelf &&
                                             inspectedPlayer.usefulDuplicatesForViewer >
                                                 0 && (
-                                                <span className="ml-2 inline-flex items-center gap-1 text-emerald-300 font-semibold">
+                                                <span className="ml-2 inline-flex items-center gap-1 text-sky-300 font-semibold">
                                                     •{' '}
                                                     <Sparkles className="h-3.5 w-3.5" />
                                                     {
@@ -650,7 +650,7 @@ export default function PlayersPage() {
                                                 null
                                             )
                                         }
-                                        className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#16a34a] hover:from-[#16a34a] hover:to-[#22c55e] px-5 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] transition cursor-pointer"
+                                        className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-5 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] transition cursor-pointer"
                                     >
                                         <ArrowLeftRight className="h-4 w-4" />
                                         <span>
@@ -661,7 +661,7 @@ export default function PlayersPage() {
                                 ) : (
                                     <Link
                                         href="/collection?tab=vitrines"
-                                        className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#a3e635] to-[#4ade80] hover:brightness-110 px-5 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-zinc-950 shadow-[4px_4px_0_#000000] transition"
+                                        className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#facc15] hover:bg-amber-300 px-5 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-zinc-950 shadow-[4px_4px_0_#000000] transition"
                                     >
                                         <Sparkles className="h-4 w-4" />
                                         <span>Gérer mes Vitrines</span>
@@ -707,7 +707,7 @@ export default function PlayersPage() {
                                             }
                                             className={`rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                                                 albumFilter === tab.id
-                                                    ? 'bg-[#16a34a] text-white shadow'
+                                                    ? 'border border-black bg-[#ec1d24] text-white shadow-[2px_2px_0_#000]'
                                                     : 'border border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
                                             }`}
                                         >
@@ -726,7 +726,7 @@ export default function PlayersPage() {
                                                 setAlbumSearch(e.target.value)
                                             }
                                             placeholder="Rechercher une carte…"
-                                            className="rounded-lg border border-white/10 bg-black/50 py-1.5 pl-8 pr-3 text-xs text-white placeholder-zinc-500 focus:border-[#22c55e]/60 focus:outline-none"
+                                            className="rounded-lg border border-white/10 bg-black/50 py-1.5 pl-8 pr-3 text-xs text-white placeholder-zinc-500 focus:border-[#facc15]/60 focus:outline-none"
                                         />
                                     </div>
                                     <select
@@ -772,7 +772,7 @@ export default function PlayersPage() {
                                     >
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div className="flex items-center gap-2">
-                                                <span className="doomsday-brick rounded-[3px] px-2 py-0.5 text-[10px]">
+                                                <span className="comics-brick rounded-[3px] px-2 py-0.5 text-[10px]">
                                                     EXPOSITION
                                                 </span>
                                                 <h2 className="font-comic-display italic text-xl sm:text-2xl font-black uppercase tracking-wide text-white">
@@ -889,7 +889,7 @@ export default function PlayersPage() {
                                                             : 40) + 40,
                                                 }))
                                             }
-                                            className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-5 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-emerald-200 transition cursor-pointer"
+                                            className="rounded-xl border-2 border-black bg-[#161c2a] hover:bg-[#1f283b] px-5 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-[#facc15] shadow-[3px_3px_0_#000] transition cursor-pointer"
                                         >
                                             Afficher plus de cartes (
                                             {inspectedAlbumCards.length -
@@ -907,22 +907,22 @@ export default function PlayersPage() {
                        ========================================================= */
                     <>
                         {/* Bandeau Héro Annuaire */}
-                        <section className="surface-vault relative overflow-hidden rounded-2xl border-2 border-black p-6 sm:p-8 shadow-[6px_6px_0_#000000]">
-                            <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#15803d] via-[#4ade80] to-[#a3e635]" />
+                        <section className="surface-comic-panel relative overflow-hidden rounded-2xl p-6 sm:p-8">
+                            <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#b91c1c] via-[#ec1d24] to-[#facc15]" />
                             <div
                                 aria-hidden="true"
                                 style={{
                                     background:
-                                        'radial-gradient(circle, rgba(16,185,129,0.18) 0%, transparent 68%)',
+                                        'radial-gradient(circle, rgba(236,29,36,0.16) 0%, transparent 68%)',
                                 }}
                                 className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full"
                             />
 
                             <div className="relative flex flex-wrap items-center justify-between gap-6">
                                 <div className="max-w-2xl space-y-2.5">
-                                    <div className="inline-flex items-center gap-2 -skew-x-6 rounded-sm border-2 border-black bg-[#a3e635] px-2.5 py-0.5 font-mono text-[11px] font-black uppercase tracking-widest text-black shadow-[2px_2px_0_#000]">
+                                    <div className="inline-flex items-center gap-2 -skew-x-6 rounded-sm border-2 border-black bg-[#facc15] px-2.5 py-0.5 font-mono text-[11px] font-black uppercase tracking-widest text-black shadow-[2px_2px_0_#000]">
                                         <Users className="h-3.5 w-3.5" />
-                                        <span>RÉSEAU D’AGENTS • DOOMSDAY</span>
+                                        <span>RÉSEAU D’AGENTS • S.H.I.E.L.D.</span>
                                     </div>
                                     <h1 className="font-comic-display italic text-3xl sm:text-4xl font-black uppercase tracking-wide text-white comic-text-outline">
                                         Collectionneurs & Classement Marvel
@@ -945,18 +945,18 @@ export default function PlayersPage() {
                                         </p>
                                     </div>
 
-                                    <div className="rounded-xl border border-emerald-400/30 bg-emerald-950/25 px-4 py-3 text-center">
-                                        <p className="font-mono text-[10px] uppercase tracking-wider text-emerald-300/80">
+                                    <div className="rounded-xl border border-amber-400/30 bg-amber-950/25 px-4 py-3 text-center">
+                                        <p className="font-mono text-[10px] uppercase tracking-wider text-amber-300/85">
                                             Doublons utiles repérés
                                         </p>
-                                        <p className="font-comic-display text-2xl font-black text-emerald-300">
+                                        <p className="font-comic-display text-2xl font-black text-[#facc15]">
                                             {totalUsefulOpportunities}
                                         </p>
                                     </div>
 
                                     <Link
                                         href="/trades"
-                                        className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#16a34a] hover:from-[#16a34a] hover:to-[#22c55e] px-5 py-3.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] transition"
+                                        className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-5 py-3.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] transition"
                                     >
                                         <ArrowLeftRight className="h-4 w-4" />
                                         <span>Ouvrir le Centre d’Échanges</span>
@@ -976,11 +976,11 @@ export default function PlayersPage() {
                                                 setSearchQuery(e.target.value)
                                             }
                                             placeholder="Rechercher un pseudo d’agent…"
-                                            className="w-full rounded-xl border border-white/10 bg-black/55 py-2 pl-9 pr-3 text-xs sm:text-sm text-white placeholder-zinc-500 focus:border-[#22c55e]/60 focus:outline-none"
+                                            className="w-full rounded-xl border border-white/10 bg-black/55 py-2 pl-9 pr-3 text-xs sm:text-sm text-white placeholder-zinc-500 focus:border-[#facc15]/60 focus:outline-none"
                                         />
                                     </div>
 
-                                    <label className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-200 cursor-pointer select-none">
+                                    <label className="inline-flex items-center gap-2 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200 cursor-pointer select-none">
                                         <input
                                             type="checkbox"
                                             checked={onlyWithUsefulDupes}
@@ -989,9 +989,9 @@ export default function PlayersPage() {
                                                     e.target.checked
                                                 )
                                             }
-                                            className="accent-emerald-400 rounded"
+                                            className="accent-amber-400 rounded"
                                         />
-                                        <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
+                                        <Sparkles className="h-3.5 w-3.5 text-amber-300" />
                                         <span>
                                             Ont des doublons qu’il me manque
                                         </span>
@@ -1010,7 +1010,7 @@ export default function PlayersPage() {
                                                 e.target.value as PlayerSortMode
                                             )
                                         }
-                                        className="rounded-xl border border-white/15 bg-black/65 px-3 py-2 text-xs font-bold text-white focus:border-[#22c55e] focus:outline-none"
+                                        className="rounded-xl border border-white/15 bg-black/65 px-3 py-2 text-xs font-bold text-white focus:border-[#facc15] focus:outline-none"
                                     >
                                         <option value="completion">
                                             Progression d’Album
@@ -1040,8 +1040,8 @@ export default function PlayersPage() {
                                 ))}
                             </div>
                         ) : authRequired ? (
-                            <div className="surface-vault rounded-2xl border-2 border-emerald-500/35 p-10 text-center space-y-4">
-                                <Users className="mx-auto h-10 w-10 text-[#4ade80]" />
+                            <div className="surface-comic-panel rounded-2xl p-10 text-center space-y-4">
+                                <Users className="mx-auto h-10 w-10 text-[#facc15]" />
                                 <h2 className="font-comic-display text-2xl font-black uppercase tracking-wide text-white">
                                     Accès réservé aux Agents connectés
                                 </h2>
@@ -1053,7 +1053,7 @@ export default function PlayersPage() {
                                 </p>
                                 <Link
                                     href="/login"
-                                    className="mt-2 inline-flex items-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#22c55e] hover:brightness-110 px-6 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] transition"
+                                    className="mt-2 inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-6 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] transition"
                                 >
                                     <span>Se connecter</span>
                                 </Link>
@@ -1136,7 +1136,7 @@ export default function PlayersPage() {
                                                                 </span>
                                                                 {(player.showcaseCount ??
                                                                     0) > 0 && (
-                                                                    <span className="inline-flex items-center gap-1 rounded border border-[#a3e635]/45 bg-[#a3e635]/15 px-1.5 py-0.5 font-mono text-[9px] font-extrabold uppercase text-[#bef264]">
+                                                                    <span className="inline-flex items-center gap-1 rounded border border-amber-400/45 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] font-extrabold uppercase text-amber-200">
                                                                         <Sparkles className="h-2.5 w-2.5" />
                                                                         {
                                                                             player.showcaseCount
@@ -1156,8 +1156,8 @@ export default function PlayersPage() {
                                                     {!player.isSelf &&
                                                         player.usefulDuplicatesForViewer >
                                                             0 && (
-                                                            <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-400/45 bg-emerald-500/15 px-2 py-1 font-mono text-[10px] font-extrabold text-emerald-200">
-                                                                <Sparkles className="h-3 w-3 text-emerald-300" />
+                                                            <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-400/45 bg-amber-500/15 px-2 py-1 font-mono text-[10px] font-extrabold text-amber-200">
+                                                                <Sparkles className="h-3 w-3 text-amber-300" />
                                                                 +
                                                                 {
                                                                     player.usefulDuplicatesForViewer
@@ -1186,7 +1186,7 @@ export default function PlayersPage() {
                                                     </div>
                                                     <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.07]">
                                                         <div
-                                                            className="h-full rounded-full bg-gradient-to-r from-[#15803d] via-[#22c55e] to-[#a3e635] transition-all duration-500"
+                                                            className="h-full rounded-full bg-gradient-to-r from-[#ec1d24] via-amber-400 to-[#facc15] transition-all duration-500"
                                                             style={{
                                                                 width: `${Math.max(
                                                                     3,
@@ -1354,7 +1354,7 @@ export default function PlayersPage() {
                                                                 null
                                                             )
                                                         }
-                                                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-black bg-gradient-to-r from-[#15803d] to-[#16a34a] hover:from-[#16a34a] hover:to-[#22c55e] px-3 py-2.5 text-xs font-bold text-white shadow-[2.5px_2.5px_0_#000000] transition cursor-pointer"
+                                                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-3 py-2.5 text-xs font-bold text-white shadow-[2.5px_2.5px_0_#000000] transition cursor-pointer"
                                                     >
                                                         <ArrowLeftRight className="h-3.5 w-3.5" />
                                                         <span>Échanger</span>

@@ -1,6 +1,6 @@
 export type CardRarity = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic';
 
-export type PackType = 'free' | 'standard' | 'elite' | 'incursion';
+export type PackType = 'free' | 'standard' | 'elite';
 
 export interface MarvelCard {
     id: number;
@@ -293,11 +293,11 @@ export type ShowcaseLayoutId =
     | 'grille';
 
 export type ShowcaseThemeId =
-    | 'doomsday'
     | 'marvel'
     | 'stark'
     | 'wakanda'
-    | 'asgard';
+    | 'asgard'
+    | 'cosmic';
 
 export interface PlayerShowcase {
     id: string;

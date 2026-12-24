@@ -550,22 +550,22 @@ export default function TradesPage() {
 
             <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 space-y-7">
                 {/* En-tête Centre d'Échanges */}
-                <section className="surface-vault relative overflow-hidden rounded-2xl border-2 border-black p-6 sm:p-8 shadow-[6px_6px_0_#000000]">
-                    <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#15803d] via-[#4ade80] to-[#a3e635]" />
+                <section className="surface-comic-panel relative overflow-hidden rounded-2xl p-6 sm:p-8">
+                    <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#b91c1c] via-[#ec1d24] to-[#facc15]" />
                     <div
                         aria-hidden="true"
                         style={{
                             background:
-                                'radial-gradient(circle, rgba(16,185,129,0.14) 0%, transparent 68%)',
+                                'radial-gradient(circle, rgba(236,29,36,0.16) 0%, transparent 68%)',
                         }}
                         className="pointer-events-none absolute -left-24 -bottom-24 h-72 w-72 rounded-full"
                     />
 
                     <div className="relative flex flex-wrap items-center justify-between gap-6">
                         <div className="max-w-2xl space-y-2.5">
-                            <div className="inline-flex items-center gap-2 -skew-x-6 rounded-sm border-2 border-black bg-[#a3e635] px-2.5 py-0.5 font-mono text-[11px] font-black uppercase tracking-widest text-black shadow-[2px_2px_0_#000]">
+                            <div className="inline-flex items-center gap-2 -skew-x-6 rounded-sm border-2 border-black bg-[#facc15] px-2.5 py-0.5 font-mono text-[11px] font-black uppercase tracking-widest text-black shadow-[2px_2px_0_#000]">
                                 <ArrowLeftRight className="h-3.5 w-3.5" />
-                                <span>BOURSE D’ÉCHANGES • DOOMSDAY</span>
+                                <span>BOURSE D’ÉCHANGES • MARVEL COMICS</span>
                             </div>
                             <h1 className="font-comic-display italic text-3xl sm:text-4xl font-black uppercase tracking-wide text-white comic-text-outline">
                                 Centre d’Échanges & Marché Global
@@ -581,9 +581,9 @@ export default function TradesPage() {
                         <div className="flex flex-wrap items-center gap-3">
                             <Link
                                 href="/players"
-                                className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-white/[0.05] hover:bg-white/[0.1] px-4 py-3 text-xs sm:text-sm font-bold text-zinc-100 transition"
+                                className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#161c2a] hover:bg-[#1f283b] px-4 py-3 text-xs sm:text-sm font-bold text-zinc-100 shadow-[3px_3px_0_#000] transition"
                             >
-                                <Users className="h-4 w-4 text-[#4ade80]" />
+                                <Users className="h-4 w-4 text-[#facc15]" />
                                 <span>Explorer les Joueurs</span>
                             </Link>
 
@@ -591,7 +591,7 @@ export default function TradesPage() {
                                 id="create-trade-btn"
                                 type="button"
                                 onClick={handleOpenComposer}
-                                className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#16a34a] hover:from-[#16a34a] hover:to-[#22c55e] px-5 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] transition cursor-pointer"
+                                className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-5 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] transition cursor-pointer"
                             >
                                 <Plus className="h-4 w-4" />
                                 <span>Créer une Offre d’Échange</span>
@@ -607,7 +607,7 @@ export default function TradesPage() {
                                 onClick={() => setActiveTab('market')}
                                 className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer ${
                                     activeTab === 'market'
-                                        ? 'bg-[#16a34a] text-white shadow-[0_4px_16px_rgba(34,197,94,0.35)]'
+                                        ? 'border-2 border-black bg-[#ec1d24] text-white shadow-[3px_3px_0_#000]'
                                         : 'border border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
                                 }`}
                             >
@@ -623,7 +623,7 @@ export default function TradesPage() {
                                 onClick={() => setActiveTab('incoming')}
                                 className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer ${
                                     activeTab === 'incoming'
-                                        ? 'bg-[#a3e635] text-slate-950 shadow-[0_4px_16px_rgba(163,230,53,0.35)]'
+                                        ? 'border-2 border-black bg-[#facc15] text-slate-950 shadow-[3px_3px_0_#000]'
                                         : 'border border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
                                 }`}
                             >
@@ -633,8 +633,8 @@ export default function TradesPage() {
                                     className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-extrabold ${
                                         incomingDirectOffers.length > 0
                                             ? activeTab === 'incoming'
-                                                ? 'bg-slate-950 text-[#a3e635]'
-                                                : 'bg-[#16a34a] text-white'
+                                                ? 'bg-slate-950 text-[#facc15]'
+                                                : 'bg-[#ec1d24] text-white'
                                             : 'bg-black/35 text-zinc-400'
                                     }`}
                                 >
@@ -647,7 +647,7 @@ export default function TradesPage() {
                                 onClick={() => setActiveTab('outgoing')}
                                 className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer ${
                                     activeTab === 'outgoing'
-                                        ? 'bg-amber-400 text-slate-950 shadow-[0_4px_16px_rgba(251,191,36,0.35)]'
+                                        ? 'border-2 border-black bg-amber-400 text-slate-950 shadow-[3px_3px_0_#000]'
                                         : 'border border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
                                 }`}
                             >
@@ -663,7 +663,7 @@ export default function TradesPage() {
                                 onClick={() => setActiveTab('history')}
                                 className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer ${
                                     activeTab === 'history'
-                                        ? 'bg-white text-slate-950 shadow'
+                                        ? 'border-2 border-black bg-white text-slate-950 shadow-[3px_3px_0_#000]'
                                         : 'border border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
                                 }`}
                             >
@@ -694,7 +694,7 @@ export default function TradesPage() {
                                         <span>Acceptables immédiatement</span>
                                     </label>
 
-                                    <label className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/25 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-200 cursor-pointer select-none">
+                                    <label className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-200 cursor-pointer select-none">
                                         <input
                                             type="checkbox"
                                             checked={onlyGivesNewCard}
@@ -703,9 +703,9 @@ export default function TradesPage() {
                                                     e.target.checked
                                                 )
                                             }
-                                            className="accent-emerald-400 rounded"
+                                            className="accent-amber-400 rounded"
                                         />
-                                        <Sparkles className="h-3 w-3 text-emerald-300" />
+                                        <Sparkles className="h-3 w-3 text-amber-300" />
                                         <span>Nouvelles cartes</span>
                                     </label>
                                 </>
@@ -720,7 +720,7 @@ export default function TradesPage() {
                                         setSearchQuery(e.target.value)
                                     }
                                     placeholder="Carte ou joueur…"
-                                    className="w-44 sm:w-52 rounded-xl border border-white/10 bg-black/55 py-1.5 pl-8 pr-3 text-xs text-white placeholder-zinc-500 focus:border-[#22c55e]/60 focus:outline-none"
+                                    className="w-44 sm:w-52 rounded-xl border border-white/10 bg-black/55 py-1.5 pl-8 pr-3 text-xs text-white placeholder-zinc-500 focus:border-[#facc15]/60 focus:outline-none"
                                 />
                             </div>
 
@@ -764,12 +764,12 @@ export default function TradesPage() {
                     <div
                         className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-semibold ${
                             feedback.type === 'success'
-                                ? 'border-emerald-400/40 bg-emerald-950/40 text-emerald-200'
+                                ? 'border-sky-400/40 bg-sky-950/40 text-sky-200'
                                 : 'border-red-400/40 bg-red-950/40 text-red-200'
                         }`}
                     >
                         {feedback.type === 'success' ? (
-                            <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
+                            <CheckCircle2 className="h-5 w-5 text-sky-400 shrink-0" />
                         ) : (
                             <AlertCircle className="h-5 w-5 text-red-400 shrink-0" />
                         )}
@@ -788,8 +788,8 @@ export default function TradesPage() {
                         ))}
                     </div>
                 ) : authRequired ? (
-                    <div className="surface-vault rounded-2xl border-2 border-emerald-500/35 p-10 text-center space-y-4">
-                        <ArrowLeftRight className="mx-auto h-10 w-10 text-[#4ade80]" />
+                    <div className="surface-comic-panel rounded-2xl p-10 text-center space-y-4">
+                        <ArrowLeftRight className="mx-auto h-10 w-10 text-[#facc15]" />
                         <h2 className="font-comic-display text-2xl font-black uppercase tracking-wide text-white">
                             Connexion requise — Bourse S.H.I.E.L.D.
                         </h2>
@@ -800,7 +800,7 @@ export default function TradesPage() {
                         </p>
                         <Link
                             href="/login"
-                            className="mt-2 inline-flex items-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#22c55e] hover:brightness-110 px-6 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] transition"
+                            className="mt-2 inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-6 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] transition"
                         >
                             <span>Se connecter</span>
                         </Link>
@@ -821,7 +821,7 @@ export default function TradesPage() {
                         <button
                             type="button"
                             onClick={handleOpenComposer}
-                            className="mt-2 inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#16a34a] hover:bg-[#22c55e] px-5 py-2.5 font-comic-display text-xs font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000000] transition cursor-pointer"
+                            className="mt-2 inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-5 py-2.5 font-comic-display text-xs font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000000] transition cursor-pointer"
                         >
                             <Plus className="h-4 w-4" />
                             <span>Nouvelle Offre</span>
@@ -986,7 +986,7 @@ export default function TradesPage() {
 
                                         {/* Flèche centrale */}
                                         <div className="flex lg:flex-col items-center justify-center gap-1.5 py-1">
-                                            <div className="flex h-10 w-10 items-center justify-center rounded-full border border-emerald-400/45 bg-emerald-500/15 text-[#4ade80]">
+                                            <div className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-black bg-[#facc15] text-zinc-950 shadow-[2px_2px_0_#000]">
                                                 <ArrowLeftRight className="h-4 w-4" />
                                             </div>
                                             <span className="font-mono text-[9px] font-bold uppercase tracking-widest text-zinc-500">

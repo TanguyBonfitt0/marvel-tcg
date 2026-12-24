@@ -127,18 +127,6 @@ export interface ShowcaseThemeDefinition {
 
 export const SHOWCASE_THEMES: ShowcaseThemeDefinition[] = [
     {
-        id: 'doomsday',
-        label: 'Latvérie Doomsday',
-        swatchClass: 'bg-gradient-to-br from-[#22c55e] to-[#a3e635]',
-        topBarClass: 'from-[#15803d] via-[#4ade80] to-[#a3e635]',
-        borderClass: 'border-emerald-500/35',
-        badgeClass:
-            'border-black bg-[#a3e635] text-zinc-950 shadow-[2px_2px_0_#000]',
-        glowStyle:
-            'radial-gradient(ellipse at 50% 0%, rgba(34, 197, 94, 0.24), transparent 68%)',
-        accentHex: '#4ade80',
-    },
-    {
         id: 'marvel',
         label: 'Comics #1',
         swatchClass: 'bg-gradient-to-br from-[#ec1d24] to-[#facc15]',
@@ -149,6 +137,18 @@ export const SHOWCASE_THEMES: ShowcaseThemeDefinition[] = [
         glowStyle:
             'radial-gradient(ellipse at 50% 0%, rgba(236, 29, 36, 0.28), transparent 68%)',
         accentHex: '#ec1d24',
+    },
+    {
+        id: 'asgard',
+        label: 'Trône d’Asgard',
+        swatchClass: 'bg-gradient-to-br from-[#d97706] to-[#fde047]',
+        topBarClass: 'from-[#b45309] via-[#fbbf24] to-[#fef08a]',
+        borderClass: 'border-amber-400/45',
+        badgeClass:
+            'border-black bg-amber-300 text-zinc-950 shadow-[2px_2px_0_#000]',
+        glowStyle:
+            'radial-gradient(ellipse at 50% 0%, rgba(251, 191, 36, 0.28), transparent 68%)',
+        accentHex: '#fbbf24',
     },
     {
         id: 'stark',
@@ -175,16 +175,16 @@ export const SHOWCASE_THEMES: ShowcaseThemeDefinition[] = [
         accentHex: '#c084fc',
     },
     {
-        id: 'asgard',
-        label: 'Trône d’Asgard',
-        swatchClass: 'bg-gradient-to-br from-[#d97706] to-[#fde047]',
-        topBarClass: 'from-[#b45309] via-[#fbbf24] to-[#fef08a]',
-        borderClass: 'border-amber-400/45',
+        id: 'cosmic',
+        label: 'Galaxie Cosmique',
+        swatchClass: 'bg-gradient-to-br from-[#ec4899] to-[#6366f1]',
+        topBarClass: 'from-[#db2777] via-[#8b5cf6] to-[#38bdf8]',
+        borderClass: 'border-fuchsia-400/40',
         badgeClass:
-            'border-black bg-amber-300 text-zinc-950 shadow-[2px_2px_0_#000]',
+            'border-black bg-[#facc15] text-zinc-950 shadow-[2px_2px_0_#000]',
         glowStyle:
-            'radial-gradient(ellipse at 50% 0%, rgba(251, 191, 36, 0.28), transparent 68%)',
-        accentHex: '#fbbf24',
+            'radial-gradient(ellipse at 50% 0%, rgba(217, 70, 239, 0.26), transparent 68%)',
+        accentHex: '#e879f9',
     },
 ];
 
@@ -242,7 +242,7 @@ export function validateShowcaseInput(input: {
     }
     const theme: ShowcaseThemeId = isValidShowcaseTheme(input.theme)
         ? input.theme
-        : 'doomsday';
+        : 'marvel';
 
     const layoutDef = SHOWCASE_LAYOUT_BY_ID[input.layout];
     const title = sanitizeShowcaseText(input.title, MAX_SHOWCASE_TITLE_LENGTH);
@@ -320,7 +320,7 @@ export function createInitialDemoShowcases(): PlayerShowcase[] {
             title: 'Mon Podium Top 3',
             subtitle: 'Mes plus grosses prises Mythiques & Légendaires',
             layout: 'podium',
-            theme: 'doomsday',
+            theme: 'asgard',
             cardIds: [335, 265, 185], // Thor, Phoenix, Iron Man
             orderIndex: 0,
             createdAt: now,
@@ -330,7 +330,7 @@ export function createInitialDemoShowcases(): PlayerShowcase[] {
             id: 'demo-showcase-equipe-2',
             userId: 'demo-agent-self',
             title: 'Avengers Assemble',
-            subtitle: 'Escouade d’élite prête pour le 16 décembre',
+            subtitle: 'Escouade héroïque Marvel Comics #1',
             layout: 'equipe',
             theme: 'marvel',
             cardIds: [78, 185, 335, 316, 50], // Captain America, Iron Man, Thor, Spider-Man, Black Widow
@@ -426,7 +426,7 @@ export function getDemoShowcasesForPlayer(playerId: string): PlayerShowcase[] {
                 title: 'Gloire à Fatalis',
                 subtitle: 'Empereur Suprême de Battleworld',
                 layout: 'vedette',
-                theme: 'doomsday',
+                theme: 'cosmic',
                 cardIds: [388], // God Doom
                 orderIndex: 0,
                 createdAt: now,

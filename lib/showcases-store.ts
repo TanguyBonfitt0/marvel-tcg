@@ -63,7 +63,7 @@ function normalizeStoredShowcase(raw: unknown): PlayerShowcase | null {
                 ? obj.subtitle.trim().slice(0, 90)
                 : '',
         layout: obj.layout,
-        theme: isValidShowcaseTheme(obj.theme) ? obj.theme : 'doomsday',
+        theme: isValidShowcaseTheme(obj.theme) ? obj.theme : 'marvel',
         cardIds: cleanCardIds,
         orderIndex:
             typeof obj.orderIndex === 'number' && Number.isFinite(obj.orderIndex)

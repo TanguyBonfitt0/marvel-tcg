@@ -1,4 +1,3 @@
-import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import {
@@ -6,11 +5,6 @@ import {
     hasServiceRoleKey,
 } from '@/lib/supabase/admin';
 import { fetchLiveCatalogCards } from '@/lib/server-cards';
-import { getServerDoomsdayStatus } from '@/lib/doomsday-server';
-import {
-    hasClaimedFreeIncursion,
-    tryClaimFreeIncursionAtomically,
-} from '@/lib/incursion-claim-store';
 import {
     assertSameOrigin,
     checkRateLimit,
@@ -49,20 +43,6 @@ export async function POST(request: Request) {
             return NextResponse.json(
                 { error: 'Quantité de boosters invalide.' },
                 { status: 400 }
-            );
-        }
-
-        // Verrou serveur anti-triche :
-        // - Le Booster Incursion Doomsday est bloqué avant le 16 décembre 00:00 (Paris) (sauf Aperçu Admin)
-        // - Toutes les cartes id > 393 ne sortent en réel qu'à partir du 16 décembre 00:00 (Paris)
-        const doomsdayStatus = getServerDoomsdayStatus(await cookies());
-
-        if (packType === 'incursion' && !doomsdayStatus.isLive) {
-            return NextResponse.json(
-                {
-                    error: 'Ce booster n’est pas disponible pour le moment.',
-                },
-                { status: 403 }
             );
         }
 
@@ -113,58 +93,14 @@ export async function POST(request: Request) {
         const admin = useServiceRole ? createAdminSupabaseClient() : supabase;
         const packDef = PACK_DEFINITIONS[packType];
 
-        // MODE APERÇU ADMIN AVANT LE 16 DÉCEMBRE :
-        // Simulation 100 % bac à sable — ZÉRO crédit débité, ZÉRO carte écrite en base, ZÉRO consommation du 1er offert !
-        if (
-            packType === 'incursion' &&
-            !doomsdayStatus.isRealLive &&
-            doomsdayStatus.isPreview
-        ) {
-            const [{ data: profile }, { cards: poolCards }, alreadyClaimed] =
-                await Promise.all([
-                    admin
-                        .from('profiles')
-                        .select('credits, last_free_pack')
-                        .eq('id', user.id)
-                        .single(),
-                    fetchLiveCatalogCards(admin, { includeUnreleased: true }),
-                    useServiceRole
-                        ? hasClaimedFreeIncursion(admin, user).catch(() => true)
-                        : Promise.resolve(true),
-                ]);
-
-            const simulatedCards: OpenedCardResult[] = drawCardsFromPool(
-                poolCards,
-                packDef,
-                1
-            ).map((card) => ({
-                card,
-                quantity: 1,
-                isNew: true,
-            }));
-
-            return NextResponse.json({
-                simulated: true,
-                packType,
-                packCount: 1,
-                cards: simulatedCards,
-                credits: profile?.credits ?? 0,
-                lastFreePack: profile?.last_free_pack ?? null,
-                incursionFreeAvailable: !alreadyClaimed,
-            });
-        }
-
         return await withResourceLock(`economy:${user.id}`, async () => {
-            // 2. Récupérer le profil du joueur et les cartes officiellement sorties
-            //    (les cartes id > 393 ne sont incluses qu'une fois l'heure réelle du 16/12 00:00 Paris atteinte)
+            // 2. Récupérer le profil du joueur et toutes les cartes du catalogue
             const [
                 { data: profile, error: profileError },
                 { cards: poolCards },
             ] = await Promise.all([
                 admin.from('profiles').select('*').eq('id', user.id).single(),
-                fetchLiveCatalogCards(admin, {
-                    includeUnreleased: doomsdayStatus.isRealLive,
-                }),
+                fetchLiveCatalogCards(admin),
             ]);
 
             if (profileError || !profile) {
@@ -177,7 +113,6 @@ export async function POST(request: Request) {
             // 3. Vérifier les conditions & effectuer le débit ATOMIQUE (CAS) AVANT d'attribuer les cartes
             let updatedCredits = profile.credits;
             let updatedLastFreePack = profile.last_free_pack;
-            let usedFreeIncursionOffer = false;
 
             if (packType === 'free') {
                 const nowMs = Date.now();
@@ -246,51 +181,35 @@ export async function POST(request: Request) {
                     );
                 }
             } else {
-                // Pour le Booster Incursion Doomsday : le 1er est OFFERT (0 CR), puis 1 500 CR
-                // Verrou triple-couche infalsifiable (Storage privé upsert:false + HMAC email + app_metadata)
-                let isFirstIncursionFree = false;
-                if (packType === 'incursion' && useServiceRole) {
-                    const claimResult = await tryClaimFreeIncursionAtomically(
-                        admin,
-                        user
+                const currentCredits = Number(profile.credits);
+                if (
+                    !Number.isFinite(currentCredits) ||
+                    currentCredits < packDef.cost
+                ) {
+                    return NextResponse.json(
+                        { error: 'Crédits S.H.I.E.L.D. insuffisants.' },
+                        { status: 400 }
                     );
-                    if (claimResult.claimed) {
-                        isFirstIncursionFree = true;
-                        usedFreeIncursionOffer = true;
-                    }
                 }
+                updatedCredits = currentCredits - packDef.cost;
 
-                if (!isFirstIncursionFree) {
-                    const currentCredits = Number(profile.credits);
-                    if (
-                        !Number.isFinite(currentCredits) ||
-                        currentCredits < packDef.cost
-                    ) {
-                        return NextResponse.json(
-                            { error: 'Crédits S.H.I.E.L.D. insuffisants.' },
-                            { status: 400 }
-                        );
-                    }
-                    updatedCredits = currentCredits - packDef.cost;
+                const { data: casPaidRow, error: casPaidErr } = await admin
+                    .from('profiles')
+                    .update({ credits: updatedCredits })
+                    .eq('id', user.id)
+                    .eq('credits', currentCredits)
+                    .gte('credits', packDef.cost)
+                    .select('id, credits')
+                    .maybeSingle();
 
-                    const { data: casPaidRow, error: casPaidErr } = await admin
-                        .from('profiles')
-                        .update({ credits: updatedCredits })
-                        .eq('id', user.id)
-                        .eq('credits', currentCredits)
-                        .gte('credits', packDef.cost)
-                        .select('id, credits')
-                        .maybeSingle();
-
-                    if (casPaidErr) throw casPaidErr;
-                    if (!casPaidRow) {
-                        return NextResponse.json(
-                            {
-                                error: 'Opération simultanée détectée sur tes crédits. Réessaie dans un instant.',
-                            },
-                            { status: 409 }
-                        );
-                    }
+                if (casPaidErr) throw casPaidErr;
+                if (!casPaidRow) {
+                    return NextResponse.json(
+                        {
+                            error: 'Opération simultanée détectée sur tes crédits. Réessaie dans un instant.',
+                        },
+                        { status: 409 }
+                    );
                 }
             }
 
@@ -382,10 +301,6 @@ export async function POST(request: Request) {
                 cards: results,
                 credits: updatedCredits,
                 lastFreePack: updatedLastFreePack,
-                usedFreeIncursionOffer,
-                ...(packType === 'incursion'
-                    ? { incursionFreeAvailable: false }
-                    : {}),
             });
         });
     } catch (err) {

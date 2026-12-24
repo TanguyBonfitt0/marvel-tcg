@@ -143,18 +143,18 @@ export function CookieConsentBanner() {
                         animate={{ y: 0, opacity: 1 }}
                         exit={{ y: 30, opacity: 0 }}
                         transition={{ duration: 0.22 }}
-                        className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:inset-x-6 md:bottom-5 z-50 mx-auto max-w-5xl rounded-2xl surface-comic-doom p-3.5 sm:p-5"
+                        className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:inset-x-6 md:bottom-5 z-50 mx-auto max-w-5xl rounded-2xl surface-comic-panel p-3.5 sm:p-5"
                     >
-                        <div className="pointer-events-none absolute inset-0 rounded-2xl bg-comic-halftone-doom opacity-25" />
+                        <div className="pointer-events-none absolute inset-0 rounded-2xl bg-comic-halftone opacity-30" />
 
                         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4">
                             <div className="space-y-1.5 max-w-2xl">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <span className="inline-flex items-center gap-1.5 -skew-x-6 border-2 border-black bg-[#a3e635] px-2.5 py-0.5 font-comic-display text-xs font-black tracking-wider text-black shadow-[2px_2px_0_#000]">
+                                    <span className="inline-flex items-center gap-1.5 -skew-x-6 border-2 border-black bg-[#facc15] px-2.5 py-0.5 font-comic-display text-xs font-black tracking-wider text-black shadow-[2px_2px_0_#000]">
                                         <ShieldCheck className="w-3.5 h-3.5" />
                                         CONFIDENTIALITÉ & COOKIES (RGPD)
                                     </span>
-                                    <span className="rounded border border-emerald-400/30 bg-emerald-950/60 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                                    <span className="rounded border border-sky-400/35 bg-sky-950/60 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-sky-300">
                                         0 Pub • 0 Traceur Tiers
                                     </span>
                                     {privacySignal.anySignal && (
@@ -176,7 +176,7 @@ export function CookieConsentBanner() {
                                     ou modifier ton choix à tout moment.{' '}
                                     <Link
                                         href="/confidentialite"
-                                        className="font-semibold text-[#4ade80] underline underline-offset-2 hover:text-[#a3e635]"
+                                        className="font-semibold text-[#facc15] underline underline-offset-2 hover:text-amber-200"
                                     >
                                         Lire la Politique de Confidentialité
                                     </Link>
@@ -190,7 +190,7 @@ export function CookieConsentBanner() {
                                     id="rgpd-banner-refuse-btn"
                                     type="button"
                                     onClick={handleRefuseAll}
-                                    className="sm:flex-none rounded-xl border-2 border-black bg-[#0d1f15] hover:bg-[#143020] px-3 sm:px-4 py-2.5 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] transition cursor-pointer"
+                                    className="sm:flex-none rounded-xl border-2 border-black bg-[#161c2a] hover:bg-[#1f283b] px-3 sm:px-4 py-2.5 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] transition cursor-pointer"
                                 >
                                     Tout refuser
                                 </button>
@@ -199,7 +199,7 @@ export function CookieConsentBanner() {
                                     id="rgpd-banner-customize-btn"
                                     type="button"
                                     onClick={() => setShowModal(true)}
-                                    className="sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-black bg-[#0d1f15] hover:bg-[#143020] px-3 sm:px-4 py-2.5 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-emerald-200 shadow-[3px_3px_0_#000] transition cursor-pointer"
+                                    className="sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-black bg-[#161c2a] hover:bg-[#1f283b] px-3 sm:px-4 py-2.5 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-[#facc15] shadow-[3px_3px_0_#000] transition cursor-pointer"
                                 >
                                     <SlidersHorizontal className="w-3.5 h-3.5" />
                                     <span>Personnaliser</span>
@@ -209,7 +209,7 @@ export function CookieConsentBanner() {
                                     id="rgpd-banner-accept-btn"
                                     type="button"
                                     onClick={handleAcceptAll}
-                                    className="col-span-2 sm:col-span-1 sm:flex-none rounded-xl border-2 border-black bg-[#16a34a] hover:bg-[#22c55e] px-3 sm:px-4 py-2.5 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] transition cursor-pointer"
+                                    className="col-span-2 sm:col-span-1 sm:flex-none rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-3 sm:px-4 py-2.5 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] transition cursor-pointer"
                                 >
                                     Tout accepter
                                 </button>
@@ -240,17 +240,17 @@ export function CookieConsentBanner() {
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.95, y: 8 }}
                             onClick={(e) => e.stopPropagation()}
-                            className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl surface-comic-doom p-5 sm:p-6 space-y-5"
+                            className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl surface-comic-panel p-5 sm:p-6 space-y-5"
                         >
                             {/* En-tête modale */}
-                            <div className="flex items-start justify-between gap-3 border-b border-emerald-500/20 pb-4">
+                            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
                                 <div className="space-y-1">
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <span className="inline-flex items-center gap-1.5 -skew-x-6 border-2 border-black bg-[#a3e635] px-2.5 py-0.5 font-comic-display text-xs font-black tracking-wider text-black shadow-[2px_2px_0_#000]">
+                                        <span className="inline-flex items-center gap-1.5 -skew-x-6 border-2 border-black bg-[#facc15] px-2.5 py-0.5 font-comic-display text-xs font-black tracking-wider text-black shadow-[2px_2px_0_#000]">
                                             <Cookie className="w-3.5 h-3.5" />
                                             CENTRE DE PRÉFÉRENCES RGPD
                                         </span>
-                                        <span className="font-mono text-[10px] font-bold uppercase text-emerald-300">
+                                        <span className="font-mono text-[10px] font-bold uppercase text-sky-300">
                                             Conservation :{' '}
                                             {RGPD_CONSENT_TTL_DAYS} jours
                                         </span>
@@ -296,16 +296,16 @@ export function CookieConsentBanner() {
                             {/* Liste des 3 catégories */}
                             <div className="space-y-3">
                                 {/* 1. Strictement nécessaires */}
-                                <div className="rounded-xl border border-emerald-500/30 bg-black/55 p-4 space-y-2">
+                                <div className="rounded-xl border border-sky-400/30 bg-black/55 p-4 space-y-2">
                                     <div className="flex items-center justify-between gap-3">
                                         <div className="flex items-center gap-2">
-                                            <Lock className="w-4 h-4 text-[#4ade80] shrink-0" />
+                                            <Lock className="w-4 h-4 text-sky-400 shrink-0" />
                                             <h3 className="font-comic-display text-base font-black uppercase text-white">
                                                 1. Strictement Nécessaires &
                                                 Sécurité
                                             </h3>
                                         </div>
-                                        <span className="rounded-md border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-extrabold uppercase text-emerald-300">
+                                        <span className="rounded-md border border-sky-400/40 bg-sky-500/15 px-2.5 py-0.5 font-mono text-[10px] font-extrabold uppercase text-sky-300">
                                             Toujours actif
                                         </span>
                                     </div>
@@ -313,11 +313,11 @@ export function CookieConsentBanner() {
                                         Indispensables au fonctionnement du site
                                         (exemptés de consentement par la CNIL) :
                                         cookies de session chiffrés Supabase
-                                        Auth (<code className="font-mono text-emerald-200">sb-*-auth-token</code>)
+                                        Auth (<code className="font-mono text-sky-200">sb-*-auth-token</code>)
                                         pour rester connecté, protection contre
                                         les requêtes forgées, et mémorisation de
                                         ton choix RGPD (
-                                        <code className="font-mono text-emerald-200">
+                                        <code className="font-mono text-sky-200">
                                             marvel_tcg_rgpd_consent_v1
                                         </code>
                                         ).
@@ -354,7 +354,7 @@ export function CookieConsentBanner() {
                                             }
                                             className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-black transition cursor-pointer ${
                                                 localPreferences
-                                                    ? 'bg-[#22c55e]'
+                                                    ? 'bg-[#ec1d24]'
                                                     : 'bg-zinc-700'
                                             }`}
                                         >
@@ -403,7 +403,7 @@ export function CookieConsentBanner() {
                                             }
                                             className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-black transition cursor-pointer ${
                                                 uiComfort
-                                                    ? 'bg-[#22c55e]'
+                                                    ? 'bg-[#ec1d24]'
                                                     : 'bg-zinc-700'
                                             }`}
                                         >
@@ -437,7 +437,7 @@ export function CookieConsentBanner() {
                                                 ).toLocaleString('fr-FR')}
                                             </strong>{' '}
                                             (politique{' '}
-                                            <code className="font-mono text-emerald-300">
+                                            <code className="font-mono text-amber-300">
                                                 {savedRecord.version}
                                             </code>
                                             )
@@ -445,7 +445,7 @@ export function CookieConsentBanner() {
                                     ) : (
                                         <span>
                                             Politique version{' '}
-                                            <code className="font-mono text-emerald-300">
+                                            <code className="font-mono text-amber-300">
                                                 {RGPD_POLICY_VERSION}
                                             </code>{' '}
                                             • Aucun choix enregistré pour le
@@ -465,17 +465,17 @@ export function CookieConsentBanner() {
                             </div>
 
                             {purgeNotice && (
-                                <p className="text-xs font-semibold text-emerald-300">
+                                <p className="text-xs font-semibold text-amber-300">
                                     {purgeNotice}
                                 </p>
                             )}
 
                             {/* Boutons de décision */}
-                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 border-t border-emerald-500/20 pt-4">
+                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 border-t border-white/10 pt-4">
                                 <Link
                                     href="/confidentialite"
                                     onClick={() => setShowModal(false)}
-                                    className="text-center sm:text-left text-xs font-semibold text-[#4ade80] underline underline-offset-2 hover:text-[#a3e635]"
+                                    className="text-center sm:text-left text-xs font-semibold text-[#facc15] underline underline-offset-2 hover:text-amber-200"
                                 >
                                     Consulter la Politique de Confidentialité
                                     complète
@@ -486,7 +486,7 @@ export function CookieConsentBanner() {
                                         id="rgpd-modal-refuse-btn"
                                         type="button"
                                         onClick={handleRefuseAll}
-                                        className="rounded-xl border-2 border-black bg-[#0d1f15] hover:bg-[#143020] px-3.5 py-2 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-white shadow-[2.5px_2.5px_0_#000] transition cursor-pointer"
+                                        className="rounded-xl border-2 border-black bg-[#161c2a] hover:bg-[#1f283b] px-3.5 py-2 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-white shadow-[2.5px_2.5px_0_#000] transition cursor-pointer"
                                     >
                                         Tout refuser
                                     </button>
@@ -494,7 +494,7 @@ export function CookieConsentBanner() {
                                         id="rgpd-modal-save-btn"
                                         type="button"
                                         onClick={handleSaveCustom}
-                                        className="inline-flex items-center gap-1.5 rounded-xl border-2 border-black bg-[#a3e635] hover:bg-[#bef264] px-3.5 py-2 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-zinc-950 shadow-[2.5px_2.5px_0_#000] transition cursor-pointer"
+                                        className="inline-flex items-center gap-1.5 rounded-xl border-2 border-black bg-[#facc15] hover:bg-yellow-300 px-3.5 py-2 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-zinc-950 shadow-[2.5px_2.5px_0_#000] transition cursor-pointer"
                                     >
                                         <Check className="w-3.5 h-3.5 stroke-[3]" />
                                         <span>Enregistrer mes choix</span>
@@ -503,7 +503,7 @@ export function CookieConsentBanner() {
                                         id="rgpd-modal-accept-btn"
                                         type="button"
                                         onClick={handleAcceptAll}
-                                        className="rounded-xl border-2 border-black bg-[#16a34a] hover:bg-[#22c55e] px-3.5 py-2 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-white shadow-[2.5px_2.5px_0_#000] transition cursor-pointer"
+                                        className="rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-3.5 py-2 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-white shadow-[2.5px_2.5px_0_#000] transition cursor-pointer"
                                     >
                                         Tout accepter
                                     </button>

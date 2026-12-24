@@ -10,8 +10,6 @@ export interface PackDefinition {
     cooldownMinutes?: number;
     maxStack?: number;
     weights: Record<CardRarity, number>;
-    /** Si défini, remplace `weights` exclusivement pour la dernière carte (slot #5) de chaque booster */
-    lastSlotWeights?: Record<CardRarity, number>;
 }
 
 export interface PackVisualTheme {
@@ -66,9 +64,9 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
     },
     elite: {
         id: 'elite',
-        name: 'Booster Élite Doomsday',
+        name: 'Booster Élite Avengers',
         description:
-            '5 cartes collector édition spéciale 16 décembre en foil Latvérien avec taux Épique, Légendaire et Mythique survoltés.',
+            '5 cartes collector édition Or Asgardien avec taux Épique, Légendaire et Mythique boostés.',
         cost: 500,
         cardCount: 5,
         weights: {
@@ -77,28 +75,6 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
             epic: 35,
             legendary: 5,
             mythic: 1,
-        },
-    },
-    incursion: {
-        id: 'incursion',
-        name: 'Booster Incursion Doomsday',
-        description:
-            'Édition Spéciale 16 Décembre (1er offert puis 1 500 CR) • 4 cartes Commune/Rare/Épique + 5e carte Légendaire (95 %) ou Mythique (5 %) garantie !',
-        cost: 1500,
-        cardCount: 5,
-        weights: {
-            common: 25,
-            rare: 40,
-            epic: 35,
-            legendary: 0,
-            mythic: 0,
-        },
-        lastSlotWeights: {
-            common: 0,
-            rare: 0,
-            epic: 0,
-            legendary: 95,
-            mythic: 5,
         },
     },
 };
@@ -113,80 +89,59 @@ export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
         artworkUrl: '/boosters/shield-pack.jpg',
         guaranteeBadge: 'CUMULABLE ×10',
         crimpGradient:
-            'linear-gradient(90deg, #1e293b 0%, #64748b 22%, #cbd5e1 48%, #475569 78%, #0f172a 100%)',
+            'linear-gradient(90deg, #0f172a 0%, #38bdf8 24%, #e0f2fe 50%, #0284c7 78%, #0c4a6e 100%)',
         foilOverlay:
-            'linear-gradient(135deg, rgba(20, 184, 166, 0.28) 0%, rgba(226, 232, 240, 0.12) 45%, rgba(6, 24, 18, 0.48) 100%)',
+            'linear-gradient(135deg, rgba(56, 189, 248, 0.28) 0%, rgba(226, 232, 240, 0.12) 45%, rgba(7, 15, 28, 0.48) 100%)',
         pedestalGlow:
-            'radial-gradient(ellipse at center, rgba(45, 212, 191, 0.32), transparent 70%)',
-        sealBg: 'linear-gradient(135deg, #0d9488 0%, #042f2e 100%)',
-        sealText: 'text-teal-100',
+            'radial-gradient(ellipse at center, rgba(56, 189, 248, 0.36), transparent 70%)',
+        sealBg: 'linear-gradient(135deg, #0284c7 0%, #0c4a6e 100%)',
+        sealText: 'text-sky-100',
         ctaGradient:
-            'bg-gradient-to-r from-teal-500 via-emerald-500 to-teal-400 hover:from-teal-400 hover:to-emerald-400',
+            'border-2 border-black bg-gradient-to-r from-sky-500 via-cyan-400 to-sky-400 hover:brightness-110 shadow-[3px_3px_0_#000]',
         ctaText: 'text-zinc-950',
-        accentHex: '#2dd4bf',
+        accentHex: '#38bdf8',
     },
     standard: {
         editionTag: 'ÉDITION COMICS OFFICIELLE',
         shortTitle: 'MARVEL ORIGINS',
-        seriesLabel: 'TRUE BELIEVERS • DOOMSDAY',
-        lotCode: 'MVL-DOOM-1961',
+        seriesLabel: 'TRUE BELIEVERS • SÉRIE 01',
+        lotCode: 'MVL-STD-1961',
         barcode: '7 59606 01961 8',
         artworkUrl: '/boosters/standard-pack.jpg',
-        guaranteeBadge: 'ÉDITION FOIL',
+        guaranteeBadge: 'ÉDITION FOIL #1',
         crimpGradient:
-            'linear-gradient(90deg, #052e16 0%, #16a34a 24%, #bbf7d0 50%, #15803d 76%, #022c22 100%)',
+            'linear-gradient(90deg, #450a0a 0%, #ec1d24 24%, #fecaca 50%, #b91c1c 76%, #450a0a 100%)',
         foilOverlay:
-            'linear-gradient(135deg, rgba(34, 197, 94, 0.32) 0%, rgba(203, 213, 225, 0.14) 50%, rgba(6, 18, 11, 0.48) 100%)',
+            'linear-gradient(135deg, rgba(236, 29, 36, 0.32) 0%, rgba(254, 240, 138, 0.14) 50%, rgba(15, 10, 16, 0.48) 100%)',
         pedestalGlow:
-            'radial-gradient(ellipse at center, rgba(34, 197, 94, 0.4), transparent 70%)',
-        sealBg: 'linear-gradient(135deg, #16a34a 0%, #052e16 100%)',
+            'radial-gradient(ellipse at center, rgba(236, 29, 36, 0.42), transparent 70%)',
+        sealBg: 'linear-gradient(135deg, #ec1d24 0%, #7f1d1d 100%)',
         sealText: 'text-white',
         ctaGradient:
-            'bg-gradient-to-r from-[#15803d] via-[#16a34a] to-[#22c55e] hover:from-[#16a34a] hover:to-[#4ade80]',
+            'border-2 border-black bg-gradient-to-r from-[#b91c1c] via-[#ec1d24] to-[#ef4444] hover:brightness-110 shadow-[3px_3px_0_#000]',
         ctaText: 'text-white',
-        accentHex: '#22c55e',
+        accentHex: '#ec1d24',
     },
     elite: {
-        editionTag: 'ÉDITION SPÉCIALE 16 DÉC.',
-        shortTitle: 'AVENGERS DOOMSDAY',
-        seriesLabel: 'LATVÉRIE • OMEGA FOIL',
-        lotCode: 'DOOM-16DEC-26',
-        barcode: '7 59606 16122 6',
-        artworkUrl: '/boosters/doomsday-elite-pack.jpg',
+        editionTag: 'COLLECTOR OMEGA FOIL',
+        shortTitle: 'AVENGERS ÉLITE',
+        seriesLabel: 'ÉDITION OR ASGARDIEN • SÉRIE 01',
+        lotCode: 'AVG-ELT-0616',
+        barcode: '7 59606 00616 7',
+        artworkUrl: '/boosters/elite-pack.jpg',
         guaranteeBadge: 'TAUX BOOSTÉS ×3',
         crimpGradient:
-            'linear-gradient(90deg, #1e293b 0%, #84cc16 24%, #ecfccb 50%, #22c55e 78%, #052e16 100%)',
+            'linear-gradient(90deg, #451a03 0%, #f59e0b 24%, #fef9c3 50%, #d97706 78%, #451a03 100%)',
         foilOverlay:
-            'linear-gradient(135deg, rgba(163, 230, 53, 0.34) 0%, rgba(34, 197, 94, 0.24) 52%, rgba(5, 16, 10, 0.5) 100%)',
+            'linear-gradient(135deg, rgba(251, 191, 36, 0.34) 0%, rgba(236, 29, 36, 0.18) 52%, rgba(15, 12, 6, 0.5) 100%)',
         pedestalGlow:
-            'radial-gradient(ellipse at center, rgba(163, 230, 53, 0.44), transparent 70%)',
-        sealBg: 'linear-gradient(135deg, #a3e635 0%, #15803d 100%)',
+            'radial-gradient(ellipse at center, rgba(251, 191, 36, 0.44), transparent 70%)',
+        sealBg: 'linear-gradient(135deg, #facc15 0%, #b45309 100%)',
         sealText: 'text-zinc-950',
         ctaGradient:
-            'bg-gradient-to-r from-[#4ade80] via-[#a3e635] to-[#22c55e] hover:brightness-110',
+            'border-2 border-black bg-gradient-to-r from-amber-400 via-[#facc15] to-amber-300 hover:brightness-105 shadow-[3px_3px_0_#000]',
         ctaText: 'text-zinc-950',
-        accentHex: '#a3e635',
-    },
-    incursion: {
-        editionTag: '★ FAILLE 16 DÉC. • INCURSION ★',
-        shortTitle: 'INCURSION DOOM',
-        seriesLabel: '1er OFFERT • LÉG./MYTH. GARANTIE',
-        lotCode: 'INC-616-838-16D',
-        barcode: '7 59606 61683 8',
-        artworkUrl: '/boosters/doomsday-incursion-comic-v2.jpg',
-        guaranteeBadge: '5e CARTE : LÉG. 95% / MYTH. 5%',
-        crimpGradient:
-            'linear-gradient(90deg, #022c22 0%, #22c55e 18%, #bef264 42%, #fde047 56%, #4ade80 78%, #052e16 100%)',
-        foilOverlay:
-            'linear-gradient(135deg, rgba(190, 242, 100, 0.38) 0%, rgba(34, 197, 94, 0.3) 45%, rgba(250, 204, 21, 0.22) 72%, rgba(4, 12, 7, 0.52) 100%)',
-        pedestalGlow:
-            'radial-gradient(ellipse at center, rgba(163, 230, 53, 0.58), rgba(34, 197, 94, 0.22) 45%, transparent 72%)',
-        sealBg: 'linear-gradient(135deg, #bef264 0%, #22c55e 52%, #052e16 100%)',
-        sealText: 'text-zinc-950',
-        ctaGradient:
-            'bg-gradient-to-r from-[#a3e635] via-[#4ade80] to-[#facc15] hover:brightness-110',
-        ctaText: 'text-zinc-950',
-        accentHex: '#bef264',
+        accentHex: '#fbbf24',
     },
 };
 
@@ -497,12 +452,7 @@ export function drawCardsFromPool(
 
     for (let p = 0; p < safePackCount; p++) {
         for (let slot = 0; slot < pack.cardCount; slot++) {
-            const isLastSlot = slot === pack.cardCount - 1;
-            const slotWeights =
-                isLastSlot && pack.lastSlotWeights
-                    ? pack.lastSlotWeights
-                    : pack.weights;
-            const targetRarity = rollRarity(slotWeights);
+            const targetRarity = rollRarity(pack.weights);
 
             // Sécurité si jamais un pool de rareté est vide
             let pool = byRarity[targetRarity];

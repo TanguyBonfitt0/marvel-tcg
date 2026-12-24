@@ -166,16 +166,16 @@ export function MobilePwaInstallPrompt() {
                         animate={{ y: 0, opacity: 1 }}
                         exit={{ y: 24, opacity: 0 }}
                         transition={{ duration: 0.22 }}
-                        className="md:hidden fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border-2 border-black bg-[#07160d]/98 p-3 shadow-[0_10px_30px_rgba(0,0,0,0.85),3px_3px_0_#000]"
+                        className="md:hidden fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border-2 border-black bg-[#0d111b]/98 p-3 shadow-[0_10px_30px_rgba(0,0,0,0.85),3px_3px_0_#000]"
                     >
-                        <div className="pointer-events-none absolute inset-0 rounded-2xl bg-comic-halftone-doom opacity-25" />
+                        <div className="pointer-events-none absolute inset-0 rounded-2xl bg-comic-halftone opacity-25" />
 
                         <div className="relative z-10 space-y-2.5">
                             <div className="flex items-start gap-3">
                                 <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border-2 border-black shadow-[2px_2px_0_#000]">
                                     <Image
                                         src="/icons/icon-192.png"
-                                        alt="Icône Marvel TCG Doomsday"
+                                        alt="Icône Marvel TCG"
                                         width={44}
                                         height={44}
                                         className="h-full w-full object-cover"
@@ -184,7 +184,7 @@ export function MobilePwaInstallPrompt() {
 
                                 <div className="min-w-0 flex-1">
                                     <div className="flex items-center gap-1.5">
-                                        <span className="shrink-0 whitespace-nowrap -skew-x-6 border border-black bg-[#a3e635] px-1.5 py-[1px] font-comic-display text-[9px] font-black uppercase tracking-wider text-black">
+                                        <span className="shrink-0 whitespace-nowrap -skew-x-6 border border-black bg-[#facc15] px-1.5 py-[1px] font-comic-display text-[9px] font-black uppercase tracking-wider text-black">
                                             APP WEB
                                         </span>
                                         <span className="font-comic-display text-sm font-black tracking-wide text-white leading-none">
@@ -213,7 +213,7 @@ export function MobilePwaInstallPrompt() {
                                 type="button"
                                 disabled={installing}
                                 onClick={() => void handleInstallClick()}
-                                className="w-full inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#22c55e] px-3.5 py-2 font-comic-display text-xs font-black uppercase tracking-wider text-white shadow-[2px_2px_0_#000] active:translate-y-0.5 cursor-pointer"
+                                className="w-full inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#b91c1c] to-[#ec1d24] px-3.5 py-2 font-comic-display text-xs font-black uppercase tracking-wider text-white shadow-[2px_2px_0_#000] active:translate-y-0.5 cursor-pointer"
                             >
                                 <Download className="h-3.5 w-3.5" />
                                 <span>
@@ -246,9 +246,9 @@ export function MobilePwaInstallPrompt() {
                             animate={{ y: 0, opacity: 1 }}
                             exit={{ y: 30, opacity: 0 }}
                             onClick={(e) => e.stopPropagation()}
-                            className="w-full max-w-md rounded-2xl surface-comic-doom p-5 space-y-4"
+                            className="w-full max-w-md rounded-2xl surface-comic-panel p-5 space-y-4"
                         >
-                            <div className="flex items-start justify-between gap-3 border-b border-emerald-500/20 pb-3">
+                            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
                                 <div className="flex items-center gap-3">
                                     <div className="h-11 w-11 shrink-0 overflow-hidden rounded-xl border-2 border-black shadow-[2px_2px_0_#000]">
                                         <Image
@@ -263,7 +263,7 @@ export function MobilePwaInstallPrompt() {
                                         <h3 className="font-comic-display text-lg font-black uppercase text-white leading-tight">
                                             Installer Marvel TCG
                                         </h3>
-                                        <p className="font-mono text-[10px] uppercase tracking-wider text-[#4ade80]">
+                                        <p className="font-mono text-[10px] uppercase tracking-wider text-[#facc15]">
                                             {platform === 'ios'
                                                 ? 'Guide iPhone / Safari'
                                                 : 'Guide Mobile (2 étapes)'}
@@ -283,8 +283,8 @@ export function MobilePwaInstallPrompt() {
 
                             {platform === 'ios' ? (
                                 <ol className="space-y-3 text-xs text-zinc-200">
-                                    <li className="flex items-start gap-3 rounded-xl border border-emerald-500/20 bg-black/45 p-3">
-                                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 border-black bg-[#a3e635] font-comic-display text-sm font-black text-black">
+                                    <li className="flex items-start gap-3 rounded-xl border border-white/10 bg-black/45 p-3">
+                                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 border-black bg-[#facc15] font-comic-display text-sm font-black text-black">
                                             1
                                         </span>
                                         <div className="space-y-1">
@@ -301,8 +301,8 @@ export function MobilePwaInstallPrompt() {
                                             </p>
                                         </div>
                                     </li>
-                                    <li className="flex items-start gap-3 rounded-xl border border-emerald-500/20 bg-black/45 p-3">
-                                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 border-black bg-[#4ade80] font-comic-display text-sm font-black text-black">
+                                    <li className="flex items-start gap-3 rounded-xl border border-white/10 bg-black/45 p-3">
+                                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 border-black bg-[#ec1d24] font-comic-display text-sm font-black text-white">
                                             2
                                         </span>
                                         <div className="space-y-1">
@@ -311,7 +311,7 @@ export function MobilePwaInstallPrompt() {
                                                     Choisis « Sur l&apos;écran
                                                     d&apos;accueil »
                                                 </span>
-                                                <PlusSquare className="h-4 w-4 text-[#4ade80] inline" />
+                                                <PlusSquare className="h-4 w-4 text-[#facc15] inline" />
                                             </div>
                                             <p className="text-zinc-400">
                                                 Puis valide en appuyant sur{' '}
@@ -325,13 +325,13 @@ export function MobilePwaInstallPrompt() {
                                 </ol>
                             ) : (
                                 <ol className="space-y-3 text-xs text-zinc-200">
-                                    <li className="flex items-start gap-3 rounded-xl border border-emerald-500/20 bg-black/45 p-3">
-                                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 border-black bg-[#a3e635] font-comic-display text-sm font-black text-black">
+                                    <li className="flex items-start gap-3 rounded-xl border border-white/10 bg-black/45 p-3">
+                                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 border-black bg-[#facc15] font-comic-display text-sm font-black text-black">
                                             1
                                         </span>
                                         <div className="space-y-1">
                                             <div className="font-bold text-white flex items-center gap-1.5">
-                                                <Smartphone className="h-4 w-4 text-[#4ade80]" />
+                                                <Smartphone className="h-4 w-4 text-[#facc15]" />
                                                 <span>
                                                     Ouvre le menu du navigateur
                                                     (⋮)
@@ -343,8 +343,8 @@ export function MobilePwaInstallPrompt() {
                                             </p>
                                         </div>
                                     </li>
-                                    <li className="flex items-start gap-3 rounded-xl border border-emerald-500/20 bg-black/45 p-3">
-                                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 border-black bg-[#4ade80] font-comic-display text-sm font-black text-black">
+                                    <li className="flex items-start gap-3 rounded-xl border border-white/10 bg-black/45 p-3">
+                                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 border-black bg-[#ec1d24] font-comic-display text-sm font-black text-white">
                                             2
                                         </span>
                                         <div className="space-y-1">
@@ -365,7 +365,7 @@ export function MobilePwaInstallPrompt() {
                             <button
                                 type="button"
                                 onClick={handleDismiss}
-                                className="w-full rounded-xl border-2 border-black bg-[#16a34a] py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] cursor-pointer"
+                                className="w-full rounded-xl border-2 border-black bg-[#ec1d24] py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] cursor-pointer"
                             >
                                 Compris !
                             </button>

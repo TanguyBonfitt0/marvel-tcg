@@ -95,22 +95,22 @@ function MarvelCardBack({
                     ? { duration: 1.8, repeat: Infinity, ease: 'easeInOut' }
                     : undefined
             }
-            className={`group relative w-full min-h-[380px] rounded-2xl border-2 ${edgeClass} bg-gradient-to-br from-[#102417] via-[#07110b] to-[#030704] p-3 transition-transform duration-300 hover:-translate-y-2 hover:scale-[1.03] cursor-pointer overflow-hidden flex flex-col justify-between`}
+            className={`group relative w-full min-h-[380px] rounded-2xl border-2 ${edgeClass} bg-gradient-to-br from-[#230b11] via-[#100b17] to-[#07090f] p-3 transition-transform duration-300 hover:-translate-y-2 hover:scale-[1.03] cursor-pointer overflow-hidden flex flex-col justify-between`}
         >
-            <div className="pointer-events-none absolute inset-0 bg-comic-halftone-doom opacity-45" />
+            <div className="pointer-events-none absolute inset-0 bg-comic-halftone-red opacity-50" />
             {isMythic && (
                 <div className="pointer-events-none absolute inset-0 comic-speedlines opacity-55" />
             )}
-            <div className="pointer-events-none absolute inset-3 rounded-xl border border-emerald-400/15" />
+            <div className="pointer-events-none absolute inset-3 rounded-xl border border-white/10" />
 
             {!isBulk && (
                 <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                    <div className="h-full w-1/2 bg-gradient-to-r from-transparent via-emerald-200/20 to-transparent animate-foil-sweep" />
+                    <div className="h-full w-1/2 bg-gradient-to-r from-transparent via-amber-100/20 to-transparent animate-foil-sweep" />
                 </div>
             )}
 
-            <div className="relative z-10 flex w-full items-center justify-between font-mono text-[9px] font-bold tracking-widest text-emerald-300/75">
-                <span>DOOMSDAY • 16.12</span>
+            <div className="relative z-10 flex w-full items-center justify-between font-mono text-[9px] font-bold tracking-widest text-amber-300/80">
+                <span>MARVEL • SÉRIE 01</span>
                 {isMythic ? (
                     <span className="inline-flex items-center gap-1 rounded bg-[#ec1d24] px-1.5 py-0.5 text-[8px] font-black text-yellow-200 shadow-[0_0_12px_#ec1d24]">
                         <Zap className="w-2.5 h-2.5" />
@@ -133,32 +133,32 @@ function MarvelCardBack({
                 <div
                     className={`relative flex h-28 w-28 items-center justify-center rounded-full border-2 ${
                         isMythic
-                            ? 'border-yellow-300 bg-gradient-to-b from-[#ec1d24]/45 to-black/90 shadow-[0_0_38px_rgba(236,29,36,0.75)]'
+                            ? 'border-yellow-300 bg-gradient-to-b from-[#ec1d24]/50 to-black/90 shadow-[0_0_38px_rgba(236,29,36,0.75)]'
                             : isLegendary
                               ? 'border-amber-300/80 bg-gradient-to-b from-amber-500/30 to-black/90 shadow-[0_0_34px_rgba(251,191,36,0.55)]'
                               : isEpic
                                 ? 'border-purple-400/75 bg-gradient-to-b from-purple-600/30 to-black/90 shadow-[0_0_30px_rgba(168,85,247,0.45)]'
-                                : 'border-emerald-400/55 bg-gradient-to-b from-emerald-500/25 to-black/90 shadow-[0_0_30px_rgba(34,197,94,0.32)]'
+                                : 'border-[#ec1d24]/60 bg-gradient-to-b from-[#ec1d24]/25 to-black/90 shadow-[0_0_30px_rgba(236,29,36,0.32)]'
                     } transition-transform duration-300 group-hover:scale-110`}
                 >
-                    <div className="absolute inset-2 rounded-full border border-emerald-200/20" />
+                    <div className="absolute inset-2 rounded-full border border-white/15" />
                     <div className="flex flex-col items-center">
                         <span className="marvel-brick px-3 py-1 text-2xl">
                             MARVEL
                         </span>
-                        <span className="mt-1 font-comic-display text-xs font-black tracking-[0.25em] text-emerald-300">
-                            DOOMSDAY
+                        <span className="mt-1 font-comic-display text-xs font-black tracking-[0.25em] text-[#facc15]">
+                            COMICS
                         </span>
                     </div>
                 </div>
 
-                <span className="mt-5 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/[0.08] px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-200 group-hover:bg-[#16a34a] group-hover:border-[#22c55e] group-hover:text-white transition">
+                <span className="mt-5 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-200 group-hover:bg-[#ec1d24] group-hover:border-black group-hover:text-white transition">
                     Cliquer pour retourner
                 </span>
             </div>
 
             <div className="relative z-10 flex w-full items-center justify-center font-mono text-[8px] tracking-[0.22em] text-zinc-500">
-                AVENGERS : DOOMSDAY EDITION
+                OFFICIAL COLLECTOR EDITION
             </div>
         </motion.button>
     );
@@ -528,7 +528,7 @@ function PackOpeningCeremonyInner({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 overflow-y-auto bg-[#030704]/97"
+            className="fixed inset-0 z-50 overflow-y-auto bg-[#07090f]/97"
         >
             {/* Animation plein écran Légendaire / Mythique */}
             <AnimatePresence>
@@ -540,13 +540,10 @@ function PackOpeningCeremonyInner({
                 )}
             </AnimatePresence>
 
-            {/* Aura d'ambiance (Faille Multiverselle survoltée pour le Booster Incursion) */}
+            {/* Aura d'ambiance selon la plus haute rareté tirée */}
             <div
                 style={{
-                    background:
-                        packType === 'incursion'
-                            ? 'radial-gradient(circle at 50% 38%, rgba(163, 230, 53, 0.36), rgba(34, 197, 94, 0.16) 36%, transparent 66%)'
-                            : `radial-gradient(circle at 50% 38%, ${RARITY_GLOW_AURA[highestRarity]}, transparent 62%)`,
+                    background: `radial-gradient(circle at 50% 38%, ${RARITY_GLOW_AURA[highestRarity]}, transparent 62%)`,
                 }}
                 className="pointer-events-none fixed inset-0 opacity-75 transition-all duration-700"
             />
@@ -563,11 +560,6 @@ function PackOpeningCeremonyInner({
                                 <h2 className="font-comic-display text-xl sm:text-2xl font-black text-white">
                                     {def.name}
                                 </h2>
-                                {packType === 'incursion' && (
-                                    <span className="-skew-x-6 rounded border-2 border-black bg-[#a3e635] px-2 py-0.5 font-comic-display text-xs font-black tracking-wider text-black shadow-[2px_2px_0_#000]">
-                                        ★ FAILLE INCURSION • 5e CARTE LÉG./MYTH. ★
-                                    </span>
-                                )}
                                 {safePackCount > 1 && (
                                     <span className="rounded border border-sky-400/60 bg-sky-500/20 px-2 py-0.5 font-comic-display text-xs font-black tracking-wider text-sky-200">
                                         PACK ×{safePackCount} •{' '}
@@ -588,9 +580,7 @@ function PackOpeningCeremonyInner({
                                         : `${revealedIndices.size} / ${totalSlots} cartes révélées`
                                     : safePackCount > 1
                                       ? `Clique sur la pile de ${safePackCount} sachets pour tout déchirer d’un coup`
-                                      : packType === 'incursion'
-                                        ? '4 cartes Commune/Rare/Épique + 5e carte Légendaire (95 %) ou Mythique (5 %) garantie'
-                                        : 'Clique sur le sachet pour déchirer immédiatement'}
+                                      : 'Clique sur le sachet pour déchirer immédiatement'}
                             </p>
                         </div>
                     </div>
@@ -616,120 +606,12 @@ function PackOpeningCeremonyInner({
                 {stage !== 'cards' ? (
                     <div className="my-auto flex flex-col items-center justify-center py-8">
                         <div className="relative flex flex-col items-center">
-                            {/* Vortex énergétique persistant autour du sachet Incursion scellé */}
-                            {packType === 'incursion' && stage === 'sealed' && (
-                                <>
-                                    <motion.div
-                                        aria-hidden="true"
-                                        animate={{
-                                            rotate: 360,
-                                            scale: [0.96, 1.06, 0.96],
-                                        }}
-                                        transition={{
-                                            rotate: {
-                                                duration: 14,
-                                                repeat: Infinity,
-                                                ease: 'linear',
-                                            },
-                                            scale: {
-                                                duration: 3.2,
-                                                repeat: Infinity,
-                                                ease: 'easeInOut',
-                                            },
-                                        }}
-                                        className="pointer-events-none absolute -inset-12 rounded-full border-2 border-dashed border-[#a3e635]/45 shadow-[0_0_55px_rgba(74,222,128,0.35)]"
-                                    />
-                                    <motion.div
-                                        aria-hidden="true"
-                                        animate={{
-                                            rotate: -360,
-                                            opacity: [0.35, 0.75, 0.35],
-                                        }}
-                                        transition={{
-                                            rotate: {
-                                                duration: 9,
-                                                repeat: Infinity,
-                                                ease: 'linear',
-                                            },
-                                            opacity: {
-                                                duration: 2.2,
-                                                repeat: Infinity,
-                                                ease: 'easeInOut',
-                                            },
-                                        }}
-                                        className="pointer-events-none absolute -inset-6 rounded-full border border-[#4ade80]/55 blur-[1px]"
-                                    />
-                                </>
-                            )}
-
-                            {/* Animation exclusive FAILLE MULTIVERSELLE lors de la déchirure du Booster Incursion */}
-                            <AnimatePresence>
-                                {stage === 'ripping' &&
-                                    packType === 'incursion' && (
-                                        <>
-                                            <motion.div
-                                                aria-hidden="true"
-                                                initial={{
-                                                    scale: 0.25,
-                                                    opacity: 0.95,
-                                                }}
-                                                animate={{
-                                                    scale: 3.6,
-                                                    opacity: 0,
-                                                }}
-                                                transition={{
-                                                    duration: 0.68,
-                                                    ease: 'easeOut',
-                                                }}
-                                                className="pointer-events-none absolute inset-0 z-40 rounded-full border-[4px] border-[#a3e635] shadow-[0_0_80px_#4ade80]"
-                                            />
-                                            <motion.svg
-                                                aria-hidden="true"
-                                                viewBox="0 0 360 520"
-                                                initial={{
-                                                    scaleY: 0.1,
-                                                    opacity: 0,
-                                                }}
-                                                animate={{
-                                                    scaleY: [0.2, 1.18, 1.35],
-                                                    opacity: [0, 1, 0],
-                                                }}
-                                                transition={{
-                                                    duration: 0.62,
-                                                    ease: 'easeOut',
-                                                }}
-                                                className="pointer-events-none absolute -inset-16 z-50 h-[520px] w-[360px] drop-shadow-[0_0_24px_#a3e635]"
-                                            >
-                                                <polyline
-                                                    points="190,10 155,115 215,175 135,285 225,345 165,510"
-                                                    fill="none"
-                                                    stroke="#ecfccb"
-                                                    strokeWidth="9"
-                                                    strokeLinecap="round"
-                                                    strokeLinejoin="round"
-                                                />
-                                                <polyline
-                                                    points="190,10 155,115 215,175 135,285 225,345 165,510"
-                                                    fill="none"
-                                                    stroke="#22c55e"
-                                                    strokeWidth="3.5"
-                                                    strokeLinecap="round"
-                                                    strokeLinejoin="round"
-                                                />
-                                            </motion.svg>
-                                        </>
-                                    )}
-                            </AnimatePresence>
-
                             <AnimatePresence>
                                 {stage === 'ripping' && (
                                     <motion.div
                                         initial={{ scale: 0.3, opacity: 0 }}
                                         animate={{
-                                            scale:
-                                                packType === 'incursion'
-                                                    ? 3.2
-                                                    : 2.6,
+                                            scale: 2.6,
                                             opacity: [0, 1, 0],
                                         }}
                                         transition={{
@@ -812,11 +694,11 @@ function PackOpeningCeremonyInner({
                                         onClick={handleTearPack}
                                         className="absolute -inset-x-5 top-5 z-40 flex items-center justify-between cursor-pointer group"
                                     >
-                                        <span className="rounded-full border border-black bg-[#16a34a] p-1.5 text-white shadow-[0_0_16px_#22c55e] transition-transform group-hover:scale-110">
+                                        <span className="rounded-full border-2 border-black bg-[#ec1d24] p-1.5 text-white shadow-[0_0_16px_rgba(236,29,36,0.85)] transition-transform group-hover:scale-110">
                                             <Scissors className="w-3.5 h-3.5" />
                                         </span>
-                                        <div className="mx-2 flex-1 border-t-2 border-dashed border-[#a3e635]/90 shadow-[0_0_10px_rgba(163,230,53,0.8)]" />
-                                        <span className="rounded bg-black/85 border border-[#a3e635]/50 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-[#ecfccb]">
+                                        <div className="mx-2 flex-1 border-t-2 border-dashed border-[#facc15] shadow-[0_0_10px_rgba(250,204,21,0.75)]" />
+                                        <span className="rounded border border-black bg-[#facc15] px-2 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider text-zinc-950 shadow-[2px_2px_0_#000]">
                                             Déchirer ici
                                         </span>
                                     </div>

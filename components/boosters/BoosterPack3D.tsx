@@ -199,14 +199,14 @@ export const FoilBoosterVisual = React.memo(function FoilBoosterVisual({
                                 <span className="mr-1 font-mono text-[7px] font-bold uppercase tracking-widest text-white/85">
                                     TEAR ▸
                                 </span>
-                                <div className="h-2.5 w-2 bg-[#040906] [clip-path:polygon(100%_0,0_50%,100%_100%)]" />
+                                <div className="h-2.5 w-2 bg-[#07090f] [clip-path:polygon(100%_0,0_50%,100%_100%)]" />
                             </div>
 
                             {/* CONTENU IMPRIMÉ SUR LE SACHET AVANT */}
                             <div className="relative z-20 flex h-full flex-col justify-between px-4 py-3.5">
                                 {/* En-tête officiel MARVEL TCG */}
                                 <div className="flex flex-col items-center text-center">
-                                    <div className="rounded border border-emerald-300/35 bg-black/82 px-2 py-0.5 font-mono text-[8px] font-bold tracking-[0.2em] text-emerald-100">
+                                    <div className="rounded border border-white/25 bg-black/82 px-2 py-0.5 font-mono text-[8px] font-bold tracking-[0.2em] text-zinc-100">
                                         {vis.editionTag}
                                     </div>
 
@@ -214,7 +214,7 @@ export const FoilBoosterVisual = React.memo(function FoilBoosterVisual({
                                         <span className="marvel-brick px-2.5 py-0.5 text-2xl tracking-tight">
                                             MARVEL
                                         </span>
-                                        <span className="rounded bg-black/85 border border-emerald-400/40 px-1.5 py-0.5 font-comic-display text-sm font-black tracking-widest text-[#4ade80]">
+                                        <span className="rounded bg-black/85 border border-amber-300/45 px-1.5 py-0.5 font-comic-display text-sm font-black tracking-widest text-[#facc15]">
                                             TCG
                                         </span>
                                     </div>
@@ -227,7 +227,7 @@ export const FoilBoosterVisual = React.memo(function FoilBoosterVisual({
                                 <div className="space-y-2">
                                     <div className="flex items-end justify-between gap-2">
                                         <div className="min-w-0">
-                                            <span className="inline-block rounded-sm border border-black bg-[#16a34a] px-1.5 py-[1px] font-mono text-[8px] font-bold uppercase tracking-wider text-white shadow-[1.5px_1.5px_0_#000]">
+                                            <span className="inline-block rounded-sm border border-black bg-[#facc15] px-1.5 py-[1px] font-mono text-[8px] font-black uppercase tracking-wider text-zinc-950 shadow-[1.5px_1.5px_0_#000]">
                                                 {vis.guaranteeBadge}
                                             </span>
                                             <h3 className="mt-1 font-comic-display italic text-[24px] leading-[0.92] font-black text-white drop-shadow-[0_3px_10px_rgba(0,0,0,0.95)]">
@@ -250,7 +250,7 @@ export const FoilBoosterVisual = React.memo(function FoilBoosterVisual({
                                     </div>
 
                                     <div className="flex items-center justify-between border-t border-white/20 pt-1.5 font-mono text-[7.5px] tracking-wider text-zinc-200/90">
-                                        <span>© MARVEL • DOOMSDAY</span>
+                                        <span>© MARVEL COMICS</span>
                                         <span>FOIL COLLECTOR PACK</span>
                                     </div>
                                 </div>
@@ -286,7 +286,7 @@ export const FoilBoosterVisual = React.memo(function FoilBoosterVisual({
                         </div>
 
                         {/* Corps verso avec languette centrale de soudure dorsale ("Back Fin Seal") */}
-                        <div className="relative flex-1 w-full overflow-hidden bg-gradient-to-b from-[#102418] via-[#09150e] to-[#050b07] px-4 py-3.5 text-left">
+                        <div className="relative flex-1 w-full overflow-hidden bg-gradient-to-b from-[#171e2e] via-[#0e131f] to-[#080b12] px-4 py-3.5 text-left">
                             <div className="pointer-events-none absolute inset-0 booster-pillow-shading z-20 opacity-85" />
 
                             {/* Languette verticale centrale de soudure arrière typique d'un vrai sachet */}
@@ -314,129 +314,38 @@ export const FoilBoosterVisual = React.memo(function FoilBoosterVisual({
 
                                     {/* Tableau officiel des taux imprimé au dos du sachet */}
                                     <div className="mt-2.5 rounded-lg border border-white/15 bg-black/82 p-2.5 space-y-1.5">
-                                        {def.lastSlotWeights ? (
-                                            <>
-                                                <div className="font-mono text-[9px] font-bold uppercase tracking-widest text-zinc-300 border-b border-white/10 pb-1">
-                                                    Cartes 1 à 4 (C / R / É)
-                                                </div>
-                                                {(
-                                                    [
-                                                        'epic',
-                                                        'rare',
-                                                        'common',
-                                                    ] as const
-                                                ).map((rar) => {
-                                                    const meta =
-                                                        RARITY_METADATA[rar];
-                                                    const pct =
-                                                        def.weights[rar];
-                                                    return (
-                                                        <div
-                                                            key={rar}
-                                                            className="space-y-0.5"
+                                        <div className="font-mono text-[9px] font-bold uppercase tracking-widest text-zinc-300 border-b border-white/10 pb-1">
+                                            Taux Officiels de Tirage
+                                        </div>
+                                        {rarityOrder.map((rar) => {
+                                            const meta = RARITY_METADATA[rar];
+                                            const pct = def.weights[rar];
+                                            return (
+                                                <div
+                                                    key={rar}
+                                                    className="space-y-0.5"
+                                                >
+                                                    <div className="flex items-center justify-between text-[10px]">
+                                                        <span
+                                                            className={`font-semibold ${meta.colorText}`}
                                                         >
-                                                            <div className="flex items-center justify-between text-[10px]">
-                                                                <span
-                                                                    className={`font-semibold ${meta.colorText}`}
-                                                                >
-                                                                    {meta.label}
-                                                                </span>
-                                                                <span className="font-mono font-bold text-white">
-                                                                    {pct}%
-                                                                </span>
-                                                            </div>
-                                                            <div className="h-1 w-full rounded-full bg-zinc-800 overflow-hidden">
-                                                                <div
-                                                                    style={{
-                                                                        width: `${Math.min(100, pct * 1.4)}%`,
-                                                                    }}
-                                                                    className={`h-full rounded-full ${meta.barColor}`}
-                                                                />
-                                                            </div>
-                                                        </div>
-                                                    );
-                                                })}
-
-                                                <div className="pt-1 font-mono text-[9px] font-bold uppercase tracking-widest text-[#a3e635] border-t border-white/10">
-                                                    5e Carte (Garantie)
-                                                </div>
-                                                {(
-                                                    [
-                                                        'mythic',
-                                                        'legendary',
-                                                    ] as const
-                                                ).map((rar) => {
-                                                    const meta =
-                                                        RARITY_METADATA[rar];
-                                                    const pct =
-                                                        def.lastSlotWeights?.[
-                                                            rar
-                                                        ] ?? 0;
-                                                    return (
+                                                            {meta.label}
+                                                        </span>
+                                                        <span className="font-mono font-bold text-white">
+                                                            {pct}%
+                                                        </span>
+                                                    </div>
+                                                    <div className="h-1 w-full rounded-full bg-zinc-800 overflow-hidden">
                                                         <div
-                                                            key={`last-${rar}`}
-                                                            className="space-y-0.5"
-                                                        >
-                                                            <div className="flex items-center justify-between text-[10px]">
-                                                                <span
-                                                                    className={`font-semibold ${meta.colorText}`}
-                                                                >
-                                                                    {meta.label}
-                                                                </span>
-                                                                <span className="font-mono font-bold text-white">
-                                                                    {pct}%
-                                                                </span>
-                                                            </div>
-                                                            <div className="h-1 w-full rounded-full bg-zinc-800 overflow-hidden">
-                                                                <div
-                                                                    style={{
-                                                                        width: `${Math.max(4, pct)}%`,
-                                                                    }}
-                                                                    className={`h-full rounded-full ${meta.barColor}`}
-                                                                />
-                                                            </div>
-                                                        </div>
-                                                    );
-                                                })}
-                                            </>
-                                        ) : (
-                                            <>
-                                                <div className="font-mono text-[9px] font-bold uppercase tracking-widest text-zinc-300 border-b border-white/10 pb-1">
-                                                    Taux Officiels de Tirage
+                                                            style={{
+                                                                width: `${Math.max(pct > 0 ? 1.5 : 0, Math.min(100, pct * 1.4))}%`,
+                                                            }}
+                                                            className={`h-full rounded-full ${meta.barColor}`}
+                                                        />
+                                                    </div>
                                                 </div>
-                                                {rarityOrder.map((rar) => {
-                                                    const meta =
-                                                        RARITY_METADATA[rar];
-                                                    const pct =
-                                                        def.weights[rar];
-                                                    return (
-                                                        <div
-                                                            key={rar}
-                                                            className="space-y-0.5"
-                                                        >
-                                                            <div className="flex items-center justify-between text-[10px]">
-                                                                <span
-                                                                    className={`font-semibold ${meta.colorText}`}
-                                                                >
-                                                                    {meta.label}
-                                                                </span>
-                                                                <span className="font-mono font-bold text-white">
-                                                                    {pct}%
-                                                                </span>
-                                                            </div>
-                                                            <div className="h-1 w-full rounded-full bg-zinc-800 overflow-hidden">
-                                                                <div
-                                                                    style={{
-                                                                        width: `${Math.max(pct > 0 ? 1.5 : 0, Math.min(100, pct * 1.4))}%`,
-                                                                    }}
-                                                                    className={`h-full rounded-full ${meta.barColor}`}
-                                                                />
-                                                            </div>
-                                                        </div>
-                                                    );
-                                                })}
-                                            </>
-                                        )}
+                                            );
+                                        })}
                                     </div>
                                 </div>
 
@@ -499,10 +408,6 @@ interface BoosterPackCardProps {
     notEnoughCredits: boolean;
     isBusy: boolean;
     isOpeningThis: boolean;
-    /** True si le 1er booster de ce type est offert gratuitement au joueur */
-    isFirstFree?: boolean;
-    /** True en mode aperçu administrateur : force la simulation 0 CR / hors inventaire */
-    previewSandbox?: boolean;
     onOpenPack: (packType: PackType, packCount?: number) => void;
     onDemoOpen?: (packType: PackType, packCount?: number) => void;
 }
@@ -517,8 +422,6 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
     notEnoughCredits,
     isBusy,
     isOpeningThis,
-    isFirstFree = false,
-    previewSandbox = false,
     onOpenPack,
     onDemoOpen,
 }: BoosterPackCardProps) {
@@ -553,10 +456,8 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
             ? formatFreePackCountdown(freeStack.nextChargeRemainingMs)
             : '');
 
-    const effectiveNotEnoughCredits =
-        !previewSandbox && !isFirstFree && notEnoughCredits;
     const canTriggerPrimary =
-        !isBusy && !isCoolingDown && !effectiveNotEnoughCredits;
+        !isBusy && !isCoolingDown && !notEnoughCredits;
     const canOpenFive = Boolean(
         isFree && freeStack && !isBusy && freeStack.available >= 5
     );
@@ -564,16 +465,8 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
         isFree && freeStack && !isBusy && freeStack.available >= 10
     );
 
-    function triggerPrimaryAction() {
-        if (previewSandbox && onDemoOpen) {
-            onDemoOpen(packType, 1);
-            return;
-        }
-        onOpenPack(packType, 1);
-    }
-
     return (
-        <article className="group relative flex flex-col justify-between items-center rounded-2xl border border-white/[0.08] surface-vault px-5 pb-6 pt-7 transition-transform duration-300 hover:-translate-y-1">
+        <article className="group relative flex flex-col justify-between items-center rounded-2xl surface-comic-panel px-5 pb-6 pt-7 transition-transform duration-300 hover:-translate-y-1">
             <div className="flex w-full flex-col items-center">
                 {/* En-tête du présentoir : Nom & Prix / Stack */}
                 <div className="mb-5 flex w-full items-center justify-between gap-2">
@@ -583,7 +476,7 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
 
                     {isFree ? (
                         <div className="flex items-center gap-1.5">
-                            <span className="rounded-md border border-sky-400/35 bg-sky-500/15 px-2 py-1 font-comic-display text-xs font-extrabold tracking-wider text-sky-200">
+                            <span className="rounded-md border border-sky-400/40 bg-sky-500/15 px-2 py-1 font-comic-display text-xs font-extrabold tracking-wider text-sky-200">
                                 GRATUIT
                             </span>
                             {freeStack && (
@@ -599,23 +492,9 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                                 </span>
                             )}
                         </div>
-                    ) : previewSandbox ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-md border border-[#a3e635]/60 bg-[#a3e635]/15 px-2.5 py-1 font-mono text-xs font-bold text-[#a3e635]">
-                            <Eye className="w-3.5 h-3.5" />
-                            APERÇU • 0 CR
-                        </span>
-                    ) : isFirstFree ? (
-                        <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[11px] font-bold text-zinc-500 line-through">
-                                {def.cost.toLocaleString('fr-FR')} CR
-                            </span>
-                            <span className="rounded-md border border-[#a3e635]/60 bg-[#a3e635]/20 px-2 py-1 font-comic-display text-xs font-black tracking-wider text-[#a3e635]">
-                                1er OFFERT !
-                            </span>
-                        </div>
                     ) : (
-                        <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/35 bg-amber-500/15 px-2.5 py-1 font-mono text-xs font-bold text-amber-200">
-                            <Coins className="w-3.5 h-3.5 text-amber-400" />
+                        <span className="inline-flex items-center gap-1.5 rounded-md border-2 border-black bg-[#facc15] px-2.5 py-1 font-mono text-xs font-black text-zinc-950 shadow-[2px_2px_0_#000]">
+                            <Coins className="w-3.5 h-3.5 text-amber-800" />
                             {def.cost.toLocaleString('fr-FR')} CR
                         </span>
                     )}
@@ -635,7 +514,7 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                             flipped={flipped}
                             onClickPack={() => {
                                 if (canTriggerPrimary) {
-                                    triggerPrimaryAction();
+                                    onOpenPack(packType, 1);
                                 } else {
                                     setFlipped((f) => !f);
                                 }
@@ -691,7 +570,7 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                                 Réserve : {freeStack.available}/{freeStack.maxStack}
                             </span>
                             {freeStack.isFull ? (
-                                <span className="font-bold uppercase tracking-wider text-emerald-300">
+                                <span className="font-bold uppercase tracking-wider text-sky-300">
                                     Stock Max (10/10)
                                 </span>
                             ) : (
@@ -735,31 +614,21 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                         </div>
                     </div>
                 ) : (
-                    <div className="rounded-xl border border-white/[0.07] bg-black/40 px-3 py-2.5 space-y-2">
+                    <div className="rounded-xl border border-white/[0.08] bg-black/45 px-3 py-2.5 space-y-2">
                         <div className="flex items-center justify-between font-mono text-[10px]">
                             <span className="font-bold uppercase tracking-wider text-zinc-300">
-                                {previewSandbox
-                                    ? 'Bac à sable aperçu'
-                                    : isFirstFree
-                                      ? 'Offre lancement 16 Déc.'
-                                      : 'Disponibilité immédiate'}
+                                Disponibilité immédiate
                             </span>
                             <span className="font-bold uppercase tracking-wider text-zinc-400">
-                                {previewSandbox
-                                    ? '0 CR • Hors album'
-                                    : isFirstFree
-                                      ? '1er OFFERT puis 1 500 CR'
-                                      : 'Sans délai'}
+                                Sans délai
                             </span>
                         </div>
                         <div className="h-2 w-full rounded-sm bg-zinc-800/90 overflow-hidden border border-white/[0.05]">
                             <div
                                 className={`h-full w-full ${
-                                    packType === 'incursion'
-                                        ? 'bg-gradient-to-r from-[#22c55e] via-[#a3e635] to-[#facc15]'
-                                        : packType === 'elite'
-                                          ? 'bg-gradient-to-r from-[#22c55e]/80 to-[#a3e635]/90'
-                                          : 'bg-gradient-to-r from-[#15803d]/85 to-[#22c55e]/90'
+                                    packType === 'elite'
+                                        ? 'bg-gradient-to-r from-amber-500 to-[#facc15]'
+                                        : 'bg-gradient-to-r from-[#b91c1c] to-[#ec1d24]'
                                 }`}
                             />
                         </div>
@@ -769,11 +638,9 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                 <button
                     id={`open-pack-btn-${packType}`}
                     type="button"
-                    disabled={
-                        isBusy || isCoolingDown || effectiveNotEnoughCredits
-                    }
-                    onClick={triggerPrimaryAction}
-                    className={`w-full flex items-center justify-center gap-2 rounded-xl py-3.5 px-4 font-comic-display text-base font-black tracking-wider shadow-lg transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${vis.ctaGradient} ${vis.ctaText}`}
+                    disabled={isBusy || isCoolingDown || notEnoughCredits}
+                    onClick={() => onOpenPack(packType, 1)}
+                    className={`w-full flex items-center justify-center gap-2 rounded-xl py-3.5 px-4 font-comic-display text-base font-black tracking-wider transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${vis.ctaGradient} ${vis.ctaText}`}
                 >
                     {isOpeningThis ? (
                         <>
@@ -787,13 +654,8 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                                 Recharge : {cooldownText}
                             </span>
                         </>
-                    ) : effectiveNotEnoughCredits ? (
+                    ) : notEnoughCredits ? (
                         <span>Crédits S.H.I.E.L.D. insuffisants</span>
-                    ) : previewSandbox ? (
-                        <>
-                            <Eye className="w-4 h-4" />
-                            <span>Tester en Aperçu (0 CR — Simulation)</span>
-                        </>
                     ) : (
                         <>
                             <Scissors className="w-4 h-4" />
@@ -801,12 +663,8 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                                 {isLoggedIn
                                     ? isFree && freeStack
                                         ? `Déchirer ×1 (${freeStack.available}/${freeStack.maxStack})`
-                                        : isFirstFree
-                                          ? 'Ouvrir mon 1er Booster OFFERT !'
-                                          : 'Déchirer le booster'
-                                    : isFirstFree
-                                      ? 'Se connecter (1er OFFERT !)'
-                                      : 'Se connecter pour ouvrir'}
+                                        : 'Déchirer le booster'
+                                    : 'Se connecter pour ouvrir'}
                             </span>
                         </>
                     )}
@@ -865,8 +723,8 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                     </div>
                 )}
 
-                {/* Mode Aperçu immédiat pour les visiteurs non connectés (masqué si déjà en sandbox) */}
-                {!isLoggedIn && !previewSandbox && onDemoOpen && (
+                {/* Mode Aperçu immédiat pour les visiteurs non connectés */}
+                {!isLoggedIn && onDemoOpen && (
                     isFree && freeStack ? (
                         <div className="grid grid-cols-3 gap-1.5">
                             {([1, 5, 10] as const).map((cnt) => {

@@ -7,7 +7,6 @@ import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { createClient } from '@/lib/supabase/client';
 import { FoilBoosterVisual } from '@/components/boosters/BoosterPack3D';
-import { DoomsdayNavbarStrip } from '@/components/doomsday/DoomsdayClock';
 import { RGPD_POLICY_VERSION } from '@/lib/rgpd';
 import { PackType } from '@/types/tcg';
 import { ArrowLeft, Clock, Coins, Recycle, ShieldCheck, Sparkles } from 'lucide-react';
@@ -89,10 +88,10 @@ export default function LoginPage() {
     }
 
     return (
-        <main className="relative min-h-screen overflow-hidden bg-[#040906] text-zinc-100 flex flex-col justify-between">
-            {/* Décor cinématique Comics Citadelle Doomsday */}
+        <main className="relative min-h-screen overflow-hidden bg-[#07090f] text-zinc-100 flex flex-col justify-between">
+            {/* Décor cinématique Marvel Comics */}
             <Image
-                src="/boosters/doomsday-vault-bg.jpg"
+                src="/boosters/vault-bg.jpg"
                 alt=""
                 fill
                 priority
@@ -100,26 +99,26 @@ export default function LoginPage() {
                 aria-hidden="true"
                 className="pointer-events-none object-cover object-center opacity-35"
             />
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#040906]/90 via-[#040906]/78 to-[#06180d]/92" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#07090f]/90 via-[#07090f]/78 to-[#120b14]/92" />
             <div className="pointer-events-none absolute inset-0 bg-comic-halftone opacity-35" />
 
             <div className="relative z-20">
-                <DoomsdayNavbarStrip />
+                <div className="h-[3px] w-full bg-gradient-to-r from-[#b91c1c] via-[#ec1d24] to-[#facc15]" />
 
                 {/* Barre de retour boutique */}
                 <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 pt-5">
                     <Link
                         href="/"
-                        className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/20 bg-black/60 hover:bg-emerald-500/[0.1] px-3.5 py-2 text-xs font-semibold text-zinc-300 hover:text-white backdrop-blur-md transition"
+                        className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-[#121826] hover:bg-[#1a2235] px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:text-white shadow-[2.5px_2.5px_0_#000] transition"
                     >
-                        <ArrowLeft className="w-4 h-4 text-[#4ade80]" />
+                        <ArrowLeft className="w-4 h-4 text-[#facc15]" />
                         <span>Retour au présentoir des boosters</span>
                     </Link>
 
                     <div className="flex items-center gap-2">
                         <span className="marvel-brick px-2 py-0.5 text-base">MARVEL</span>
-                        <span className="doomsday-brick rounded-[3px] px-2 py-0.5 text-[10px]">
-                            DOOMSDAY
+                        <span className="comics-brick rounded-[3px] px-2 py-0.5 text-[10px]">
+                            COMICS
                         </span>
                     </div>
                 </div>
@@ -141,12 +140,12 @@ export default function LoginPage() {
                             <FoilBoosterVisual packType={showcasePack} />
                         </motion.div>
 
-                        <div className="mt-4 flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-black/70 p-1">
+                        <div className="mt-4 flex items-center gap-1.5 rounded-full border-2 border-black bg-black/80 p-1 shadow-[3px_3px_0_#000]">
                             {(
                                 [
                                     { id: 'free', label: 'S.H.I.E.L.D.' },
                                     { id: 'standard', label: 'Origins' },
-                                    { id: 'elite', label: 'Doomsday' },
+                                    { id: 'elite', label: 'Avengers' },
                                 ] as const
                             ).map((p) => (
                                 <button
@@ -155,7 +154,7 @@ export default function LoginPage() {
                                     onClick={() => setShowcasePack(p.id)}
                                     className={`rounded-full px-3 py-1 font-mono text-[10px] font-bold uppercase transition cursor-pointer ${
                                         showcasePack === p.id
-                                            ? 'bg-[#16a34a] text-white'
+                                            ? 'bg-[#ec1d24] text-white'
                                             : 'text-zinc-400 hover:text-white'
                                     }`}
                                 >
@@ -167,12 +166,12 @@ export default function LoginPage() {
 
                     <div className="space-y-5 text-center md:text-left">
                         <div>
-                            <span className="font-mono text-[11px] font-bold uppercase tracking-[0.22em] text-[#a3e635]">
-                                PROTOCOLE 16 DÉCEMBRE • NIVEAU 7
+                            <span className="font-mono text-[11px] font-bold uppercase tracking-[0.22em] text-[#facc15]">
+                                ACCRÉDITATION S.H.I.E.L.D. • SÉRIE 01
                             </span>
                             <h1 className="mt-1 font-comic-display italic text-4xl sm:text-5xl font-black leading-[0.95] text-white comic-text-outline">
-                                REJOINS LE QG AVANT{' '}
-                                <span className="text-[#4ade80]">DOOMSDAY</span>
+                                REJOINS LE QG{' '}
+                                <span className="text-[#facc15]">MARVEL TCG</span>
                             </h1>
                             <p className="mt-2.5 text-sm text-zinc-300 leading-relaxed">
                                 Ouvre de véritables sachets boosters métallisés, collectionne les
@@ -181,8 +180,8 @@ export default function LoginPage() {
                         </div>
 
                         <div className="space-y-2.5 text-left">
-                            <div className="flex items-center gap-3 rounded-xl border border-emerald-500/15 bg-black/55 px-3.5 py-2.5">
-                                <Coins className="w-5 h-5 text-[#a3e635] shrink-0" />
+                            <div className="flex items-center gap-3 rounded-xl border-2 border-black bg-black/60 px-3.5 py-2.5 shadow-[3px_3px_0_#000]">
+                                <Coins className="w-5 h-5 text-[#facc15] shrink-0" />
                                 <div className="text-xs">
                                     <span className="font-bold text-white">
                                         500 Crédits S.H.I.E.L.D. offerts
@@ -193,8 +192,8 @@ export default function LoginPage() {
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-3 rounded-xl border border-emerald-500/15 bg-black/55 px-3.5 py-2.5">
-                                <Clock className="w-5 h-5 text-[#4ade80] shrink-0" />
+                            <div className="flex items-center gap-3 rounded-xl border-2 border-black bg-black/60 px-3.5 py-2.5 shadow-[3px_3px_0_#000]">
+                                <Clock className="w-5 h-5 text-sky-400 shrink-0" />
                                 <div className="text-xs">
                                     <span className="font-bold text-white">
                                         Booster S.H.I.E.L.D. gratuit (5 cartes)
@@ -205,14 +204,14 @@ export default function LoginPage() {
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-3 rounded-xl border border-emerald-500/15 bg-black/55 px-3.5 py-2.5">
-                                <Recycle className="w-5 h-5 text-emerald-400 shrink-0" />
+                            <div className="flex items-center gap-3 rounded-xl border-2 border-black bg-black/60 px-3.5 py-2.5 shadow-[3px_3px_0_#000]">
+                                <Recycle className="w-5 h-5 text-amber-400 shrink-0" />
                                 <div className="text-xs">
                                     <span className="font-bold text-white">
                                         Forge de doublons intégrée
                                     </span>{' '}
                                     <span className="text-zinc-400">
-                                        pour financer tes boosters Élite Doomsday.
+                                        pour financer tes boosters Élite Avengers.
                                     </span>
                                 </div>
                             </div>
@@ -222,14 +221,14 @@ export default function LoginPage() {
 
                 {/* Colonne Droite : Formulaire d'authentification */}
                 <div className="lg:col-span-5">
-                    <div className="mx-auto w-full max-w-md rounded-2xl border-2 border-black surface-vault p-7 sm:p-8 shadow-[7px_7px_0_#000000]">
+                    <div className="mx-auto w-full max-w-md rounded-2xl surface-comic-panel p-7 sm:p-8">
                         <div className="flex items-center gap-3 mb-6">
-                            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-[#4ade80]">
+                            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#ec1d24]/20 border-2 border-black text-[#facc15] shadow-[2px_2px_0_#000]">
                                 <ShieldCheck className="w-6 h-6" />
                             </div>
                             <div>
                                 <h2 className="font-comic-display text-2xl font-black tracking-wide text-white leading-none">
-                                    TERMINAL DOOMSDAY
+                                    TERMINAL S.H.I.E.L.D.
                                 </h2>
                                 <p className="mt-0.5 font-mono text-[11px] text-zinc-400">
                                     Identification des Agents & Collectionneurs
@@ -237,7 +236,7 @@ export default function LoginPage() {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-black/60 p-1 mb-6">
+                        <div className="grid grid-cols-2 gap-1.5 rounded-xl border-2 border-black bg-black/65 p-1 mb-6">
                             <button
                                 id="tab-login-btn"
                                 type="button"
@@ -247,7 +246,7 @@ export default function LoginPage() {
                                 }}
                                 className={`py-2.5 rounded-lg font-comic-display text-sm font-extrabold tracking-wider transition cursor-pointer ${
                                     mode === 'login'
-                                        ? 'bg-[#16a34a] text-white shadow'
+                                        ? 'bg-[#ec1d24] text-white shadow'
                                         : 'text-zinc-400 hover:text-white'
                                 }`}
                             >
@@ -262,7 +261,7 @@ export default function LoginPage() {
                                 }}
                                 className={`py-2.5 rounded-lg font-comic-display text-sm font-extrabold tracking-wider transition cursor-pointer ${
                                     mode === 'register'
-                                        ? 'bg-[#16a34a] text-white shadow'
+                                        ? 'bg-[#ec1d24] text-white shadow'
                                         : 'text-zinc-400 hover:text-white'
                                 }`}
                             >
@@ -284,10 +283,10 @@ export default function LoginPage() {
                                         type="text"
                                         value={username}
                                         onChange={(e) => setUsername(e.target.value)}
-                                        placeholder="ex: Doom_Victor"
+                                        placeholder="ex: Peter_Parker"
                                         minLength={3}
                                         maxLength={24}
-                                        className="w-full rounded-xl border border-white/10 bg-black/55 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#22c55e] focus:outline-none"
+                                        className="w-full rounded-xl border border-white/15 bg-black/55 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#facc15] focus:outline-none"
                                     />
                                 </div>
                             )}
@@ -306,7 +305,7 @@ export default function LoginPage() {
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
                                     placeholder="agent@shield.org"
-                                    className="w-full rounded-xl border border-white/10 bg-black/55 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#22c55e] focus:outline-none"
+                                    className="w-full rounded-xl border border-white/15 bg-black/55 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#facc15] focus:outline-none"
                                 />
                             </div>
 
@@ -325,14 +324,14 @@ export default function LoginPage() {
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
                                     placeholder="••••••••"
-                                    className="w-full rounded-xl border border-white/10 bg-black/55 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#22c55e] focus:outline-none"
+                                    className="w-full rounded-xl border border-white/15 bg-black/55 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#facc15] focus:outline-none"
                                 />
                             </div>
 
                             {mode === 'register' && (
                                 <label
                                     htmlFor="auth-rgpd-consent"
-                                    className="flex items-start gap-2.5 rounded-xl border border-emerald-500/25 bg-emerald-950/25 p-3 text-xs text-zinc-200 leading-relaxed cursor-pointer select-none"
+                                    className="flex items-start gap-2.5 rounded-xl border border-white/15 bg-black/45 p-3 text-xs text-zinc-200 leading-relaxed cursor-pointer select-none"
                                 >
                                     <input
                                         id="auth-rgpd-consent"
@@ -342,13 +341,13 @@ export default function LoginPage() {
                                         onChange={(e) =>
                                             setAcceptedPrivacy(e.target.checked)
                                         }
-                                        className="mt-0.5 h-4 w-4 shrink-0 accent-[#22c55e] rounded"
+                                        className="mt-0.5 h-4 w-4 shrink-0 accent-[#ec1d24] rounded"
                                     />
                                     <span>
                                         J&apos;ai lu et j&apos;accepte la{' '}
                                         <Link
                                             href="/confidentialite"
-                                            className="font-bold text-[#4ade80] underline underline-offset-2 hover:text-[#a3e635]"
+                                            className="font-bold text-[#facc15] underline underline-offset-2 hover:text-amber-200"
                                         >
                                             Politique de Confidentialité (RGPD)
                                         </Link>{' '}
@@ -368,7 +367,7 @@ export default function LoginPage() {
                             )}
 
                             {infoMsg && (
-                                <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/60 px-3.5 py-2.5 text-xs text-emerald-200">
+                                <div className="rounded-xl border border-sky-500/40 bg-sky-950/60 px-3.5 py-2.5 text-xs text-sky-200">
                                     {infoMsg}
                                 </div>
                             )}
@@ -380,7 +379,7 @@ export default function LoginPage() {
                                     loading ||
                                     (mode === 'register' && !acceptedPrivacy)
                                 }
-                                className="w-full flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#16a34a] hover:from-[#16a34a] hover:to-[#22c55e] disabled:opacity-50 py-3 font-comic-display text-base font-black tracking-wider text-white shadow-[4px_4px_0_#000000] transition cursor-pointer"
+                                className="w-full flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 disabled:opacity-50 py-3 font-comic-display text-base font-black tracking-wider text-white shadow-[4px_4px_0_#000000] transition cursor-pointer"
                             >
                                 <Sparkles className="w-4 h-4" />
                                 <span>
@@ -398,7 +397,7 @@ export default function LoginPage() {
                                 suppression en 1 clic sur{' '}
                                 <Link
                                     href="/confidentialite"
-                                    className="text-emerald-300 underline hover:text-[#a3e635]"
+                                    className="text-[#facc15] underline hover:text-amber-200"
                                 >
                                     Confidentialité & RGPD
                                 </Link>
@@ -409,8 +408,8 @@ export default function LoginPage() {
                 </div>
             </div>
 
-            <div className="relative z-20 pb-5 text-center font-mono text-[10px] uppercase tracking-[0.2em] text-emerald-500/60">
-                MARVEL TCG • ÉDITION SPÉCIALE AVENGERS : DOOMSDAY • 16 DÉCEMBRE
+            <div className="relative z-20 pb-5 text-center font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">
+                MARVEL TCG • ÉDITION OFFICIELLE COMICS • ARCHIVES S.H.I.E.L.D.
             </div>
         </main>
     );

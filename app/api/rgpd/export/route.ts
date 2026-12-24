@@ -72,7 +72,7 @@ export async function GET(request: Request) {
             showcases,
             tradesBundle,
         ] = await Promise.all([
-            fetchLiveCatalogCards(db, { includeUnreleased: true }),
+            fetchLiveCatalogCards(db),
             db.from('profiles').select('*').eq('id', user.id).single(),
             db
                 .from('user_cards')

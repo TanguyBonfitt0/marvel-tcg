@@ -15,7 +15,6 @@ import {
     Swords,
     Users,
 } from 'lucide-react';
-import { DoomsdayNavbarStrip } from '@/components/doomsday/DoomsdayClock';
 
 let lastTradesSummaryFetchedAt = 0;
 let lastTradesSummaryCount: number | null = null;
@@ -141,12 +140,9 @@ export const Navbar = React.memo(function Navbar({
 
     return (
         <>
-            <header className="sticky top-0 z-40 border-b border-emerald-500/20 bg-[#040906]/97">
-                {/* Bandeau Doomsday Clock en direct jusqu'au 16 décembre */}
-                <DoomsdayNavbarStrip />
-
-                {/* Fine ligne lumineuse supérieure style comic / Armure de Doom */}
-                <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#22c55e] to-transparent opacity-85" />
+            <header className="sticky top-0 z-40 border-b-2 border-black bg-[#07090f]/98 shadow-[0_4px_20px_rgba(0,0,0,0.75)]">
+                {/* Fine ligne supérieure aux couleurs Marvel Comics (Rouge & Jaune) */}
+                <div className="h-[3px] w-full bg-gradient-to-r from-[#b91c1c] via-[#ec1d24] to-[#facc15]" />
 
                 <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 md:gap-3 px-3 md:px-4 py-2.5 md:py-3">
                     <div className="flex items-center gap-4 sm:gap-7 min-w-0">
@@ -162,8 +158,8 @@ export const Navbar = React.memo(function Navbar({
                                 <span className="font-comic-display text-base md:text-xl font-extrabold tracking-wider text-white">
                                     TCG
                                 </span>
-                                <span className="font-mono text-[8px] md:text-[9px] font-extrabold tracking-[0.22em] text-[#4ade80]">
-                                    DOOMSDAY
+                                <span className="font-mono text-[8px] md:text-[9px] font-extrabold tracking-[0.22em] text-[#facc15]">
+                                    COMICS
                                 </span>
                             </div>
                         </Link>
@@ -188,14 +184,14 @@ export const Navbar = React.memo(function Navbar({
                                         href={item.href}
                                         className={`relative flex items-center gap-1.5 sm:gap-2 rounded-lg px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold tracking-wide transition-all ${
                                             active
-                                                ? 'bg-emerald-500/[0.12] text-white shadow-[inset_0_1px_0_rgba(134,239,172,0.2)]'
-                                                : 'text-zinc-400 hover:bg-emerald-500/[0.06] hover:text-zinc-100'
+                                                ? 'bg-[#ec1d24]/15 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]'
+                                                : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100'
                                         }`}
                                     >
                                         <Icon
                                             className={`w-4 h-4 shrink-0 ${
                                                 active
-                                                    ? 'text-[#4ade80]'
+                                                    ? 'text-[#facc15]'
                                                     : 'text-zinc-400'
                                             }`}
                                         />
@@ -206,14 +202,14 @@ export const Navbar = React.memo(function Navbar({
                                         {badgeCount > 0 && (
                                             <span
                                                 title={`${badgeCount} offre(s) d'échange reçue(s)`}
-                                                className="inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-[#16a34a] px-1 font-mono text-[10px] font-extrabold text-white shadow-[0_0_10px_rgba(34,197,94,0.75)]"
+                                                className="inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full border border-black bg-[#ec1d24] px-1 font-mono text-[10px] font-extrabold text-white shadow-[1.5px_1.5px_0_#000]"
                                             >
                                                 {badgeCount}
                                             </span>
                                         )}
 
                                         {active && (
-                                            <span className="absolute inset-x-2.5 -bottom-[13px] h-[2px] bg-[#22c55e] shadow-[0_0_10px_#22c55e]" />
+                                            <span className="absolute inset-x-2.5 -bottom-[13px] h-[2.5px] bg-[#ec1d24] shadow-[0_0_10px_#ec1d24]" />
                                         )}
                                     </Link>
                                 );
@@ -228,7 +224,7 @@ export const Navbar = React.memo(function Navbar({
                                 <div
                                     id="navbar-credits-badge"
                                     title="Crédits S.H.I.E.L.D. disponibles"
-                                    className="flex items-center gap-1.5 md:gap-2 rounded-lg border border-amber-400/25 bg-gradient-to-b from-amber-500/15 to-amber-950/30 px-2.5 md:px-3 py-1 md:py-1.5 shadow-[inset_0_1px_0_rgba(251,191,36,0.2)]"
+                                    className="flex items-center gap-1.5 md:gap-2 rounded-lg border-2 border-black bg-gradient-to-b from-amber-500/20 to-amber-950/40 px-2.5 md:px-3 py-1 md:py-1.5 shadow-[2px_2px_0_#000]"
                                 >
                                     <Coins className="w-3.5 h-3.5 md:w-4 md:h-4 text-amber-400 shrink-0" />
                                     <span className="font-mono text-xs sm:text-sm font-bold text-amber-200">
@@ -240,8 +236,8 @@ export const Navbar = React.memo(function Navbar({
                                 </div>
 
                                 {username && (
-                                    <div className="hidden lg:flex items-center gap-1.5 rounded-lg border border-emerald-500/20 bg-emerald-950/25 px-2.5 py-1.5 text-xs font-medium text-zinc-200">
-                                        <ShieldCheck className="w-3.5 h-3.5 text-[#4ade80]" />
+                                    <div className="hidden lg:flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-zinc-200">
+                                        <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
                                         <span className="max-w-[120px] truncate">
                                             {username}
                                         </span>
@@ -253,7 +249,7 @@ export const Navbar = React.memo(function Navbar({
                                     type="button"
                                     onClick={handleLogout}
                                     title="Déconnexion du QG"
-                                    className="rounded-lg border border-white/10 bg-white/[0.04] hover:bg-emerald-500/20 hover:border-emerald-400/40 p-2 text-zinc-400 hover:text-white transition cursor-pointer"
+                                    className="rounded-lg border border-white/10 bg-white/[0.04] hover:bg-[#ec1d24]/25 hover:border-[#ec1d24]/50 p-2 text-zinc-400 hover:text-white transition cursor-pointer"
                                 >
                                     <LogOut className="w-4 h-4" />
                                 </button>
@@ -262,7 +258,7 @@ export const Navbar = React.memo(function Navbar({
                             <Link
                                 id="navbar-login-link"
                                 href="/login"
-                                className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-gradient-to-r from-[#15803d] to-[#16a34a] hover:from-[#16a34a] hover:to-[#22c55e] px-3 md:px-4 py-1.5 md:py-2 font-comic-display text-xs md:text-sm font-black tracking-wider text-white shadow-[3px_3px_0_#000000] transition"
+                                className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-3 md:px-4 py-1.5 md:py-2 font-comic-display text-xs md:text-sm font-black tracking-wider text-white shadow-[3px_3px_0_#000000] transition"
                             >
                                 <span className="sm:hidden">Connexion</span>
                                 <span className="hidden sm:inline">
@@ -278,7 +274,7 @@ export const Navbar = React.memo(function Navbar({
             <nav
                 id="mobile-bottom-nav"
                 aria-label="Navigation mobile"
-                className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-emerald-500/25 bg-[#040906]/98 shadow-[0_-8px_24px_rgba(0,0,0,0.75)] pb-[env(safe-area-inset-bottom)]"
+                className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t-2 border-black bg-[#07090f]/98 shadow-[0_-8px_24px_rgba(0,0,0,0.8)] pb-[env(safe-area-inset-bottom)]"
             >
                 <div className="grid grid-cols-5 h-16">
                     {navItems.map((item) => {
@@ -297,17 +293,17 @@ export const Navbar = React.memo(function Navbar({
                                 href={item.href}
                                 className={`relative flex flex-col items-center justify-center gap-1 transition-colors ${
                                     active
-                                        ? 'text-[#4ade80]'
+                                        ? 'text-[#facc15]'
                                         : 'text-zinc-400 active:text-zinc-100'
                                 }`}
                             >
                                 {active && (
-                                    <span className="absolute top-0 inset-x-3 h-[2.5px] rounded-b-full bg-[#22c55e] shadow-[0_0_10px_#22c55e]" />
+                                    <span className="absolute top-0 inset-x-3 h-[2.5px] rounded-b-full bg-[#ec1d24] shadow-[0_0_10px_#ec1d24]" />
                                 )}
                                 <div className="relative">
                                     <Icon className="w-5 h-5" />
                                     {badgeCount > 0 && (
-                                        <span className="absolute -right-2.5 -top-1.5 inline-flex min-w-[16px] h-[16px] items-center justify-center rounded-full border border-black bg-[#16a34a] px-1 font-mono text-[9px] font-black text-white shadow-[0_0_8px_rgba(34,197,94,0.8)]">
+                                        <span className="absolute -right-2.5 -top-1.5 inline-flex min-w-[16px] h-[16px] items-center justify-center rounded-full border border-black bg-[#ec1d24] px-1 font-mono text-[9px] font-black text-white shadow-[1px_1px_0_#000]">
                                             {badgeCount}
                                         </span>
                                     )}

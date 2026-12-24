@@ -463,7 +463,7 @@ export default function PrivacyPolicyPage() {
     }
 
     return (
-        <div className="min-h-screen bg-[#040906] text-zinc-100">
+        <div className="min-h-screen bg-[#07090f] text-zinc-100">
             <Navbar
                 isLoggedIn={Boolean(account)}
                 username={account?.username ?? null}
@@ -472,10 +472,10 @@ export default function PrivacyPolicyPage() {
 
             <main className="mx-auto max-w-6xl px-4 py-8 sm:py-10 space-y-8">
                 {/* =========================================================
-                    EN-TÊTE COMICS RGPD PRO MAX
+                    EN-TÊTE COMICS RGPD
                    ========================================================= */}
-                <section className="relative overflow-hidden rounded-2xl surface-comic-doom p-6 sm:p-8 space-y-5">
-                    <div className="pointer-events-none absolute inset-0 bg-comic-halftone-doom opacity-35" />
+                <section className="relative overflow-hidden rounded-2xl surface-comic-panel p-6 sm:p-8 space-y-5">
+                    <div className="pointer-events-none absolute inset-0 bg-comic-halftone opacity-30" />
 
                     <div className="relative z-10 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
                         <div className="space-y-2.5 max-w-3xl">
@@ -483,11 +483,11 @@ export default function PrivacyPolicyPage() {
                                 <span className="marvel-brick px-2 py-0.5 text-xs">
                                     MARVEL
                                 </span>
-                                <span className="inline-flex items-center gap-1.5 -skew-x-6 border-2 border-black bg-[#a3e635] px-2.5 py-0.5 font-comic-display text-xs font-black tracking-wider text-black shadow-[2px_2px_0_#000]">
+                                <span className="inline-flex items-center gap-1.5 -skew-x-6 border-2 border-black bg-[#facc15] px-2.5 py-0.5 font-comic-display text-xs font-black tracking-wider text-black shadow-[2px_2px_0_#000]">
                                     <ShieldCheck className="w-3.5 h-3.5" />
                                     CONFORMITÉ RGPD (UE 2016/679) & CNIL
                                 </span>
-                                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-sky-300">
                                     Version {RGPD_POLICY_VERSION} • MAJ{' '}
                                     {RGPD_POLICY_LAST_UPDATED}
                                 </span>
@@ -495,7 +495,7 @@ export default function PrivacyPolicyPage() {
 
                             <h1 className="font-comic-display italic text-3xl sm:text-5xl font-black leading-[0.95] text-white comic-text-outline">
                                 POLITIQUE DE CONFIDENTIALITÉ &{' '}
-                                <span className="text-[#4ade80]">
+                                <span className="text-[#facc15]">
                                     CENTRE MES DONNÉES
                                 </span>
                             </h1>
@@ -504,7 +504,7 @@ export default function PrivacyPolicyPage() {
                                 Chez <strong>Marvel TCG</strong>, la protection
                                 de ta vie privée est intégrée dès la conception
                                 (<em>Privacy by Design</em>) :{' '}
-                                <strong className="text-[#a3e635]">
+                                <strong className="text-[#facc15]">
                                     zéro publicité, zéro traceur tiers, zéro
                                     revente de données
                                 </strong>
@@ -516,7 +516,7 @@ export default function PrivacyPolicyPage() {
                         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                             <a
                                 href="#mes-droits"
-                                className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#16a34a] hover:bg-[#22c55e] px-4 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] transition"
+                                className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-4 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] transition"
                             >
                                 <UserCheck className="w-4 h-4" />
                                 <span>Exercer mes droits</span>
@@ -526,7 +526,7 @@ export default function PrivacyPolicyPage() {
                                 id="privacy-open-cookies-btn"
                                 type="button"
                                 onClick={openCookieSettingsModal}
-                                className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#0c1f14] hover:bg-[#13301f] px-4 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-[#a3e635] shadow-[3px_3px_0_#000] transition cursor-pointer"
+                                className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#161c2a] hover:bg-[#1f283b] px-4 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-[#facc15] shadow-[3px_3px_0_#000] transition cursor-pointer"
                             >
                                 <Cookie className="w-4 h-4" />
                                 <span>Gérer mes cookies</span>
@@ -537,7 +537,7 @@ export default function PrivacyPolicyPage() {
                     {/* Sommaire rapide */}
                     <nav
                         aria-label="Sommaire de la politique de confidentialité"
-                        className="relative z-10 flex flex-wrap gap-2 border-t border-emerald-500/20 pt-4 text-xs font-mono"
+                        className="relative z-10 flex flex-wrap gap-2 border-t border-white/15 pt-4 text-xs font-mono"
                     >
                         {[
                             { href: '#mes-droits', label: '1. Mes Droits (Self-Service)' },
@@ -550,7 +550,7 @@ export default function PrivacyPolicyPage() {
                             <a
                                 key={item.href}
                                 href={item.href}
-                                className="rounded-lg border border-emerald-500/25 bg-black/55 hover:bg-emerald-500/15 px-3 py-1.5 font-bold text-emerald-200 transition"
+                                className="rounded-lg border border-white/15 bg-black/55 hover:bg-white/10 px-3 py-1.5 font-bold text-zinc-200 transition"
                             >
                                 {item.label}
                             </a>
@@ -565,13 +565,13 @@ export default function PrivacyPolicyPage() {
                         className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm font-semibold ${
                             actionFeedback.type === 'error'
                                 ? 'border-red-500/45 bg-red-950/60 text-red-200'
-                                : 'border-emerald-400/45 bg-emerald-950/60 text-emerald-200'
+                                : 'border-sky-400/45 bg-sky-950/60 text-sky-200'
                         }`}
                     >
                         {actionFeedback.type === 'error' ? (
                             <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
                         ) : (
-                            <CheckCircle2 className="w-4 h-4 text-[#4ade80] shrink-0" />
+                            <CheckCircle2 className="w-4 h-4 text-sky-400 shrink-0" />
                         )}
                         <span>{actionFeedback.text}</span>
                     </div>
@@ -582,11 +582,11 @@ export default function PrivacyPolicyPage() {
                    ========================================================= */}
                 <section
                     id="mes-droits"
-                    className="rounded-2xl border-2 border-black surface-vault p-6 sm:p-7 shadow-[6px_6px_0_#000000] space-y-6"
+                    className="rounded-2xl surface-comic-panel p-6 sm:p-7 space-y-6"
                 >
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-500/20 pb-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/12 pb-4">
                         <div className="space-y-1">
-                            <span className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#a3e635]">
+                            <span className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#facc15]">
                                 ARTICLES 15, 16, 17, 20 & 21 DU RGPD
                             </span>
                             <h2 className="font-comic-display italic text-2xl sm:text-3xl font-black uppercase text-white">
@@ -595,15 +595,15 @@ export default function PrivacyPolicyPage() {
                         </div>
 
                         {account ? (
-                            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-950/60 px-3 py-1.5 font-mono text-xs font-bold text-emerald-200">
-                                <ShieldCheck className="w-4 h-4 text-[#4ade80]" />
+                            <span className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-950/60 px-3 py-1.5 font-mono text-xs font-bold text-sky-200">
+                                <ShieldCheck className="w-4 h-4 text-sky-400" />
                                 Connecté : {account.username} ({account.email})
                             </span>
                         ) : (
                             !loadingAccount && (
                                 <Link
                                     href="/login"
-                                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3.5 py-2 font-mono text-xs font-bold text-emerald-200 transition"
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-500/15 hover:bg-sky-500/25 px-3.5 py-2 font-mono text-xs font-bold text-sky-200 transition"
                                 >
                                     Se connecter pour gérer son compte
                                 </Link>
@@ -613,9 +613,9 @@ export default function PrivacyPolicyPage() {
 
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                         {/* A. Droit d'accès & Portabilité (Export JSON) */}
-                        <div className="rounded-xl border border-emerald-500/25 bg-black/50 p-5 flex flex-col justify-between gap-4">
+                        <div className="rounded-xl border border-white/12 bg-black/50 p-5 flex flex-col justify-between gap-4">
                             <div className="space-y-1.5">
-                                <div className="flex items-center gap-2 text-[#4ade80]">
+                                <div className="flex items-center gap-2 text-sky-400">
                                     <Download className="w-5 h-5" />
                                     <h3 className="font-comic-display text-lg font-black uppercase text-white">
                                         Exporter toutes mes données (Art. 15 & 20)
@@ -623,7 +623,7 @@ export default function PrivacyPolicyPage() {
                                 </div>
                                 <p className="text-xs text-zinc-300 leading-relaxed">
                                     Télécharge immédiatement une archive{' '}
-                                    <code className="font-mono text-emerald-300">
+                                    <code className="font-mono text-sky-300">
                                         .JSON
                                     </code>{' '}
                                     structurée et lisible par machine contenant
@@ -638,7 +638,7 @@ export default function PrivacyPolicyPage() {
                                 type="button"
                                 disabled={exporting}
                                 onClick={() => void handleExportData()}
-                                className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-[#16a34a] hover:bg-[#22c55e] disabled:opacity-50 px-4 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] transition cursor-pointer"
+                                className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 disabled:opacity-50 px-4 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] transition cursor-pointer"
                             >
                                 <Download className="w-4 h-4" />
                                 <span>
@@ -652,9 +652,9 @@ export default function PrivacyPolicyPage() {
                         </div>
 
                         {/* B. Consentement Cookies & Purge Stockage Local */}
-                        <div className="rounded-xl border border-emerald-500/25 bg-black/50 p-5 flex flex-col justify-between gap-4">
+                        <div className="rounded-xl border border-white/12 bg-black/50 p-5 flex flex-col justify-between gap-4">
                             <div className="space-y-1.5">
-                                <div className="flex items-center gap-2 text-[#a3e635]">
+                                <div className="flex items-center gap-2 text-[#facc15]">
                                     <SlidersHorizontal className="w-5 h-5" />
                                     <h3 className="font-comic-display text-lg font-black uppercase text-white">
                                         Cookies & Stockage Local (Art. 7)
@@ -664,7 +664,7 @@ export default function PrivacyPolicyPage() {
                                     <p>
                                         Statut actuel :{' '}
                                         {consentRecord ? (
-                                            <strong className="text-emerald-300">
+                                            <strong className="text-sky-300">
                                                 Préférences locales{' '}
                                                 {consentRecord.localPreferences
                                                     ? 'acceptées'
@@ -707,7 +707,7 @@ export default function PrivacyPolicyPage() {
                                 <button
                                     type="button"
                                     onClick={openCookieSettingsModal}
-                                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-black bg-[#a3e635] hover:bg-[#bef264] px-3.5 py-2.5 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-zinc-950 shadow-[3px_3px_0_#000] transition cursor-pointer"
+                                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-black bg-[#facc15] hover:bg-amber-300 px-3.5 py-2.5 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-zinc-950 shadow-[3px_3px_0_#000] transition cursor-pointer"
                                 >
                                     <Cookie className="w-4 h-4" />
                                     <span>Modifier mes choix</span>
@@ -727,7 +727,7 @@ export default function PrivacyPolicyPage() {
                         {/* C. Droit d'opposition — Visibilité Annuaire Public (Art. 21) */}
                         <div className="rounded-xl border border-white/12 bg-black/50 p-5 flex flex-col justify-between gap-4">
                             <div className="space-y-1.5">
-                                <div className="flex items-center gap-2 text-emerald-300">
+                                <div className="flex items-center gap-2 text-sky-300">
                                     <EyeOff className="w-5 h-5" />
                                     <h3 className="font-comic-display text-lg font-black uppercase text-white">
                                         Visibilité dans l’Annuaire Public (Art. 21)
@@ -772,7 +772,7 @@ export default function PrivacyPolicyPage() {
                                         }
                                         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-black transition cursor-pointer disabled:opacity-50 ${
                                             account.hideFromDirectory
-                                                ? 'bg-[#22c55e]'
+                                                ? 'bg-[#ec1d24]'
                                                 : 'bg-zinc-700'
                                         }`}
                                     >
@@ -827,7 +827,7 @@ export default function PrivacyPolicyPage() {
                                         onChange={(e) =>
                                             setUsernameInput(e.target.value)
                                         }
-                                        className="flex-1 rounded-xl border border-white/15 bg-black/65 px-3 py-2 text-xs sm:text-sm text-white focus:border-[#22c55e] focus:outline-none"
+                                        className="flex-1 rounded-xl border border-white/15 bg-black/65 px-3 py-2 text-xs sm:text-sm text-white focus:border-[#facc15] focus:outline-none"
                                     />
                                     <button
                                         id="rgpd-rectify-username-btn"
@@ -916,7 +916,7 @@ export default function PrivacyPolicyPage() {
                                 écris à{' '}
                                 <a
                                     href={`mailto:${RGPD_CONTACT_EMAIL}`}
-                                    className="text-emerald-300 underline"
+                                    className="text-[#facc15] underline"
                                 >
                                     {RGPD_CONTACT_EMAIL}
                                 </a>
@@ -931,10 +931,10 @@ export default function PrivacyPolicyPage() {
                    ========================================================= */}
                 <section
                     id="responsable"
-                    className="rounded-2xl border border-emerald-500/20 surface-vault p-6 space-y-3"
+                    className="rounded-2xl border border-white/12 surface-vault p-6 space-y-3"
                 >
                     <div className="flex items-center gap-2">
-                        <Mail className="w-5 h-5 text-[#4ade80]" />
+                        <Mail className="w-5 h-5 text-sky-400" />
                         <h2 className="font-comic-display text-2xl font-black uppercase text-white">
                             2. Responsable de Traitement & Contact Confidentialité
                         </h2>
@@ -947,14 +947,14 @@ export default function PrivacyPolicyPage() {
                         responsable du traitement des données personnelles au
                         sens de l’article 4(7) du RGPD.
                     </p>
-                    <div className="rounded-xl border border-emerald-500/20 bg-black/50 p-4 text-xs sm:text-sm text-zinc-200 flex flex-wrap items-center justify-between gap-3">
+                    <div className="rounded-xl border border-white/12 bg-black/50 p-4 text-xs sm:text-sm text-zinc-200 flex flex-wrap items-center justify-between gap-3">
                         <div>
-                            <span className="font-mono text-[10px] uppercase tracking-wider text-emerald-300 block">
+                            <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-400 block">
                                 Point de contact RGPD / Exercice des droits
                             </span>
                             <a
                                 href={`mailto:${RGPD_CONTACT_EMAIL}`}
-                                className="font-mono font-bold text-[#a3e635] hover:underline"
+                                className="font-mono font-bold text-[#facc15] hover:underline"
                             >
                                 {RGPD_CONTACT_EMAIL}
                             </a>
@@ -971,10 +971,10 @@ export default function PrivacyPolicyPage() {
                    ========================================================= */}
                 <section
                     id="registre"
-                    className="rounded-2xl border border-emerald-500/20 surface-vault p-6 space-y-4"
+                    className="rounded-2xl border border-white/12 surface-vault p-6 space-y-4"
                 >
                     <div className="flex items-center gap-2">
-                        <Database className="w-5 h-5 text-[#4ade80]" />
+                        <Database className="w-5 h-5 text-sky-400" />
                         <h2 className="font-comic-display text-2xl font-black uppercase text-white">
                             3. Données Collectées, Finalités, Bases Légales &
                             Conservation
@@ -992,7 +992,7 @@ export default function PrivacyPolicyPage() {
 
                     <div className="overflow-x-auto rounded-xl border border-white/10">
                         <table className="w-full min-w-[720px] text-left text-xs">
-                            <thead className="bg-emerald-950/60 font-mono text-[10px] uppercase tracking-wider text-emerald-200 border-b border-white/10">
+                            <thead className="bg-[#161c2a] font-mono text-[10px] uppercase tracking-wider text-zinc-200 border-b border-white/10">
                                 <tr>
                                     <th className="px-4 py-3">Catégorie</th>
                                     <th className="px-4 py-3">
@@ -1015,7 +1015,7 @@ export default function PrivacyPolicyPage() {
                                         <td className="px-4 py-3 align-top leading-relaxed">
                                             {row.purpose}
                                         </td>
-                                        <td className="px-4 py-3 align-top text-emerald-300 font-medium">
+                                        <td className="px-4 py-3 align-top text-sky-300 font-medium">
                                             {row.legalBasis}
                                         </td>
                                         <td className="px-4 py-3 align-top text-zinc-300">
@@ -1033,11 +1033,11 @@ export default function PrivacyPolicyPage() {
                    ========================================================= */}
                 <section
                     id="cookies"
-                    className="rounded-2xl border border-emerald-500/20 surface-vault p-6 space-y-4"
+                    className="rounded-2xl border border-white/12 surface-vault p-6 space-y-4"
                 >
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-2">
-                            <Cookie className="w-5 h-5 text-[#a3e635]" />
+                            <Cookie className="w-5 h-5 text-[#facc15]" />
                             <h2 className="font-comic-display text-2xl font-black uppercase text-white">
                                 4. Cookies & Stockage Local (Directives CNIL)
                             </h2>
@@ -1045,7 +1045,7 @@ export default function PrivacyPolicyPage() {
                         <button
                             type="button"
                             onClick={openCookieSettingsModal}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1.5 font-mono text-xs font-bold text-emerald-200 transition cursor-pointer"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-1.5 font-mono text-xs font-bold text-amber-200 transition cursor-pointer"
                         >
                             <SlidersHorizontal className="w-3.5 h-3.5" />
                             <span>Ouvrir le gestionnaire</span>
@@ -1054,7 +1054,7 @@ export default function PrivacyPolicyPage() {
 
                     <div className="overflow-x-auto rounded-xl border border-white/10">
                         <table className="w-full min-w-[680px] text-left text-xs">
-                            <thead className="bg-emerald-950/60 font-mono text-[10px] uppercase tracking-wider text-emerald-200 border-b border-white/10">
+                            <thead className="bg-[#161c2a] font-mono text-[10px] uppercase tracking-wider text-zinc-200 border-b border-white/10">
                                 <tr>
                                     <th className="px-4 py-3">Nom / Clé</th>
                                     <th className="px-4 py-3">Support</th>
@@ -1066,7 +1066,7 @@ export default function PrivacyPolicyPage() {
                             <tbody className="divide-y divide-white/[0.07] bg-black/45 text-zinc-300">
                                 {COOKIES_TABLE_ROWS.map((c) => (
                                     <tr key={c.name}>
-                                        <td className="px-4 py-3 font-mono text-[11px] font-bold text-emerald-200 align-top">
+                                        <td className="px-4 py-3 font-mono text-[11px] font-bold text-sky-200 align-top">
                                             {c.name}
                                         </td>
                                         <td className="px-4 py-3 align-top">
@@ -1076,7 +1076,7 @@ export default function PrivacyPolicyPage() {
                                             <span
                                                 className={`inline-block rounded px-2 py-0.5 font-mono text-[10px] font-bold ${
                                                     c.exempt
-                                                        ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/35'
+                                                        ? 'bg-sky-500/15 text-sky-300 border border-sky-400/35'
                                                         : 'bg-amber-500/15 text-amber-200 border border-amber-400/35'
                                                 }`}
                                             >
@@ -1101,10 +1101,10 @@ export default function PrivacyPolicyPage() {
                    ========================================================= */}
                 <section
                     id="securite"
-                    className="rounded-2xl border border-emerald-500/20 surface-vault p-6 space-y-4"
+                    className="rounded-2xl border border-white/12 surface-vault p-6 space-y-4"
                 >
                     <div className="flex items-center gap-2">
-                        <Server className="w-5 h-5 text-[#4ade80]" />
+                        <Server className="w-5 h-5 text-sky-400" />
                         <h2 className="font-comic-display text-2xl font-black uppercase text-white">
                             5. Sous-traitants, Transferts & Mesures de Sécurité
                         </h2>
@@ -1113,7 +1113,7 @@ export default function PrivacyPolicyPage() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs sm:text-sm text-zinc-300">
                         <div className="rounded-xl border border-white/10 bg-black/45 p-4 space-y-2">
                             <div className="flex items-center gap-2 font-comic-display text-base font-black uppercase text-white">
-                                <Globe className="w-4 h-4 text-[#4ade80]" />
+                                <Globe className="w-4 h-4 text-sky-400" />
                                 <span>Sous-traitants & Transferts Hors UE</span>
                             </div>
                             <ul className="list-disc pl-4 space-y-1.5 leading-relaxed">
@@ -1135,17 +1135,17 @@ export default function PrivacyPolicyPage() {
                                     <strong>Polices & Médias sans suivi</strong>{' '}
                                     : les polices sont auto-hébergées au build
                                     via{' '}
-                                    <code className="font-mono text-emerald-300">
+                                    <code className="font-mono text-sky-300">
                                         next/font
                                     </code>{' '}
                                     (aucun appel vers les serveurs Google Fonts
                                     depuis ton navigateur) et les images
                                     externes utilisent{' '}
-                                    <code className="font-mono text-emerald-300">
+                                    <code className="font-mono text-sky-300">
                                         referrerPolicy=&quot;no-referrer&quot;
                                     </code>{' '}
                                     ou un proxy serveur{' '}
-                                    <code className="font-mono text-emerald-300">
+                                    <code className="font-mono text-sky-300">
                                         /api/image
                                     </code>
                                     .
@@ -1155,7 +1155,7 @@ export default function PrivacyPolicyPage() {
 
                         <div className="rounded-xl border border-white/10 bg-black/45 p-4 space-y-2">
                             <div className="flex items-center gap-2 font-comic-display text-base font-black uppercase text-white">
-                                <Lock className="w-4 h-4 text-[#a3e635]" />
+                                <Lock className="w-4 h-4 text-[#facc15]" />
                                 <span>Sécurité & Privacy by Design (Art. 32)</span>
                             </div>
                             <ul className="list-disc pl-4 space-y-1.5 leading-relaxed">
@@ -1201,14 +1201,14 @@ export default function PrivacyPolicyPage() {
                    ========================================================= */}
                 <section
                     id="mineurs"
-                    className="rounded-2xl border border-emerald-500/20 surface-vault p-6 space-y-4"
+                    className="rounded-2xl border border-white/12 surface-vault p-6 space-y-4"
                 >
                     <h2 className="font-comic-display text-2xl font-black uppercase text-white">
                         6. Mineurs (Art. 8) & Réclamation auprès de la CNIL
                     </h2>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs sm:text-sm text-zinc-300 leading-relaxed">
                         <div className="rounded-xl border border-white/10 bg-black/45 p-4 space-y-1.5">
-                            <h3 className="font-comic-display text-base font-black uppercase text-[#a3e635]">
+                            <h3 className="font-comic-display text-base font-black uppercase text-[#facc15]">
                                 Protection des mineurs (France : 15 ans)
                             </h3>
                             <p>
@@ -1223,7 +1223,7 @@ export default function PrivacyPolicyPage() {
                         </div>
 
                         <div className="rounded-xl border border-white/10 bg-black/45 p-4 space-y-2">
-                            <h3 className="font-comic-display text-base font-black uppercase text-[#4ade80]">
+                            <h3 className="font-comic-display text-base font-black uppercase text-sky-400">
                                 Droit d’introduire une réclamation (Art. 77)
                             </h3>
                             <p>
@@ -1241,7 +1241,7 @@ export default function PrivacyPolicyPage() {
                                 href="https://www.cnil.fr/fr/plaintes"
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-[#a3e635] hover:underline"
+                                className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-[#facc15] hover:underline"
                             >
                                 <span>cnil.fr/fr/plaintes</span>
                                 <ExternalLink className="w-3.5 h-3.5" />

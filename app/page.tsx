@@ -7,7 +7,6 @@ import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { Navbar } from '@/components/ui/Navbar';
-import { DoomsdayClock } from '@/components/doomsday/DoomsdayClock';
 import { MarvelCard } from '@/components/cards/MarvelCard';
 import { CardDetailModal } from '@/components/cards/CardDetailModal';
 import { BoosterPackCard } from '@/components/boosters/BoosterPack3D';
@@ -26,17 +25,7 @@ import {
     RARITY_METADATA,
     RECYCLE_VALUES,
 } from '@/services/tcg-config';
-import {
-    DOOMSDAY_UNLOCK_MS,
-    DoomsdayEventStatus,
-    PRE_DOOMSDAY_MAX_CARD_ID,
-    filterReleasedCards,
-    isDoomsdayLiveAt,
-} from '@/lib/doomsday-event';
-import {
-    getCatalogCardsCached,
-    getDoomsdayStatusCached,
-} from '@/lib/client-cache';
+import { getCatalogCardsCached } from '@/lib/client-cache';
 import {
     CardRarity,
     MarvelCard as MarvelCardType,
@@ -47,11 +36,9 @@ import {
 import {
     ArrowRight,
     Coins,
-    Eye,
     Layers,
     Sparkles,
     Trophy,
-    Zap,
 } from 'lucide-react';
 
 export default function ShopPage() {
@@ -85,10 +72,6 @@ export default function ShopPage() {
         text: string;
     } | null>(null);
     const [nowMs, setNowMs] = useState<number>(() => Date.now());
-    const [doomsdayStatusLoaded, setDoomsdayStatusLoaded] = useState(false);
-    const [doomsdayServerOffsetMs, setDoomsdayServerOffsetMs] = useState(0);
-    const [isDoomsdayPreview, setIsDoomsdayPreview] = useState(false);
-    const [incursionFreeAvailable, setIncursionFreeAvailable] = useState(true);
     const [demoLastFreePack, setDemoLastFreePack] = useState<string | null>(
         null
     );
@@ -97,39 +80,6 @@ export default function ShopPage() {
         ? profile.last_free_pack
         : demoLastFreePack;
     const freeStackState = getFreePackStackState(activeLastFreePack, nowMs);
-
-    // Zéro intervalle 1s sur la page racine : le chrono de recharge est isolé dans le Booster Gratuit,
-    // et un unique setTimeout bascule l'événement si le 16/12 n'est pas encore atteint.
-    useEffect(() => {
-        const remainingMs =
-            DOOMSDAY_UNLOCK_MS - (Date.now() + doomsdayServerOffsetMs);
-        if (remainingMs <= 0) return;
-        const delay = Math.min(remainingMs + 250, 2_147_483_000);
-        const timer = window.setTimeout(() => setNowMs(Date.now()), delay);
-        return () => window.clearTimeout(timer);
-    }, [doomsdayServerOffsetMs]);
-
-    useEffect(() => {
-        let cancelled = false;
-        getDoomsdayStatusCached()
-            .then((data: DoomsdayEventStatus | null) => {
-                if (cancelled) return;
-                if (data) {
-                    setDoomsdayServerOffsetMs(data.serverNowMs - Date.now());
-                    setIsDoomsdayPreview(Boolean(data.isPreview));
-                    if (typeof data.incursionFreeAvailable === 'boolean') {
-                        setIncursionFreeAvailable(data.incursionFreeAvailable);
-                    }
-                }
-                setDoomsdayStatusLoaded(true);
-            })
-            .catch(() => {
-                if (!cancelled) setDoomsdayStatusLoaded(true);
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, []);
 
     useEffect(() => {
         if (!supabaseReady) return;
@@ -147,7 +97,6 @@ export default function ShopPage() {
                 let loadedCards: MarvelCardType[] = cachedCatalog ?? [];
                 const user = authResult.data?.user ?? null;
 
-                // Si connecté, lancer immédiatement profil + inventaire en parallèle du éventuel fallback catalogue
                 const userBundlePromise = user
                     ? Promise.all([
                           supabase
@@ -165,28 +114,15 @@ export default function ShopPage() {
                     : null;
 
                 if (loadedCards.length === 0) {
-                    const isUnlockedNow = isDoomsdayLiveAt(Date.now());
-                    let fallbackQuery = supabase
+                    const { data: directCards } = await supabase
                         .from('cards')
                         .select('*')
-                        .order('id', { ascending: true });
-                    if (!isUnlockedNow) {
-                        fallbackQuery = fallbackQuery.lte(
-                            'id',
-                            PRE_DOOMSDAY_MAX_CARD_ID
-                        );
-                    }
-                    const { data: directCards } = await fallbackQuery.range(
-                        0,
-                        4999
-                    );
+                        .order('id', { ascending: true })
+                        .range(0, 4999);
 
                     if (directCards && directCards.length > 0) {
-                        loadedCards = filterReleasedCards(
-                            (directCards as MarvelCardType[]).map((c) =>
-                                normalizeMarvelCard(c)
-                            ),
-                            isUnlockedNow
+                        loadedCards = (directCards as MarvelCardType[]).map(
+                            (c) => normalizeMarvelCard(c)
                         );
                     } else {
                         await fetch('/api/sync-catalog', {
@@ -224,12 +160,6 @@ export default function ShopPage() {
 
                 const uniqueIds = new Set<number>();
                 for (const r of ownedRows || []) {
-                    if (
-                        r.card_id > PRE_DOOMSDAY_MAX_CARD_ID &&
-                        !validCardIds.has(r.card_id)
-                    ) {
-                        continue;
-                    }
                     const resolvedId = remapDuplicateCardId(
                         r.card_id,
                         validCardIds
@@ -257,36 +187,31 @@ export default function ShopPage() {
     function handleOpenPack(packType: PackType, packCount: number = 1) {
         setBannerMsg(null);
 
-        // En mode Aperçu Admin (avant le 16 décembre), le Booster Incursion est 100 % simulé :
-        // aucun crédit débité, aucune carte ajoutée à ton vrai compte !
-        if (packType === 'incursion' && isDoomsdayPreview) {
-            handleDemoOpen('incursion', 1);
-            return;
-        }
-
         if (!profile) {
             router.push('/login');
             return;
         }
 
         const safeCount = packType === 'free' ? packCount : 1;
+        const latestFreeStack = getFreePackStackState(
+            activeLastFreePack,
+            Date.now()
+        );
+        setNowMs(Date.now());
 
-        if (packType === 'free' && freeStackState.available < safeCount) {
+        if (packType === 'free' && latestFreeStack.available < safeCount) {
             setBannerMsg({
                 type: 'error',
                 text:
-                    freeStackState.available <= 0
-                        ? `Réserve S.H.I.E.L.D. vide (0/${freeStackState.maxStack}).`
-                        : `Réserve S.H.I.E.L.D. insuffisante pour ouvrir ×${safeCount} (${freeStackState.available}/${freeStackState.maxStack} disponible(s)).`,
+                    latestFreeStack.available <= 0
+                        ? `Réserve S.H.I.E.L.D. vide (0/${latestFreeStack.maxStack}).`
+                        : `Réserve S.H.I.E.L.D. insuffisante pour ouvrir ×${safeCount} (${latestFreeStack.available}/${latestFreeStack.maxStack} disponible(s)).`,
             });
             return;
         }
 
-        const isFirstIncursionFree =
-            packType === 'incursion' && incursionFreeAvailable;
         if (
             packType !== 'free' &&
-            !isFirstIncursionFree &&
             profile.credits < PACK_DEFINITIONS[packType].cost
         ) {
             setBannerMsg({
@@ -312,12 +237,16 @@ export default function ShopPage() {
     function handleDemoOpen(packType: PackType, packCount: number = 1) {
         setBannerMsg(null);
         const safeCount = packType === 'free' ? packCount : 1;
+        const latestFreeStack = getFreePackStackState(
+            activeLastFreePack,
+            Date.now()
+        );
+        setNowMs(Date.now());
 
-        if (packType === 'free' && freeStackState.available < safeCount) {
+        if (packType === 'free' && latestFreeStack.available < safeCount) {
             return;
         }
 
-        // Ouvre le sachet scellé en démo sans consommer la charge gratuite tant qu'il n'est pas déchiré
         const nextSession = ceremonySessionRef.current + 1;
         ceremonySessionRef.current = nextSession;
         setOpeningPack(null);
@@ -404,17 +333,6 @@ export default function ShopPage() {
                 setOpenedCards(pulled);
             }
 
-            if (data.simulated) {
-                if (ceremonySessionRef.current === sessionId) {
-                    setCeremonyDemo(true);
-                }
-                return;
-            }
-
-            if (typeof data.incursionFreeAvailable === 'boolean') {
-                setIncursionFreeAvailable(data.incursionFreeAvailable);
-            }
-
             setProfile((prev) =>
                 prev
                     ? {
@@ -424,6 +342,7 @@ export default function ShopPage() {
                       }
                     : prev
             );
+            setNowMs(Date.now());
 
             const newlyUnlocked = pulled.filter((c) => c.isNew).length;
             if (newlyUnlocked > 0) {
@@ -442,33 +361,6 @@ export default function ShopPage() {
         }
     }
 
-    const isDoomsdayEventLive =
-        doomsdayStatusLoaded &&
-        (isDoomsdayPreview ||
-            isDoomsdayLiveAt(nowMs + doomsdayServerOffsetMs));
-
-    // À minuit le 16 décembre (bascule en direct sans recharger la page), rafraîchir le catalogue pour inclure les cartes #394+
-    useEffect(() => {
-        if (!supabaseReady || !isDoomsdayEventLive) return;
-        let cancelled = false;
-        fetch('/api/cards', { cache: 'no-store' })
-            .then((res) => (res.ok ? res.json() : null))
-            .then((data: { cards?: MarvelCardType[] } | null) => {
-                if (cancelled || !data || !Array.isArray(data.cards)) return;
-                if (data.cards.length > 0) {
-                    const normalized = data.cards.map((c) =>
-                        normalizeMarvelCard(c)
-                    );
-                    setLiveCatalogCards(normalized);
-                    setTotalCatalogCount(normalized.length);
-                }
-            })
-            .catch(() => undefined);
-        return () => {
-            cancelled = true;
-        };
-    }, [supabaseReady, isDoomsdayEventLive]);
-
     const packList: PackType[] = ['free', 'standard', 'elite'];
     const rarityTiers: CardRarity[] = [
         'common',
@@ -479,142 +371,79 @@ export default function ShopPage() {
     ];
     const completionPct =
         totalCatalogCount > 0
-            ? Math.min(100, Math.round((ownedUniqueCount / totalCatalogCount) * 100))
+            ? Math.min(
+                  100,
+                  Math.round((ownedUniqueCount / totalCatalogCount) * 100)
+              )
             : 0;
 
     return (
-        <div className="min-h-screen bg-[#040906] text-zinc-100">
+        <div className="min-h-screen bg-[#07090f] text-zinc-100">
             <Navbar
                 isLoggedIn={Boolean(profile)}
                 username={profile?.username}
                 credits={profile?.credits}
             />
 
-            {/* Bandeau discret réservé au mode Aperçu Administrateur (invisible aux joueurs) */}
-            {isDoomsdayPreview && (
-                <div
-                    id="doomsday-preview-banner"
-                    className="border-b-2 border-black bg-[#a3e635] px-3 sm:px-4 py-2 text-zinc-950"
-                >
-                    <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
-                        <div className="flex items-center gap-2">
-                            <Eye className="h-4 w-4 shrink-0" />
-                            <span>
-                                MODE APERÇU ADMIN (16 DÉCEMBRE) — Simulation
-                                uniquement (0 CR débité, aucune carte ajoutée à
-                                ton compte). Invisible aux joueurs avant le
-                                16/12 à 00h00 (Paris).
-                            </span>
-                        </div>
-                        <a
-                            id="doomsday-exit-preview-link"
-                            href="/api/doomsday/preview?exit=1"
-                            className="inline-flex items-center rounded-lg border-2 border-black bg-zinc-950 px-3 py-1 font-comic-display text-xs font-black uppercase tracking-wider text-[#a3e635] shadow-[2px_2px_0_#000] transition hover:bg-zinc-900"
-                        >
-                            Quitter l&apos;aperçu
-                        </a>
-                    </div>
-                </div>
-            )}
-
-            {/* Bandeau Hero Cinématique Comics : Citadelle Latvérienne & Doomsday Clock */}
-            <section className="relative overflow-hidden border-b-2 border-black shadow-[0_10px_30px_rgba(0,0,0,0.85)]">
+            {/* Bandeau Hero Marvel Comics Classique : sobre, percutant & encré */}
+            <section className="relative overflow-hidden border-b-2 border-black shadow-[0_8px_28px_rgba(0,0,0,0.8)]">
                 <Image
-                    src="/boosters/doomsday-vault-bg.jpg"
+                    src="/boosters/vault-bg.jpg"
                     alt=""
                     fill
                     priority
                     sizes="100vw"
                     aria-hidden="true"
-                    className="pointer-events-none object-cover object-center opacity-45"
+                    className="pointer-events-none object-cover object-center opacity-35"
                 />
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#040906]/70 via-[#040906]/55 to-[#040906]" />
-                <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(74,222,128,0.16),transparent_65%)]" />
-                <div className="pointer-events-none absolute inset-0 bg-comic-halftone opacity-40" />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#07090f]/75 via-[#07090f]/60 to-[#07090f]" />
+                <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(236,29,36,0.2),transparent_65%)]" />
+                <div className="pointer-events-none absolute inset-0 bg-comic-halftone opacity-35" />
 
-                <div className="relative mx-auto max-w-7xl px-4 pb-10 pt-8 sm:pb-12 sm:pt-11 space-y-7">
+                <div className="relative mx-auto max-w-7xl px-4 py-8 sm:py-11">
                     <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
                         <div className="max-w-2xl space-y-3">
                             <div className="flex flex-wrap items-center gap-2.5">
                                 <span className="marvel-brick px-2 py-0.5 text-sm">
                                     MARVEL
                                 </span>
-                                <span className="doomsday-brick rounded-[3px] px-2.5 py-1 text-[11px]">
-                                    DOOMSDAY
+                                <span className="comics-brick rounded-[3px] px-2.5 py-1 text-[11px]">
+                                    COMICS
                                 </span>
-                                <span className="h-[1.5px] w-6 bg-[#22c55e]" />
-                                <span className="font-mono text-[11px] font-extrabold uppercase tracking-[0.2em] text-emerald-300">
-                                    {isDoomsdayEventLive
-                                        ? 'FAILLE INCURSION OUVERTE • 16 DÉCEMBRE'
-                                        : 'ÉDITION SPÉCIALE • 16 DÉCEMBRE'}
+                                <span className="h-[2px] w-6 bg-[#ec1d24]" />
+                                <span className="font-mono text-[11px] font-extrabold uppercase tracking-[0.2em] text-amber-300">
+                                    SÉRIE OFFICIELLE • ÉDITION FOIL
                                 </span>
                             </div>
 
-                            <h1 className="font-comic-display italic text-3xl sm:text-5xl md:text-6xl font-black leading-[0.94] text-white comic-text-outline drop-shadow-[0_6px_24px_rgba(0,0,0,0.95)]">
-                                {isDoomsdayEventLive ? (
-                                    <>
-                                        INCURSION ACTIVE : L&apos;ÈRE DE{' '}
-                                        <span className="text-[#a3e635]">
-                                            DOOMSDAY
-                                        </span>
-                                    </>
-                                ) : (
-                                    <>
-                                        L&apos;ÈRE DE DOOM APPROCHE : BOOSTERS{' '}
-                                        <span className="text-[#4ade80]">
-                                            DOOMSDAY
-                                        </span>
-                                    </>
-                                )}
+                            <h1 className="font-comic-display italic text-3xl sm:text-5xl md:text-6xl font-black leading-[0.94] text-white comic-text-outline">
+                                DÉCHIRE TES BOOSTERS{' '}
+                                <span className="text-[#facc15]">
+                                    MARVEL COMICS
+                                </span>
                             </h1>
 
                             <p className="text-sm sm:text-base text-zinc-200 max-w-xl leading-relaxed">
-                                {isDoomsdayEventLive ? (
-                                    <>
-                                        La collision du{' '}
-                                        <strong className="text-[#a3e635]">
-                                            16 décembre
-                                        </strong>{' '}
-                                        a brisé le Multivers ! Réclame ton{' '}
-                                        <strong className="text-[#4ade80]">
-                                            1er Booster Incursion Doomsday OFFERT
-                                        </strong>{' '}
-                                        (puis 1 500 CR) avec une{' '}
-                                        <strong className="text-amber-300">
-                                            5e carte Légendaire (95 %) ou
-                                            Mythique (5 %) garantie
-                                        </strong>
-                                        .
-                                    </>
-                                ) : (
-                                    <>
-                                        Le Multivers converge vers le{' '}
-                                        <strong className="text-[#a3e635]">
-                                            16 décembre
-                                        </strong>
-                                        . Choisis ton sachet scellé en aluminium
-                                        foil, inspecte les taux au dos, déchire
-                                        la soudure supérieure et recrute tes
-                                        héros et vilains avant l&apos;arrivée de
-                                        Fatalis.
-                                    </>
-                                )}
+                                Choisis ton sachet scellé en aluminium foil,
+                                consulte les taux officiels au verso, déchire la
+                                soudure supérieure et collectionne les héros et
+                                vilains légendaires de l&apos;univers Marvel.
                             </p>
                         </div>
 
-                        {/* Module Progression Album (si connecté) ou Bonus Agent (si visiteur) */}
+                        {/* Module Progression Album (si connecté) ou Bonus Recrue (si visiteur) */}
                         {profile && totalCatalogCount > 0 ? (
-                            <div className="w-full lg:w-80 rounded-2xl border-2 border-black bg-[#07130c]/96 p-4 shadow-[5px_5px_0_#000000] space-y-2.5">
+                            <div className="w-full lg:w-80 rounded-2xl surface-comic-panel p-4 space-y-2.5">
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-2">
-                                        <Trophy className="w-5 h-5 text-[#a3e635]" />
+                                        <Trophy className="w-5 h-5 text-[#facc15]" />
                                         <span className="font-comic-display text-base font-extrabold tracking-wider text-white">
                                             Progression Album
                                         </span>
                                     </div>
                                     <Link
                                         href="/collection"
-                                        className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-[#4ade80] hover:text-[#a3e635]"
+                                        className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-[#facc15] hover:text-amber-200"
                                     >
                                         Voir <ArrowRight className="w-3 h-3" />
                                     </Link>
@@ -627,7 +456,7 @@ export default function ShopPage() {
                                             / {totalCatalogCount} cartes
                                         </span>
                                     </span>
-                                    <span className="text-xs font-bold text-[#a3e635]">
+                                    <span className="text-xs font-bold text-[#facc15]">
                                         {completionPct}%
                                     </span>
                                 </div>
@@ -635,26 +464,27 @@ export default function ShopPage() {
                                 <div className="h-2.5 w-full rounded-full border border-black bg-zinc-900 overflow-hidden">
                                     <div
                                         style={{ width: `${completionPct}%` }}
-                                        className="h-full rounded-full bg-gradient-to-r from-[#15803d] via-[#22c55e] to-[#a3e635] transition-all duration-500"
+                                        className="h-full rounded-full bg-gradient-to-r from-[#ec1d24] via-amber-400 to-[#facc15] transition-all duration-500"
                                     />
                                 </div>
                             </div>
                         ) : (
                             !loadingInit && (
-                                <div className="w-full lg:w-auto rounded-2xl border-2 border-black bg-[#07130c]/96 p-4 sm:px-5 shadow-[5px_5px_0_#000000] flex flex-col sm:flex-row items-start sm:items-center gap-3.5 sm:gap-4">
+                                <div className="w-full lg:w-auto rounded-2xl surface-comic-panel p-4 sm:px-5 flex flex-col sm:flex-row items-start sm:items-center gap-3.5 sm:gap-4">
                                     <div className="space-y-0.5">
-                                        <div className="font-comic-display text-base sm:text-lg font-black tracking-wide text-[#a3e635]">
-                                            DOTATION SPÉCIALE DOOMSDAY : 500 CRÉDITS OFFERTS
+                                        <div className="font-comic-display text-base sm:text-lg font-black tracking-wide text-[#facc15]">
+                                            DOTATION RECRUE : 500 CRÉDITS OFFERTS
                                         </div>
                                         <p className="text-xs text-zinc-300">
-                                            Crée ton compte gratuitement pour sauvegarder ton album
-                                            et ouvrir tes premiers boosters avant le 16 décembre.
+                                            Crée ton compte gratuitement pour
+                                            sauvegarder ton album et ouvrir tes
+                                            premiers boosters Marvel.
                                         </p>
                                     </div>
                                     <Link
                                         id="hero-register-cta"
                                         href="/login"
-                                        className="w-full sm:w-auto justify-center shrink-0 inline-flex items-center gap-1.5 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#16a34a] hover:from-[#16a34a] hover:to-[#22c55e] px-4 py-2.5 font-comic-display text-sm font-black tracking-wider text-white shadow-[3px_3px_0_#000000] transition"
+                                        className="w-full sm:w-auto justify-center shrink-0 inline-flex items-center gap-1.5 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-4 py-2.5 font-comic-display text-sm font-black tracking-wider text-white shadow-[3px_3px_0_#000000] transition"
                                     >
                                         <span>Rejoindre le QG</span>
                                         <ArrowRight className="w-4 h-4" />
@@ -663,12 +493,6 @@ export default function ShopPage() {
                             )
                         )}
                     </div>
-
-                    {/* DOOMSDAY CLOCK — Compte à rebours officiel jusqu'au 16 décembre 00:00 (Paris) */}
-                    <DoomsdayClock
-                        forceArrived={isDoomsdayPreview}
-                        serverOffsetMs={doomsdayServerOffsetMs}
-                    />
                 </div>
             </section>
 
@@ -676,184 +500,33 @@ export default function ShopPage() {
                 {/* Message d'erreur ou d'info */}
                 {bannerMsg && (
                     <div
-                        className={`rounded-xl border px-4 py-3 text-sm font-medium ${
+                        className={`rounded-xl border-2 border-black px-4 py-3 text-sm font-semibold shadow-[3px_3px_0_#000] ${
                             bannerMsg.type === 'error'
-                                ? 'border-red-500/40 bg-red-950/60 text-red-200'
-                                : 'border-sky-500/40 bg-sky-950/60 text-sky-200'
+                                ? 'bg-red-950/85 text-red-200'
+                                : 'bg-sky-950/85 text-sky-200'
                         }`}
                     >
                         {bannerMsg.text}
                     </div>
                 )}
 
-                {/* =========================================================
-                    ÉVÉNEMENT SURPRISE DU 16 DÉCEMBRE (00:00 PARIS) :
-                    BOOSTER SPÉCIAL « INCURSION DOOMSDAY »
-                    Strictement invisible avant minuit (Mode Surprise Totale)
-                   ========================================================= */}
-                <AnimatePresence>
-                    {isDoomsdayEventLive && (
-                        <motion.section
-                            id="incursion-event-section"
-                            aria-label="Événement 16 Décembre — Booster Spécial Incursion Doomsday"
-                            initial={{ opacity: 0, y: 24, scale: 0.98 }}
-                            animate={{ opacity: 1, y: 0, scale: 1 }}
-                            exit={{ opacity: 0, y: -12 }}
-                            transition={{ duration: 0.45, ease: 'easeOut' }}
-                            className="relative overflow-hidden rounded-3xl border-[3px] border-black bg-gradient-to-br from-[#0b2616] via-[#05120a] to-[#081c0f] p-5 sm:p-8 shadow-[8px_8px_0_#000000] outline outline-1 outline-[#a3e635]/40"
-                        >
-                            {/* Halftone comics + halos Faille Multiverselle pré-adoucis (0 GPU blur-3xl) */}
-                            <div className="pointer-events-none absolute inset-0 bg-comic-halftone-doom opacity-45" />
-                            <div
-                                aria-hidden="true"
-                                style={{
-                                    background:
-                                        'radial-gradient(circle, rgba(163,230,53,0.18) 0%, transparent 68%)',
-                                }}
-                                className="pointer-events-none absolute -right-28 -top-28 h-96 w-96 rounded-full"
-                            />
-                            <div
-                                aria-hidden="true"
-                                style={{
-                                    background:
-                                        'radial-gradient(circle, rgba(34,197,94,0.18) 0%, transparent 68%)',
-                                }}
-                                className="pointer-events-none absolute -bottom-28 -left-28 h-88 w-88 rounded-full"
-                            />
-
-                            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-7 items-center">
-                                {/* Colonne Infos & Taux Garantis */}
-                                <div className="lg:col-span-7 space-y-5">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <span className="-skew-x-6 inline-flex items-center gap-1.5 border-2 border-black bg-[#a3e635] px-3 py-1 font-comic-display text-xs sm:text-sm font-black tracking-wider text-black shadow-[3px_3px_0_#000]">
-                                            <Zap className="h-3.5 w-3.5 fill-black" />
-                                            ÉVÉNEMENT 16 DÉCEMBRE • DÉVERROUILLÉ
-                                        </span>
-                                        <span className="rounded-md border border-[#4ade80]/45 bg-[#071c10] px-2.5 py-1 font-mono text-[10px] font-extrabold uppercase tracking-widest text-[#4ade80]">
-                                            1er BOOSTER OFFERT !
-                                        </span>
-                                    </div>
-
-                                    <div className="space-y-2">
-                                        <h2 className="font-comic-display italic text-3xl sm:text-4xl md:text-5xl font-black leading-[0.94] text-white comic-text-outline">
-                                            BOOSTER SPÉCIAL{' '}
-                                            <span className="text-[#a3e635]">
-                                                INCURSION DOOMSDAY
-                                            </span>
-                                        </h2>
-                                        <p className="text-sm sm:text-base text-zinc-200 leading-relaxed max-w-xl">
-                                            La Doomsday Clock a sonné minuit !
-                                            Ton{' '}
-                                            <strong className="text-[#a3e635]">
-                                                premier sachet est 100 % OFFERT
-                                            </strong>{' '}
-                                            (puis 1 500 CR). Les 4 premières
-                                            cartes tirent parmi Commune, Rare ou
-                                            Épique, et la{' '}
-                                            <strong className="text-amber-300">
-                                                5e et dernière carte est
-                                                obligatoirement Légendaire (95
-                                                %) ou Mythique (5 %)
-                                            </strong>{' '}
-                                            !
-                                        </p>
-                                    </div>
-
-                                    {/* 4 Cartouches de Règles Exclusives */}
-                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                                        <div className="rounded-xl border-2 border-black bg-black/65 p-3 shadow-[3px_3px_0_#000]">
-                                            <div className="font-mono text-[10px] font-bold uppercase text-emerald-300">
-                                                Tarif Spécial
-                                            </div>
-                                            <div className="mt-0.5 font-comic-display text-2xl font-black text-[#a3e635]">
-                                                1er OFFERT
-                                            </div>
-                                            <div className="font-mono text-[9px] text-zinc-400">
-                                                Puis 1 500 CR
-                                            </div>
-                                        </div>
-                                        <div className="rounded-xl border-2 border-black bg-black/65 p-3 shadow-[3px_3px_0_#000]">
-                                            <div className="font-mono text-[10px] font-bold uppercase text-purple-300">
-                                                Cartes 1 à 4
-                                            </div>
-                                            <div className="mt-0.5 font-comic-display text-2xl font-black text-purple-300">
-                                                C / R / É
-                                            </div>
-                                            <div className="font-mono text-[9px] text-zinc-400">
-                                                25% • 40% • 35%
-                                            </div>
-                                        </div>
-                                        <div className="rounded-xl border-2 border-black bg-black/65 p-3 shadow-[3px_3px_0_#000]">
-                                            <div className="font-mono text-[10px] font-bold uppercase text-amber-300">
-                                                5e Carte
-                                            </div>
-                                            <div className="mt-0.5 font-comic-display text-2xl font-black text-amber-300">
-                                                95 % LÉG.
-                                            </div>
-                                            <div className="font-mono text-[9px] text-amber-200/80">
-                                                Légendaire garantie
-                                            </div>
-                                        </div>
-                                        <div className="rounded-xl border-2 border-black bg-gradient-to-b from-red-950/75 to-black/80 p-3 shadow-[3px_3px_0_#000]">
-                                            <div className="font-mono text-[10px] font-bold uppercase text-red-300">
-                                                Jackpot 5e
-                                            </div>
-                                            <div className="mt-0.5 font-comic-display text-2xl font-black text-[#facc15]">
-                                                5 % MYTH.
-                                            </div>
-                                            <div className="font-mono text-[9px] text-red-300">
-                                                Remplace la Lég. !
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="-skew-x-3 inline-block rounded-[3px] border-2 border-black bg-[#ecfccb] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-zinc-950 shadow-[3px_3px_0_#000]">
-                                        « VOUS MENEZ DES VIES QUI ONT ÉTÉ
-                                        VOLÉES. »
-                                    </div>
-                                </div>
-
-                                {/* Colonne Sachet Collector 3D Interactif */}
-                                <div className="lg:col-span-5">
-                                    <BoosterPackCard
-                                        packType="incursion"
-                                        isLoggedIn={Boolean(profile)}
-                                        isCoolingDown={false}
-                                        cooldownText=""
-                                        isFirstFree={incursionFreeAvailable}
-                                        previewSandbox={isDoomsdayPreview}
-                                        notEnoughCredits={
-                                            !isDoomsdayPreview &&
-                                            !incursionFreeAvailable &&
-                                            profile !== null &&
-                                            profile.credits <
-                                                PACK_DEFINITIONS.incursion.cost
-                                        }
-                                        isBusy={
-                                            openingPack !== null || loadingInit
-                                        }
-                                        isOpeningThis={
-                                            openingPack === 'incursion'
-                                        }
-                                        onOpenPack={handleOpenPack}
-                                        onDemoOpen={handleDemoOpen}
-                                    />
-                                </div>
-                            </div>
-                        </motion.section>
-                    )}
-                </AnimatePresence>
-
-                {/* Présentoir des 3 Vrais Boosters Physiques */}
-                <section aria-label="Sélection de boosters Marvel" className="space-y-5">
+                {/* Présentoir des 3 Boosters Officiels Marvel Comics */}
+                <section
+                    aria-label="Sélection de boosters Marvel"
+                    className="space-y-5"
+                >
                     <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
                         <div>
-                            <h2 className="font-comic-display text-2xl sm:text-3xl font-black tracking-wide text-white">
-                                Présentoir Officiel des Boosters
+                            <div className="inline-flex items-center gap-1.5 -skew-x-6 border-2 border-black bg-[#facc15] px-2.5 py-0.5 font-comic-display text-xs font-black uppercase tracking-wider text-zinc-950 shadow-[2px_2px_0_#000] mb-2">
+                                ★ BOUTIQUE OFFICIELLE ★
+                            </div>
+                            <h2 className="font-comic-display italic text-2xl sm:text-3xl font-black tracking-wide text-white comic-text-outline">
+                                Présentoir des Boosters Marvel
                             </h2>
                             <p className="text-xs sm:text-sm text-zinc-400">
-                                Survole un sachet pour observer le reflet métallisé ou clique sur
-                                « Retourner le sachet » pour consulter le dos officiel.
+                                Survole un sachet pour observer le reflet
+                                métallisé ou clique sur « Retourner le sachet »
+                                pour consulter les taux au dos.
                             </p>
                         </div>
                     </div>
@@ -894,11 +567,11 @@ export default function ShopPage() {
                             initial={{ opacity: 0, y: 18 }}
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0 }}
-                            className="rounded-2xl border border-white/10 surface-vault p-6 space-y-6"
+                            className="rounded-2xl surface-comic-panel p-6 space-y-6"
                         >
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div className="flex items-center gap-2.5">
-                                    <Sparkles className="w-5 h-5 text-amber-400" />
+                                    <Sparkles className="w-5 h-5 text-[#facc15]" />
                                     <h2 className="font-comic-display text-2xl font-black text-white">
                                         {ceremonyDemo
                                             ? 'Dernière Simulation de Tirage'
@@ -912,7 +585,7 @@ export default function ShopPage() {
                                     {profile && (
                                         <Link
                                             href="/collection"
-                                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300 hover:text-amber-200"
+                                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#facc15] hover:text-amber-200"
                                         >
                                             <Layers className="w-3.5 h-3.5" />
                                             Ouvrir mon album
@@ -949,15 +622,16 @@ export default function ShopPage() {
                 </AnimatePresence>
 
                 {/* Barème officiel des Raretés & Forge S.H.I.E.L.D. */}
-                <section className="rounded-2xl border border-white/[0.08] surface-vault p-6 space-y-4">
+                <section className="rounded-2xl surface-comic-panel p-6 space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div>
                             <h2 className="font-comic-display text-xl font-black tracking-wide text-white">
                                 Échelle des Raretés & Valeurs de Forge
                             </h2>
                             <p className="text-xs text-zinc-400">
-                                Chaque doublon obtenu dans un booster peut être recyclé dans ton
-                                album contre des crédits S.H.I.E.L.D.
+                                Chaque doublon obtenu dans un booster peut être
+                                recyclé dans ton album contre des crédits
+                                S.H.I.E.L.D.
                             </p>
                         </div>
                     </div>
@@ -968,7 +642,7 @@ export default function ShopPage() {
                             return (
                                 <div
                                     key={rar}
-                                    className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-black/40 px-3.5 py-3"
+                                    className="flex items-center justify-between rounded-xl border-2 border-black bg-black/50 px-3.5 py-3 shadow-[2.5px_2.5px_0_#000]"
                                 >
                                     <div className="flex items-center gap-2">
                                         <span
@@ -981,8 +655,8 @@ export default function ShopPage() {
                                         </span>
                                     </div>
                                     <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-amber-300">
-                                        <Coins className="w-3 h-3 text-amber-400" />+
-                                        {RECYCLE_VALUES[rar]}
+                                        <Coins className="w-3 h-3 text-amber-400" />
+                                        +{RECYCLE_VALUES[rar]}
                                     </span>
                                 </div>
                             );
@@ -1052,7 +726,9 @@ export default function ShopPage() {
                     setIsCeremonyOpen(false);
                     setOpeningPack(null);
                 }}
-                onInspectCard={(card, quantity) => setInspectedCard({ card, quantity })}
+                onInspectCard={(card, quantity) =>
+                    setInspectedCard({ card, quantity })
+                }
             />
 
             {/* Inspecteur 3D d'une carte */}

@@ -55,16 +55,16 @@ function LayoutWireframeIcon({
     layout: ShowcaseLayoutId;
     active: boolean;
 }) {
-    const hi = active ? 'bg-[#a3e635]' : 'bg-zinc-400/75';
-    const mid = active ? 'bg-emerald-400/65' : 'bg-zinc-600/70';
-    const low = active ? 'bg-emerald-500/40' : 'bg-zinc-700/75';
+    const hi = active ? 'bg-[#facc15]' : 'bg-zinc-400/75';
+    const mid = active ? 'bg-[#ec1d24]/80' : 'bg-zinc-600/70';
+    const low = active ? 'bg-amber-400/45' : 'bg-zinc-700/75';
 
     if (layout === 'podium') {
         return (
             <div className="flex h-10 items-end justify-center gap-1.5">
                 <div className={`h-5 w-4 rounded-t-[3px] ${mid}`} />
-                <div className="relative h-8 w-5 rounded-t-[3px] bg-gradient-to-b from-[#a3e635] to-emerald-600">
-                    <span className="absolute inset-x-0 top-0 h-1 rounded-t-[3px] bg-yellow-300" />
+                <div className="relative h-8 w-5 rounded-t-[3px] bg-gradient-to-b from-[#facc15] to-[#ec1d24]">
+                    <span className="absolute inset-x-0 top-0 h-1 rounded-t-[3px] bg-yellow-200" />
                 </div>
                 <div className={`h-4 w-4 rounded-t-[3px] ${low}`} />
             </div>
@@ -77,7 +77,7 @@ function LayoutWireframeIcon({
                 <div
                     className={`h-8 w-6 rounded-[3px] border ${
                         active
-                            ? 'border-[#a3e635] bg-emerald-400/25'
+                            ? 'border-[#facc15] bg-[#ec1d24]/30'
                             : 'border-zinc-400/60 bg-zinc-700/50'
                     }`}
                 />
@@ -106,7 +106,7 @@ function LayoutWireframeIcon({
             <div className="flex h-10 items-center justify-center gap-1">
                 <div className={`h-6 w-2.5 rounded-[2px] ${low}`} />
                 <div className={`h-7 w-3 rounded-[2px] ${mid}`} />
-                <div className="relative h-9 w-4 rounded-[3px] bg-gradient-to-b from-amber-300 to-emerald-500" />
+                <div className="relative h-9 w-4 rounded-[3px] bg-gradient-to-b from-[#facc15] to-[#ec1d24]" />
                 <div className={`h-7 w-3 rounded-[2px] ${mid}`} />
                 <div className={`h-6 w-2.5 rounded-[2px] ${low}`} />
             </div>
@@ -161,7 +161,7 @@ function ShowcaseStudioModalInner({
     const initialLayout: ShowcaseLayoutId = editingShowcase?.layout ?? 'podium';
     const [layout, setLayout] = useState<ShowcaseLayoutId>(initialLayout);
     const [theme, setTheme] = useState<ShowcaseThemeId>(
-        editingShowcase?.theme ?? 'doomsday'
+        editingShowcase?.theme ?? 'marvel'
     );
     const [title, setTitle] = useState<string>(
         editingShowcase?.title ?? SHOWCASE_LAYOUT_BY_ID[initialLayout].defaultTitle
@@ -262,15 +262,15 @@ function ShowcaseStudioModalInner({
             aria-labelledby="showcase-studio-title"
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/92 p-2 sm:p-4"
         >
-            <div className="relative flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border-2 border-black bg-[#070d09] shadow-[0_24px_80px_rgba(0,0,0,0.9),0_0_0_1px_rgba(74,222,128,0.22)]">
-                {/* Ligne supérieure Marvel Doomsday */}
-                <div className="h-[3px] w-full bg-gradient-to-r from-[#15803d] via-[#4ade80] to-[#a3e635] shrink-0" />
+            <div className="relative flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border-2 border-black bg-[#0b0f19] shadow-[8px_8px_0_#000000]">
+                {/* Ligne supérieure Marvel Comics */}
+                <div className="h-[3px] w-full bg-gradient-to-r from-[#b91c1c] via-[#ec1d24] to-[#facc15] shrink-0" />
 
                 {/* En-tête Studio Vitrine */}
                 <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-black/45 px-5 py-4 shrink-0">
                     <div>
                         <div className="flex items-center gap-2">
-                            <span className="font-mono text-[10px] font-extrabold uppercase tracking-[0.26em] text-[#4ade80]">
+                            <span className="font-mono text-[10px] font-extrabold uppercase tracking-[0.26em] text-[#facc15]">
                                 STUDIO VITRINE MARVEL
                             </span>
                             <span className="marvel-brick px-1.5 py-0.5 text-[10px]">
@@ -324,7 +324,7 @@ function ShowcaseStudioModalInner({
                                         }
                                         className={`flex flex-col items-center justify-between gap-2 rounded-xl border-2 px-2 py-3 text-center transition cursor-pointer ${
                                             active
-                                                ? 'border-[#4ade80] bg-emerald-500/15 shadow-[0_0_20px_rgba(34,197,94,0.25)]'
+                                                ? 'border-[#facc15] bg-[#ec1d24]/15 shadow-[3px_3px_0_#000]'
                                                 : 'border-white/10 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.06]'
                                         }`}
                                     >
@@ -370,7 +370,7 @@ function ShowcaseStudioModalInner({
                                     setTitle(e.target.value);
                                 }}
                                 placeholder={layoutDef.defaultTitle}
-                                className="w-full rounded-xl border border-white/15 bg-black/65 px-4 py-3 text-sm font-bold text-white placeholder-zinc-500 focus:border-[#4ade80] focus:outline-none"
+                                className="w-full rounded-xl border border-white/15 bg-black/65 px-4 py-3 text-sm font-bold text-white placeholder-zinc-500 focus:border-[#facc15] focus:outline-none"
                             />
                             <input
                                 id="showcase-subtitle-input"
@@ -379,7 +379,7 @@ function ShowcaseStudioModalInner({
                                 maxLength={MAX_SHOWCASE_SUBTITLE_LENGTH}
                                 onChange={(e) => setSubtitle(e.target.value)}
                                 placeholder="Sous-titre / légende (optionnel)…"
-                                className="w-full rounded-xl border border-white/10 bg-black/50 px-4 py-3 text-sm text-zinc-200 placeholder-zinc-500 focus:border-[#4ade80] focus:outline-none"
+                                className="w-full rounded-xl border border-white/10 bg-black/50 px-4 py-3 text-sm text-zinc-200 placeholder-zinc-500 focus:border-[#facc15] focus:outline-none"
                             />
                         </div>
 
@@ -420,7 +420,7 @@ function ShowcaseStudioModalInner({
                             <span
                                 className={`font-mono text-xs font-black ${
                                     selectedCardIds.length >= layoutDef.minCards
-                                        ? 'text-[#4ade80]'
+                                        ? 'text-[#facc15]'
                                         : 'text-amber-300'
                                 }`}
                             >
@@ -433,7 +433,7 @@ function ShowcaseStudioModalInner({
 
                         {/* Barre des emplacements sélectionnés (avec réorganisation ← / →) */}
                         {selectedCardIds.length > 0 && (
-                            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-950/25 p-2.5">
+                            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#facc15]/30 bg-black/50 p-2.5">
                                 {selectedCardIds.map((cardId, idx) => {
                                     const card = ownedById.get(cardId);
                                     if (!card) return null;
@@ -445,7 +445,7 @@ function ShowcaseStudioModalInner({
                                             key={`slot-${cardId}`}
                                             className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-black/70 px-2 py-1 text-xs"
                                         >
-                                            <span className="rounded bg-[#a3e635] px-1.5 py-0.5 font-mono text-[9px] font-black text-zinc-950">
+                                            <span className="rounded bg-[#facc15] px-1.5 py-0.5 font-mono text-[9px] font-black text-zinc-950">
                                                 {slotLabel}
                                             </span>
                                             <span className="max-w-[105px] truncate font-bold text-white">
@@ -507,7 +507,7 @@ function ShowcaseStudioModalInner({
                                         setVisibleLimit(48);
                                     }}
                                     placeholder="Rechercher dans tes cartes débloquées…"
-                                    className="w-full rounded-xl border border-white/10 bg-black/55 py-2 pl-9 pr-3 text-xs text-white placeholder-zinc-500 focus:border-[#4ade80] focus:outline-none"
+                                    className="w-full rounded-xl border border-white/10 bg-black/55 py-2 pl-9 pr-3 text-xs text-white placeholder-zinc-500 focus:border-[#facc15] focus:outline-none"
                                 />
                             </div>
                             <div className="flex flex-wrap gap-1">
@@ -521,7 +521,7 @@ function ShowcaseStudioModalInner({
                                         }}
                                         className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
                                             rarityFilter === rf.id
-                                                ? 'border-[#4ade80] bg-emerald-500/20 text-white'
+                                                ? 'border-black bg-[#ec1d24] text-white shadow-[2px_2px_0_#000]'
                                                 : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white'
                                         }`}
                                     >
@@ -534,7 +534,7 @@ function ShowcaseStudioModalInner({
                         {/* Grille de sélection des cartes possédées */}
                         {ownedCards.length === 0 ? (
                             <div className="rounded-xl border border-white/10 bg-black/45 p-8 text-center space-y-2">
-                                <Sparkles className="mx-auto h-6 w-6 text-[#4ade80]" />
+                                <Sparkles className="mx-auto h-6 w-6 text-[#facc15]" />
                                 <p className="font-comic-display text-base font-bold text-white">
                                     Aucune carte débloquée pour l’instant
                                 </p>
@@ -580,7 +580,7 @@ function ShowcaseStudioModalInner({
                                                     }
                                                     className={`group relative flex flex-col overflow-hidden rounded-xl border-2 text-left transition ${
                                                         isSelected
-                                                            ? 'border-[#4ade80] bg-emerald-950/45 shadow-[0_0_20px_rgba(34,197,94,0.3)] cursor-pointer'
+                                                            ? 'border-[#facc15] bg-[#ec1d24]/20 shadow-[0_0_20px_rgba(250,204,21,0.28)] cursor-pointer'
                                                             : isFull
                                                               ? 'border-white/5 bg-black/40 opacity-45 cursor-not-allowed'
                                                               : 'border-white/10 bg-black/55 hover:border-white/30 cursor-pointer'
@@ -621,7 +621,7 @@ function ShowcaseStudioModalInner({
 
                                                         {/* Badge position choisie */}
                                                         {slotTag && (
-                                                            <span className="absolute right-1.5 top-1.5 -skew-x-6 rounded-[3px] border-2 border-black bg-[#a3e635] px-1.5 py-0.5 font-comic-display text-[10px] font-black text-zinc-950 shadow-[2px_2px_0_#000]">
+                                                            <span className="absolute right-1.5 top-1.5 -skew-x-6 rounded-[3px] border-2 border-black bg-[#facc15] px-1.5 py-0.5 font-comic-display text-[10px] font-black text-zinc-950 shadow-[2px_2px_0_#000]">
                                                                 {slotTag}
                                                             </span>
                                                         )}
@@ -666,7 +666,7 @@ function ShowcaseStudioModalInner({
                                                     (prev) => prev + 48
                                                 )
                                             }
-                                            className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 hover:bg-emerald-500/20 px-4 py-2 text-xs font-bold text-emerald-200 transition cursor-pointer"
+                                            className="rounded-xl border border-white/15 bg-white/[0.06] hover:bg-white/12 px-4 py-2 text-xs font-bold text-zinc-200 transition cursor-pointer"
                                         >
                                             Afficher plus de cartes (
                                             {Math.min(
@@ -714,7 +714,7 @@ function ShowcaseStudioModalInner({
                                     cardIds: selectedCardIds,
                                 })
                             }
-                            className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] via-[#16a34a] to-[#22c55e] hover:brightness-110 disabled:opacity-45 disabled:cursor-not-allowed px-5 py-2.5 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000000] transition cursor-pointer"
+                            className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 disabled:opacity-45 disabled:cursor-not-allowed px-5 py-2.5 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000000] transition cursor-pointer"
                         >
                             <Check className="h-4 w-4" />
                             <span>

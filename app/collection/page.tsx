@@ -18,11 +18,6 @@ import {
     RECYCLE_VALUES,
 } from '@/services/tcg-config';
 import {
-    PRE_DOOMSDAY_MAX_CARD_ID,
-    filterReleasedCards,
-    isDoomsdayLiveAt,
-} from '@/lib/doomsday-event';
-import {
     CardRarity,
     MarvelCard as MarvelCardType,
     PlayerProfile,
@@ -235,52 +230,30 @@ export default function CollectionPage() {
             let liveCards: MarvelCardType[] = cachedCards ?? [];
 
             if (liveCards.length === 0) {
-                const isUnlockedNow = isDoomsdayLiveAt(Date.now());
-                let directQuery = supabase
+                const { data: cardsData } = await supabase
                     .from('cards')
                     .select('*')
-                    .order('id', { ascending: true });
-                if (!isUnlockedNow) {
-                    directQuery = directQuery.lte(
-                        'id',
-                        PRE_DOOMSDAY_MAX_CARD_ID
-                    );
-                }
-                const { data: cardsData } = await directQuery.range(0, 4999);
+                    .order('id', { ascending: true })
+                    .range(0, 4999);
 
                 if (cardsData && cardsData.length > 0) {
-                    liveCards = filterReleasedCards(
-                        (cardsData as MarvelCardType[]).map((c) =>
-                            normalizeMarvelCard(c)
-                        ),
-                        isUnlockedNow
+                    liveCards = (cardsData as MarvelCardType[]).map((c) =>
+                        normalizeMarvelCard(c)
                     );
                 } else {
                     await fetch('/api/sync-catalog', {
                         method: 'POST',
                     }).catch(() => undefined);
 
-                    let syncedQuery = supabase
+                    const { data: syncedCards } = await supabase
                         .from('cards')
                         .select('*')
-                        .order('id', { ascending: true });
-                    if (!isUnlockedNow) {
-                        syncedQuery = syncedQuery.lte(
-                            'id',
-                            PRE_DOOMSDAY_MAX_CARD_ID
-                        );
-                    }
-                    const { data: syncedCards } = await syncedQuery.range(
-                        0,
-                        4999
-                    );
+                        .order('id', { ascending: true })
+                        .range(0, 4999);
 
                     if (syncedCards) {
-                        liveCards = filterReleasedCards(
-                            (syncedCards as MarvelCardType[]).map((c) =>
-                                normalizeMarvelCard(c)
-                            ),
-                            isUnlockedNow
+                        liveCards = (syncedCards as MarvelCardType[]).map((c) =>
+                            normalizeMarvelCard(c)
                         );
                     }
                 }
@@ -292,12 +265,6 @@ export default function CollectionPage() {
             const map = new Map<number, number>();
             for (const row of initialInv || []) {
                 if (row.quantity <= 0) continue;
-                if (
-                    row.card_id > PRE_DOOMSDAY_MAX_CARD_ID &&
-                    !validIds.has(row.card_id)
-                ) {
-                    continue;
-                }
                 const resolvedId = remapDuplicateCardId(row.card_id, validIds);
                 if (validIds.has(resolvedId)) {
                     map.set(
@@ -880,11 +847,11 @@ export default function CollectionPage() {
     }
 
     return (
-        <div className="min-h-screen bg-[#040906] text-zinc-100">
+        <div className="min-h-screen bg-[#07090f] text-zinc-100">
             <Navbar
                 isLoggedIn={Boolean(profile) || previewOffline}
                 username={
-                    profile?.username ?? (previewOffline ? 'Agent_Doom' : null)
+                    profile?.username ?? (previewOffline ? 'Agent_Stark' : null)
                 }
                 credits={
                     profile?.credits ?? (previewOffline ? demoCredits : null)
@@ -893,7 +860,7 @@ export default function CollectionPage() {
 
             <main className="mx-auto max-w-7xl px-4 py-8 space-y-6">
                 {previewOffline && (
-                    <div className="rounded-xl border border-emerald-400/35 bg-emerald-950/40 px-4 py-3 text-xs sm:text-sm text-emerald-200">
+                    <div className="rounded-xl border border-sky-400/35 bg-sky-950/40 px-4 py-3 text-xs sm:text-sm text-sky-200">
                         Aperçu du classeur collector, de la Forge multi-raretés
                         et du Studio Vitrine (variables Supabase non configurées
                         sur cet environnement).
@@ -901,7 +868,7 @@ export default function CollectionPage() {
                 )}
 
                 {/* En-tête de l'Album Collector */}
-                <section className="relative overflow-hidden rounded-2xl border-2 border-black surface-vault p-6 sm:p-7 shadow-[6px_6px_0_#000000] space-y-5">
+                <section className="relative overflow-hidden rounded-2xl surface-comic-panel p-6 sm:p-7 space-y-5">
                     <div className="pointer-events-none absolute inset-0 bg-comic-halftone opacity-35" />
 
                     <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
@@ -910,10 +877,10 @@ export default function CollectionPage() {
                                 <span className="marvel-brick px-2 py-0.5 text-xs">
                                     MARVEL
                                 </span>
-                                <span className="doomsday-brick rounded-[3px] px-2 py-0.5 text-[10px]">
-                                    DOOMSDAY
+                                <span className="comics-brick rounded-[3px] px-2 py-0.5 text-[10px]">
+                                    COMICS
                                 </span>
-                                <span className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-300/85">
+                                <span className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-amber-300/90">
                                     CLASSEUR OFFICIEL • VITRINES & FORGE
                                 </span>
                             </div>
@@ -923,11 +890,11 @@ export default function CollectionPage() {
                             <p className="text-sm text-zinc-300">
                                 {ownedMap.size} / {allCards.length} personnages
                                 uniques débloqués ({completionPct}%) •{' '}
-                                <strong className="text-[#a3e635]">
+                                <strong className="text-[#facc15]">
                                     {duplicateCount} doublon(s)
                                 </strong>{' '}
                                 •{' '}
-                                <strong className="text-amber-300">
+                                <strong className="text-sky-300">
                                     {showcases.length} vitrine
                                     {showcases.length > 1 ? 's' : ''}
                                 </strong>
@@ -942,7 +909,7 @@ export default function CollectionPage() {
                                     showcases.length >= MAX_SHOWCASES_PER_USER
                                 }
                                 onClick={handleOpenNewShowcase}
-                                className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#a3e635] via-[#4ade80] to-[#22c55e] hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-3 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider text-zinc-950 shadow-[3px_3px_0_#000000] transition cursor-pointer"
+                                className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-[#facc15] hover:bg-yellow-300 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-3 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider text-zinc-950 shadow-[3px_3px_0_#000000] transition cursor-pointer"
                             >
                                 <Plus className="w-4 h-4" />
                                 <span>Nouvelle Vitrine</span>
@@ -950,9 +917,9 @@ export default function CollectionPage() {
 
                             <Link
                                 href="/trades"
-                                className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-[#16a34a] hover:bg-[#22c55e] px-4 py-3 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000000] transition"
+                                className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-4 py-3 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000000] transition"
                             >
-                                <ArrowLeftRight className="w-4 h-4 text-[#ecfccb]" />
+                                <ArrowLeftRight className="w-4 h-4 text-yellow-200" />
                                 <span>Échanger</span>
                             </Link>
 
@@ -985,7 +952,7 @@ export default function CollectionPage() {
                             onClick={() => setActiveSection('album')}
                             className={`inline-flex items-center gap-2 rounded-xl border-2 px-4 py-2.5 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider transition cursor-pointer ${
                                 activeSection === 'album'
-                                    ? 'border-black bg-[#16a34a] text-white shadow-[3px_3px_0_#000]'
+                                    ? 'border-black bg-[#ec1d24] text-white shadow-[3px_3px_0_#000]'
                                     : 'border-white/10 bg-black/45 text-zinc-300 hover:border-white/25 hover:text-white'
                             }`}
                         >
@@ -1002,7 +969,7 @@ export default function CollectionPage() {
                             onClick={() => setActiveSection('vitrines')}
                             className={`inline-flex items-center gap-2 rounded-xl border-2 px-4 py-2.5 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider transition cursor-pointer ${
                                 activeSection === 'vitrines'
-                                    ? 'border-black bg-[#a3e635] text-zinc-950 shadow-[3px_3px_0_#000]'
+                                    ? 'border-black bg-[#facc15] text-zinc-950 shadow-[3px_3px_0_#000]'
                                     : 'border-white/10 bg-black/45 text-zinc-300 hover:border-white/25 hover:text-white'
                             }`}
                         >
@@ -1026,7 +993,7 @@ export default function CollectionPage() {
                             <div className="h-2.5 w-full rounded-full bg-black/75 border border-black overflow-hidden">
                                 <div
                                     style={{ width: `${completionPct}%` }}
-                                    className="h-full rounded-full bg-gradient-to-r from-[#15803d] via-[#22c55e] to-[#a3e635] transition-all duration-500"
+                                    className="h-full rounded-full bg-gradient-to-r from-[#ec1d24] via-amber-400 to-[#facc15] transition-all duration-500"
                                 />
                             </div>
 
@@ -1046,7 +1013,7 @@ export default function CollectionPage() {
                                             }
                                             className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
                                                 rarityFilter === rarity
-                                                    ? 'border-emerald-400/60 bg-emerald-500/[0.14]'
+                                                    ? 'border-[#facc15] bg-[#ec1d24]/20'
                                                     : 'border-white/[0.06] bg-black/35 hover:bg-white/[0.05]'
                                             }`}
                                         >
@@ -1078,7 +1045,7 @@ export default function CollectionPage() {
                             <div
                                 className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs sm:text-sm font-semibold ${
                                     feedback.type === 'success'
-                                        ? 'border-emerald-400/45 bg-emerald-950/50 text-emerald-200'
+                                        ? 'border-sky-400/45 bg-sky-950/50 text-sky-200'
                                         : 'border-red-400/45 bg-red-950/50 text-red-200'
                                 }`}
                             >
@@ -1093,7 +1060,7 @@ export default function CollectionPage() {
                             </div>
                         )}
 
-                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-950/20 px-5 py-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl surface-comic-panel px-5 py-4">
                             <div className="space-y-0.5">
                                 <p className="font-comic-display text-lg font-black uppercase tracking-wide text-white">
                                     Studio Vitrine • Expose tes cartes favorites
@@ -1106,7 +1073,7 @@ export default function CollectionPage() {
                                     profil public dans l’annuaire{' '}
                                     <Link
                                         href="/players"
-                                        className="font-bold text-[#4ade80] hover:underline"
+                                        className="font-bold text-[#facc15] hover:underline"
                                     >
                                         Joueurs
                                     </Link>
@@ -1118,7 +1085,7 @@ export default function CollectionPage() {
                                 <button
                                     type="button"
                                     onClick={handleOpenNewShowcase}
-                                    className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#a3e635] hover:bg-[#bef264] px-4 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-zinc-950 shadow-[3px_3px_0_#000] transition cursor-pointer"
+                                    className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#facc15] hover:bg-yellow-300 px-4 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-zinc-950 shadow-[3px_3px_0_#000] transition cursor-pointer"
                                 >
                                     <Plus className="h-4 w-4" />
                                     <span>Créer une Vitrine</span>
@@ -1127,8 +1094,8 @@ export default function CollectionPage() {
                         </div>
 
                         {showcases.length === 0 ? (
-                            <div className="surface-vault rounded-2xl border-2 border-dashed border-emerald-500/30 p-10 sm:p-14 text-center space-y-4">
-                                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-black bg-[#a3e635] text-zinc-950 shadow-[4px_4px_0_#000]">
+                            <div className="surface-vault rounded-2xl border-2 border-dashed border-white/20 p-10 sm:p-14 text-center space-y-4">
+                                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-black bg-[#facc15] text-zinc-950 shadow-[4px_4px_0_#000]">
                                     <Sparkles className="h-7 w-7" />
                                 </div>
                                 <div className="space-y-1.5 max-w-md mx-auto">
@@ -1144,7 +1111,7 @@ export default function CollectionPage() {
                                 <button
                                     type="button"
                                     onClick={handleOpenNewShowcase}
-                                    className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#22c55e] hover:brightness-110 px-6 py-3 font-comic-display text-base font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000] transition cursor-pointer"
+                                    className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-6 py-3 font-comic-display text-base font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000] transition cursor-pointer"
                                 >
                                     <Plus className="h-5 w-5" />
                                     <span>Créer ma première Vitrine</span>
@@ -1188,17 +1155,17 @@ export default function CollectionPage() {
                     <section
                         id="selective-forge-panel"
                         aria-label="Atelier de Forge sélective par rareté"
-                        className="relative overflow-hidden rounded-2xl surface-comic-doom p-5 sm:p-6 space-y-4"
+                        className="relative overflow-hidden rounded-2xl surface-comic-panel p-5 sm:p-6 space-y-4"
                     >
-                        <div className="pointer-events-none absolute inset-0 bg-comic-halftone-doom opacity-30" />
+                        <div className="pointer-events-none absolute inset-0 bg-comic-halftone-gold opacity-35" />
 
-                        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b border-emerald-500/20 pb-3.5">
+                        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b border-white/10 pb-3.5">
                             <div className="space-y-1">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <span className="-skew-x-6 border-2 border-black bg-amber-400 px-2.5 py-0.5 font-comic-display text-xs font-black tracking-wider text-black shadow-[2px_2px_0_#000000]">
+                                    <span className="-skew-x-6 border-2 border-black bg-[#facc15] px-2.5 py-0.5 font-comic-display text-xs font-black tracking-wider text-black shadow-[2px_2px_0_#000000]">
                                         FORGE SÉLECTIVE DES DOUBLONS
                                     </span>
-                                    <span className="font-mono text-[11px] font-bold text-emerald-300">
+                                    <span className="font-mono text-[11px] font-bold text-sky-300">
                                         1 exemplaire conservé dans l&apos;album
                                     </span>
                                 </div>
@@ -1228,8 +1195,8 @@ export default function CollectionPage() {
                                             }
                                             className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-bold transition cursor-pointer ${
                                                 active
-                                                    ? 'border-black bg-[#a3e635] text-zinc-950 shadow-[2px_2px_0_#000000]'
-                                                    : 'border-white/15 bg-black/55 text-zinc-300 hover:border-emerald-400/50 hover:text-white'
+                                                    ? 'border-black bg-[#facc15] text-zinc-950 shadow-[2px_2px_0_#000000]'
+                                                    : 'border-white/15 bg-black/55 text-zinc-300 hover:border-amber-300/50 hover:text-white'
                                             }`}
                                         >
                                             {preset.label}
@@ -1265,7 +1232,7 @@ export default function CollectionPage() {
                                             }
                                             className={`group relative flex flex-col justify-between rounded-xl border-2 p-3.5 text-left transition cursor-pointer ${
                                                 isSelected
-                                                    ? 'border-amber-400 bg-gradient-to-b from-amber-500/[0.16] via-[#0c1d13] to-[#050c08] shadow-[3px_3px_0_#000000]'
+                                                    ? 'border-amber-400 bg-gradient-to-b from-amber-500/[0.16] via-[#131826] to-[#080b12] shadow-[3px_3px_0_#000000]'
                                                     : 'border-black bg-black/55 opacity-75 hover:opacity-100 hover:border-white/25'
                                             }`}
                                         >
@@ -1323,7 +1290,7 @@ export default function CollectionPage() {
                                                                     : 'Aucun doublon'}
                                                             </span>
                                                         ) : (
-                                                            <span className="inline-flex items-center gap-1 text-emerald-300">
+                                                            <span className="inline-flex items-center gap-1 text-sky-300">
                                                                 <Lock className="w-2.5 h-2.5" />
                                                                 Conservé
                                                             </span>
@@ -1349,7 +1316,7 @@ export default function CollectionPage() {
                         </div>
 
                         {/* Barre de récapitulatif & bouton d'exécution de la Forge */}
-                        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border-2 border-black bg-[#040a06]/90 px-4 py-3.5 shadow-[3px_3px_0_#000000]">
+                        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border-2 border-black bg-[#070a11]/95 px-4 py-3.5 shadow-[3px_3px_0_#000000]">
                             <div className="space-y-0.5 text-xs sm:text-sm">
                                 {selectedForgeRarities.length === 0 ? (
                                     <p className="font-semibold text-zinc-400">
@@ -1381,7 +1348,7 @@ export default function CollectionPage() {
                                         </span>
                                         {forgeSelectionSummary.keptDuplicates >
                                             0 && (
-                                            <span className="ml-2 inline-flex items-center gap-1 text-emerald-300 font-semibold">
+                                            <span className="ml-2 inline-flex items-center gap-1 text-sky-300 font-semibold">
                                                 •{' '}
                                                 <Lock className="w-3 h-3 shrink-0" />
                                                 {
@@ -1439,20 +1406,20 @@ export default function CollectionPage() {
                                 className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
                                     feedback.type === 'error'
                                         ? 'border-red-500/40 bg-red-950/60 text-red-200'
-                                        : 'border-emerald-500/40 bg-emerald-950/60 text-emerald-200'
+                                        : 'border-sky-500/40 bg-sky-950/60 text-sky-200'
                                 }`}
                             >
                                 {feedback.type === 'error' ? (
                                     <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
                                 ) : (
-                                    <Trophy className="w-4 h-4 text-emerald-400 shrink-0" />
+                                    <Trophy className="w-4 h-4 text-[#facc15] shrink-0" />
                                 )}
                                 <span>{feedback.text}</span>
                             </div>
                         )}
 
                         {/* Barre tactique de recherche, filtres et tri */}
-                        <section className="flex flex-col lg:flex-row lg:items-center gap-3 rounded-2xl border border-emerald-500/15 surface-vault p-3.5 sm:p-4">
+                        <section className="flex flex-col lg:flex-row lg:items-center gap-3 rounded-2xl surface-comic-panel p-3.5 sm:p-4">
                             <div className="relative flex-1 min-w-0 sm:min-w-[220px]">
                                 <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                                 <input
@@ -1463,7 +1430,7 @@ export default function CollectionPage() {
                                         setSearchQuery(e.target.value)
                                     }
                                     placeholder="Rechercher un héros, vilain ou identité secrète..."
-                                    className="w-full rounded-xl border border-white/10 bg-black/50 pl-10 pr-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#22c55e] focus:outline-none"
+                                    className="w-full rounded-xl border border-white/10 bg-black/50 pl-10 pr-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#facc15] focus:outline-none"
                                 />
                             </div>
 
@@ -1485,7 +1452,7 @@ export default function CollectionPage() {
                                         }
                                         className={`rounded-lg px-1.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-center truncate transition cursor-pointer ${
                                             ownershipFilter === tab.id
-                                                ? 'bg-[#16a34a] text-white shadow'
+                                                ? 'bg-[#ec1d24] text-white shadow'
                                                 : 'text-zinc-400 hover:text-white'
                                         }`}
                                     >
@@ -1506,7 +1473,7 @@ export default function CollectionPage() {
                                                 | CardRarity
                                         )
                                     }
-                                    className="w-full sm:w-auto rounded-xl border border-white/10 bg-black/50 px-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#22c55e] focus:outline-none"
+                                    className="w-full sm:w-auto rounded-xl border border-white/10 bg-black/50 px-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#facc15] focus:outline-none"
                                 >
                                     <option value="all">Toutes raretés</option>
                                     <option value="common">Commune</option>
@@ -1526,7 +1493,7 @@ export default function CollectionPage() {
                                                 e.target.value as SortMode
                                             )
                                         }
-                                        className="w-full sm:w-auto rounded-xl border border-white/10 bg-black/50 pl-8 pr-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#22c55e] focus:outline-none"
+                                        className="w-full sm:w-auto rounded-xl border border-white/10 bg-black/50 pl-8 pr-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#facc15] focus:outline-none"
                                     >
                                         <option value="id">Numéro #</option>
                                         <option value="ovr">

@@ -332,7 +332,7 @@ export default function ConquestArenaHubPage() {
     }
 
     return (
-        <div className="min-h-screen bg-[#040906] text-white">
+        <div className="min-h-screen bg-[#07090f] text-white">
             <Navbar
                 username={
                     viewerProfile?.username ??
@@ -348,30 +348,30 @@ export default function ConquestArenaHubPage() {
                 {/* ========================================================= */}
                 {/* BANNIÈRE HÉROÏQUE : CONQUÊTE DES 3 LIEUX MARVEL           */}
                 {/* ========================================================= */}
-                <section className="relative overflow-hidden rounded-3xl border-2 border-black bg-[#06110a] shadow-[7px_7px_0_#000000]">
+                <section className="relative overflow-hidden rounded-3xl border-2 border-black bg-[#0d111b] shadow-[7px_7px_0_#000000]">
                     <Image
-                        src="/arena/doomsday-battleworld.jpg"
-                        alt="Conquête des 3 Lieux Marvel — Édition Doomsday"
+                        src="/arena/battleworld.jpg"
+                        alt="Conquête des 3 Lieux Marvel — Battleworld"
                         fill
                         priority
                         unoptimized
                         className="object-cover object-center opacity-45 pointer-events-none"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-r from-[#040906]/92 via-[#040906]/75 to-[#040906]/45" />
+                    <div className="absolute inset-0 bg-gradient-to-r from-[#07090f]/92 via-[#07090f]/75 to-[#07090f]/45" />
                     <div className="pointer-events-none absolute inset-0 bg-comic-halftone opacity-35" />
 
                     <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 p-6 sm:p-10">
                         <div className="max-w-2xl space-y-3">
-                            <div className="inline-flex items-center gap-2 -skew-x-6 rounded-sm border-2 border-black bg-[#a3e635] px-3 py-0.5 font-mono text-xs font-black uppercase tracking-wider text-black shadow-[2.5px_2.5px_0_#000]">
+                            <div className="inline-flex items-center gap-2 -skew-x-6 rounded-sm border-2 border-black bg-[#facc15] px-3 py-0.5 font-mono text-xs font-black uppercase tracking-wider text-black shadow-[2.5px_2.5px_0_#000]">
                                 <MapPin className="h-3.5 w-3.5 text-black" />
                                 <span>
-                                    DOOMSDAY • {MAX_CONQUEST_TURNS} Tours • 3 Lieux Marvel
+                                    ARÈNE MARVEL COMICS • {MAX_CONQUEST_TURNS} Tours • 3 Lieux
                                 </span>
                             </div>
 
                             <h1 className="font-comic-display italic text-3xl sm:text-5xl font-black uppercase tracking-wide text-white leading-tight comic-text-outline">
                                 Conquête Tactique :{' '}
-                                <span className="text-[#4ade80]">Battleworld</span>
+                                <span className="text-[#facc15]">Battleworld</span>
                             </h1>
 
                             <p className="text-sm sm:text-base text-zinc-200 leading-relaxed">
@@ -383,16 +383,16 @@ export default function ConquestArenaHubPage() {
                             </p>
 
                             <div className="flex flex-wrap gap-2 pt-1">
-                                <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/25 bg-black/70 px-3 py-1.5 text-xs font-mono text-zinc-200">
-                                    <Layers className="h-3.5 w-3.5 text-[#a3e635]" />
+                                <span className="inline-flex items-center gap-1.5 rounded-xl border-2 border-black bg-black/75 px-3 py-1.5 text-xs font-mono text-zinc-200 shadow-[2px_2px_0_#000]">
+                                    <Layers className="h-3.5 w-3.5 text-[#facc15]" />
                                     6 cartes en main • Max {MAX_ELITE_85_CARDS} de 85+ OVR
                                 </span>
-                                <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/25 bg-black/70 px-3 py-1.5 text-xs font-mono text-zinc-200">
-                                    <Sparkles className="h-3.5 w-3.5 text-[#4ade80]" />
+                                <span className="inline-flex items-center gap-1.5 rounded-xl border-2 border-black bg-black/75 px-3 py-1.5 text-xs font-mono text-zinc-200 shadow-[2px_2px_0_#000]">
+                                    <Sparkles className="h-3.5 w-3.5 text-amber-400" />
                                     Combo d’Équipe : +20 % sur le Lieu
                                 </span>
-                                <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/25 bg-black/70 px-3 py-1.5 text-xs font-mono text-zinc-200">
-                                    <Users className="h-3.5 w-3.5 text-emerald-300" />
+                                <span className="inline-flex items-center gap-1.5 rounded-xl border-2 border-black bg-black/75 px-3 py-1.5 text-xs font-mono text-zinc-200 shadow-[2px_2px_0_#000]">
+                                    <Users className="h-3.5 w-3.5 text-sky-400" />
                                     Bot 3 Niveaux & Défi PvP (Code 4 Lettres)
                                 </span>
                             </div>
@@ -403,7 +403,7 @@ export default function ConquestArenaHubPage() {
                                 id="quick-launch-conquest-btn"
                                 type="button"
                                 onClick={() => startBotBattle('veteran')}
-                                className="inline-flex items-center justify-center gap-2.5 rounded-2xl border-2 border-black bg-gradient-to-r from-[#15803d] via-[#16a34a] to-[#22c55e] px-6 py-3.5 font-comic-display text-base font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] hover:brightness-110 transition cursor-pointer"
+                                className="inline-flex items-center justify-center gap-2.5 rounded-2xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-6 py-3.5 font-comic-display text-base font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] transition cursor-pointer"
                             >
                                 <Play className="h-5 w-5 fill-white" />
                                 <span>Jouer vs Bot (5 Tours)</span>
@@ -411,7 +411,7 @@ export default function ConquestArenaHubPage() {
 
                             <Link
                                 href="/arena/deck"
-                                className="inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-black bg-[#0b1d12] hover:bg-[#112a1b] px-6 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-[#a3e635] shadow-[4px_4px_0_#000000] transition"
+                                className="inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-black bg-[#facc15] hover:bg-yellow-300 px-6 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-zinc-950 shadow-[4px_4px_0_#000000] transition"
                             >
                                 <Wrench className="h-4 w-4" />
                                 <span>Escouade 6 Cartes</span>
@@ -553,11 +553,11 @@ export default function ConquestArenaHubPage() {
                 {/* ========================================================= */}
                 {/* 2. DÉFI ENTRE POTES (PVP TEMPS RÉEL • CODE À 4 LETTRES)    */}
                 {/* ========================================================= */}
-                <section className="rounded-3xl border-2 border-black surface-vault p-6 shadow-[6px_6px_0_#000000] space-y-5">
+                <section className="rounded-3xl surface-comic-panel p-6 space-y-5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                             <h2 className="font-comic-display text-2xl font-black uppercase tracking-wide text-white flex items-center gap-2">
-                                <Users className="h-6 w-6 text-[#4ade80]" />
+                                <Users className="h-6 w-6 text-[#facc15]" />
                                 <span>2. Mode Défi entre Potes (PvP Temps Réel)</span>
                             </h2>
                             <p className="text-xs sm:text-sm text-zinc-300">
@@ -572,9 +572,9 @@ export default function ConquestArenaHubPage() {
                             <button
                                 type="button"
                                 onClick={() => void refreshOpenRooms()}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/25 bg-[#09180f] hover:bg-[#0f2618] px-3 py-1.5 text-xs font-semibold text-zinc-200 cursor-pointer"
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.1] px-3 py-1.5 text-xs font-semibold text-zinc-200 cursor-pointer"
                             >
-                                <RefreshCw className="h-3.5 w-3.5 text-[#4ade80]" />
+                                <RefreshCw className="h-3.5 w-3.5 text-[#facc15]" />
                                 <span>Actualiser les salons</span>
                             </button>
                         )}
@@ -589,7 +589,7 @@ export default function ConquestArenaHubPage() {
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {/* Créer un Salon */}
-                        <div className="rounded-2xl border border-emerald-500/20 bg-black/55 p-5 flex flex-col justify-between space-y-4">
+                        <div className="rounded-2xl border-2 border-black bg-black/55 p-5 flex flex-col justify-between space-y-4 shadow-[3px_3px_0_#000]">
                             <div>
                                 <h3 className="font-comic-display text-lg font-black uppercase text-white">
                                     Créer un Salon à 4 Lettres
@@ -606,9 +606,9 @@ export default function ConquestArenaHubPage() {
                                         onChange={(e) =>
                                             setIsPublicRoom(e.target.checked)
                                         }
-                                        className="accent-[#22c55e] rounded border-white/25 bg-zinc-900"
+                                        className="accent-[#ec1d24] rounded border-white/25 bg-zinc-900"
                                     />
-                                    <Globe className="h-3.5 w-3.5 text-[#4ade80]" />
+                                    <Globe className="h-3.5 w-3.5 text-sky-400" />
                                     <span>Afficher dans les défis ouverts aux joueurs</span>
                                 </label>
                             </div>
@@ -617,7 +617,7 @@ export default function ConquestArenaHubPage() {
                                 type="button"
                                 disabled={pvpBusy || !selectedDeck}
                                 onClick={() => void handleCreatePvpRoom()}
-                                className="w-full inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#15803d] to-[#16a34a] hover:from-[#16a34a] hover:to-[#22c55e] disabled:opacity-45 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000000] cursor-pointer"
+                                className="w-full inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 disabled:opacity-45 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000000] cursor-pointer"
                             >
                                 <Swords className="h-4 w-4" />
                                 <span>
@@ -629,7 +629,7 @@ export default function ConquestArenaHubPage() {
                         </div>
 
                         {/* Rejoindre avec un code à 4 lettres */}
-                        <div className="rounded-2xl border border-emerald-500/20 bg-black/55 p-5 flex flex-col justify-between space-y-4">
+                        <div className="rounded-2xl border-2 border-black bg-black/55 p-5 flex flex-col justify-between space-y-4 shadow-[3px_3px_0_#000]">
                             <div>
                                 <h3 className="font-comic-display text-lg font-black uppercase text-white">
                                     Rejoindre le Code d’un Pote
@@ -642,7 +642,7 @@ export default function ConquestArenaHubPage() {
 
                             <div className="flex items-center gap-2">
                                 <div className="relative flex-1">
-                                    <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a3e635]" />
+                                    <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#facc15]" />
                                     <input
                                         type="text"
                                         maxLength={4}
@@ -654,8 +654,8 @@ export default function ConquestArenaHubPage() {
                                                     .replace(/[^A-Z]/g, '')
                                             )
                                         }
-                                        placeholder="DOOM"
-                                        className="w-full rounded-xl border border-emerald-500/30 bg-[#050d08] py-2.5 pl-9 pr-3 font-mono text-base font-black uppercase tracking-[0.35em] text-[#a3e635] placeholder-zinc-600 focus:border-[#4ade80] focus:outline-none"
+                                        placeholder="SNAP"
+                                        className="w-full rounded-xl border border-white/20 bg-[#090d16] py-2.5 pl-9 pr-3 font-mono text-base font-black uppercase tracking-[0.35em] text-[#facc15] placeholder-zinc-600 focus:border-[#facc15] focus:outline-none"
                                     />
                                 </div>
 
@@ -667,7 +667,7 @@ export default function ConquestArenaHubPage() {
                                     onClick={() =>
                                         void handleJoinPvpRoom(joinCodeInput)
                                     }
-                                    className="rounded-xl border-2 border-black bg-[#a3e635] hover:bg-[#bef264] disabled:opacity-40 px-5 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-zinc-950 shadow-[3px_3px_0_#000000] cursor-pointer"
+                                    className="rounded-xl border-2 border-black bg-[#facc15] hover:bg-yellow-300 disabled:opacity-40 px-5 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-zinc-950 shadow-[3px_3px_0_#000000] cursor-pointer"
                                 >
                                     Rejoindre
                                 </button>
@@ -678,18 +678,18 @@ export default function ConquestArenaHubPage() {
                     {/* Défis publics ouverts en temps réel */}
                     {openRooms.length > 0 && (
                         <div className="space-y-2 pt-2">
-                            <p className="font-mono text-xs uppercase text-emerald-300">
+                            <p className="font-mono text-xs uppercase text-amber-300">
                                 Salons en attente d’un adversaire ({openRooms.length}) :
                             </p>
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                                 {openRooms.map((room) => (
                                     <div
                                         key={room.id}
-                                        className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/20 bg-[#08150d] px-3.5 py-2.5"
+                                        className="flex items-center justify-between gap-2 rounded-xl border border-white/15 bg-[#0e1320] px-3.5 py-2.5"
                                     >
                                         <div>
                                             <div className="flex items-center gap-2">
-                                                <span className="font-mono text-sm font-black tracking-widest text-[#a3e635]">
+                                                <span className="font-mono text-sm font-black tracking-widest text-[#facc15]">
                                                     {room.roomCode}
                                                 </span>
                                                 <span
@@ -719,7 +719,7 @@ export default function ConquestArenaHubPage() {
                                                     room.roomCode
                                                 )
                                             }
-                                            className="rounded-lg bg-emerald-500 hover:bg-emerald-400 px-3 py-1.5 font-comic-display text-xs font-black uppercase text-slate-950 cursor-pointer"
+                                            className="rounded-lg border border-black bg-[#ec1d24] hover:bg-red-500 px-3 py-1.5 font-comic-display text-xs font-black uppercase text-white cursor-pointer"
                                         >
                                             Défier
                                         </button>
@@ -736,7 +736,7 @@ export default function ConquestArenaHubPage() {
                 <section className="space-y-4">
                     <div>
                         <h2 className="font-comic-display text-2xl font-black uppercase tracking-wide text-white flex items-center gap-2">
-                            <Bot className="h-6 w-6 text-[#4ade80]" />
+                            <Bot className="h-6 w-6 text-sky-400" />
                             <span>3. Entraînement vs Bot IA (3 Niveaux)</span>
                         </h2>
                         <p className="text-xs sm:text-sm text-zinc-400">
@@ -753,7 +753,7 @@ export default function ConquestArenaHubPage() {
                             return (
                                 <div
                                     key={lvl}
-                                    className="flex flex-col justify-between rounded-2xl border border-emerald-500/20 surface-vault p-5 shadow-xl hover:border-emerald-400/45 transition"
+                                    className="flex flex-col justify-between rounded-2xl surface-comic-panel p-5 hover:-translate-y-0.5 transition"
                                 >
                                     <div>
                                         <span
@@ -772,7 +772,7 @@ export default function ConquestArenaHubPage() {
                                     <button
                                         type="button"
                                         onClick={() => startBotBattle(lvl)}
-                                        className="mt-5 w-full inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-[#0c1f14] hover:bg-[#16a34a] py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000000] transition cursor-pointer"
+                                        className="mt-5 w-full inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-[#161c2a] hover:bg-[#ec1d24] py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000000] transition cursor-pointer"
                                     >
                                         <Swords className="h-4 w-4" />
                                         <span>Lancer ({info.title})</span>
@@ -788,9 +788,9 @@ export default function ConquestArenaHubPage() {
                 {/* ========================================================= */}
                 <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                     {/* Pool des 11 Lieux Marvel */}
-                    <div className="lg:col-span-7 rounded-3xl border border-emerald-500/15 surface-vault p-6 space-y-4">
+                    <div className="lg:col-span-7 rounded-3xl surface-comic-panel p-6 space-y-4">
                         <div className="flex items-center gap-2">
-                            <MapPin className="h-5 w-5 text-[#4ade80]" />
+                            <MapPin className="h-5 w-5 text-[#facc15]" />
                             <h2 className="font-comic-display text-xl font-black uppercase text-white">
                                 Les {ALL_LOCATION_IDS.length} Lieux Marvel (3 tirés par match)
                             </h2>

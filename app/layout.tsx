@@ -40,16 +40,16 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const viewport: Viewport = {
-  themeColor: '#040906',
+  themeColor: '#07090f',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
 };
 
 export const metadata: Metadata = {
-  title: 'MARVEL TCG : DOOMSDAY — Compte à Rebours 16 Décembre & Boosters Comics',
+  title: 'MARVEL TCG — Boosters Officiels, Album Comics & Arène Tactique',
   description:
-    'Édition spéciale Avengers : Doomsday (16 décembre). Suis la Doomsday Clock en direct, déchire de véritables boosters métallisés Marvel Comics et prépare ton escouade face à Fatalis.',
+    'Déchire de véritables boosters métallisés Marvel Comics, collectionne les cartes holographiques de tes héros et vilains, forge tes doublons et affronte les autres joueurs sur 3 Lieux Marvel.',
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,
@@ -94,7 +94,7 @@ export default function RootLayout({
         />
         <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
       </head>
-      <body className="bg-[#040906] text-zinc-100 antialiased min-h-screen flex flex-col selection:bg-[#16a34a] selection:text-white">
+      <body className="bg-[#07090f] text-zinc-100 antialiased min-h-screen flex flex-col selection:bg-[#ec1d24] selection:text-white">
         <div className="flex-1">{children}</div>
         <SiteFooter />
         <MobilePwaInstallPrompt />

@@ -121,7 +121,7 @@ export function ShowcaseLayoutDisplay({
     const [confirmingDelete, setConfirmingDelete] = useState(false);
 
     const layoutDef = SHOWCASE_LAYOUT_BY_ID[showcase.layout];
-    const theme = SHOWCASE_THEME_BY_ID[showcase.theme] ?? SHOWCASE_THEME_BY_ID.doomsday;
+    const theme = SHOWCASE_THEME_BY_ID[showcase.theme] ?? SHOWCASE_THEME_BY_ID.marvel;
 
     const cards = useMemo(() => {
         const resolved: MarvelCardType[] = [];
@@ -229,7 +229,7 @@ export function ShowcaseLayoutDisplay({
                             <button
                                 type="button"
                                 onClick={() => onEdit(showcase)}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/35 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1.5 text-xs font-bold text-emerald-200 transition cursor-pointer"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-1.5 text-xs font-bold text-amber-200 transition cursor-pointer"
                             >
                                 <Edit3 className="h-3.5 w-3.5" />
                                 <span>Modifier</span>
@@ -495,7 +495,7 @@ export function ShowcaseLayoutDisplay({
                                     className="snap-start shrink-0 w-[225px] sm:w-[235px] flex flex-col gap-2"
                                 >
                                     <div className="flex items-center justify-between rounded-lg border border-white/10 bg-black/60 px-2.5 py-1">
-                                        <span className="font-comic-display text-xs font-black tracking-wider text-[#a3e635]">
+                                        <span className="font-comic-display text-xs font-black tracking-wider text-[#facc15]">
                                             CHAPITRE #{String(idx + 1).padStart(2, '0')}
                                         </span>
                                         <span className="font-mono text-[10px] font-bold text-zinc-400">

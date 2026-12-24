@@ -142,19 +142,19 @@ const LockedMarvelCard = React.memo(function LockedMarvelCard({
     const serialNumber = `#${String(card.id).padStart(3, '0')}`;
 
     return (
-        <div className="card-virtualized relative select-none rounded-2xl p-[2px] bg-gradient-to-b from-emerald-950/80 to-[#040906] shadow-lg">
-            <div className="relative flex flex-col justify-between overflow-hidden rounded-[14px] bg-[#060f0a] border border-emerald-500/[0.08] min-h-[382px] p-4 bg-comic-halftone">
+        <div className="card-virtualized relative select-none rounded-2xl p-[2px] bg-gradient-to-b from-slate-800/85 to-[#07090f] shadow-lg">
+            <div className="relative flex flex-col justify-between overflow-hidden rounded-[14px] bg-[#0b0f18] border border-white/[0.08] min-h-[382px] p-4 bg-comic-halftone">
                 <div className="flex items-center justify-between">
                     <span className="font-mono text-[10px] font-bold tracking-widest text-zinc-500">
                         {serialNumber}
                     </span>
-                    <span className="rounded border border-emerald-900/60 bg-black/70 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">
+                    <span className="rounded border border-white/10 bg-black/70 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">
                         {theme.label}
                     </span>
                 </div>
 
                 <div className="my-auto flex flex-col items-center justify-center py-8 text-center">
-                    <div className="relative mb-3 flex h-16 w-16 items-center justify-center rounded-2xl border border-emerald-900/50 bg-[#0a1810] text-emerald-700/80 shadow-inner">
+                    <div className="relative mb-3 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/10 bg-[#111724] text-slate-500 shadow-inner">
                         <Lock className="w-7 h-7" />
                     </div>
                     <span className="font-comic-display text-base font-bold tracking-wider text-zinc-400">
@@ -165,8 +165,8 @@ const LockedMarvelCard = React.memo(function LockedMarvelCard({
                     </span>
                 </div>
 
-                <div className="flex items-center justify-between border-t border-emerald-950/90 pt-2.5 text-[10px] font-mono text-zinc-500">
-                    <span>ARCHIVES DOOMSDAY</span>
+                <div className="flex items-center justify-between border-t border-white/[0.07] pt-2.5 text-[10px] font-mono text-zinc-500">
+                    <span>ARCHIVES S.H.I.E.L.D.</span>
                     <span>NON DÉBLOQUÉ</span>
                 </div>
             </div>

@@ -1,7 +1,3 @@
-import {
-    PRE_DOOMSDAY_MAX_CARD_ID,
-    isDoomsdayLiveAt,
-} from '@/lib/doomsday-event';
 import { remapDuplicateCardId } from '@/lib/legacy-card-map';
 import { MARVEL_CARD_BY_ID } from '@/lib/marvel-catalog';
 import { canUseOptionalLocalStorage } from '@/lib/rgpd';
@@ -94,17 +90,8 @@ export function deduplicateInventoryItems(
     validCardMap?: ReadonlyMap<number, MarvelCard>
 ): PublicPlayerInventoryItem[] {
     const byCard = new Map<number, number>();
-    const unlockedNow = isDoomsdayLiveAt(Date.now());
     for (const item of items) {
         if (!item || item.quantity <= 0) continue;
-        if (
-            !unlockedNow &&
-            item.cardId > PRE_DOOMSDAY_MAX_CARD_ID &&
-            validCardMap &&
-            !validCardMap.has(item.cardId)
-        ) {
-            continue;
-        }
         const resolvedId = remapDuplicateCardId(item.cardId, validCardMap);
         if (validCardMap && !validCardMap.has(resolvedId)) continue;
         byCard.set(

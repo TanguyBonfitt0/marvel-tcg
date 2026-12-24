@@ -2,16 +2,16 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
     return {
-        name: 'MARVEL TCG : DOOMSDAY',
+        name: 'MARVEL TCG — Édition Comics',
         short_name: 'Marvel TCG',
         description:
-            'Édition spéciale Avengers : Doomsday. Ouvre tes boosters métallisés Marvel Comics, collectionne les héros et vilains, forge tes doublons et combats en Arène.',
+            'Jeu de cartes à collectionner Marvel Comics : ouvre tes boosters métallisés, collectionne tes héros et vilains, forge tes doublons et combats en Arène.',
         start_url: '/',
         scope: '/',
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#040906',
-        theme_color: '#040906',
+        background_color: '#07090f',
+        theme_color: '#07090f',
         lang: 'fr',
         categories: ['games', 'entertainment'],
         icons: [

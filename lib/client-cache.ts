@@ -1,51 +1,7 @@
-import { DoomsdayEventStatus } from '@/lib/doomsday-event';
 import { normalizeMarvelCard } from '@/lib/marvel-catalog';
 import { MarvelCard } from '@/types/tcg';
 
-const DOOMSDAY_STATUS_TTL_MS = 60_000;
 const CATALOG_CARDS_TTL_MS = 5 * 60_000;
-
-let cachedDoomsdayStatus: {
-    data: DoomsdayEventStatus;
-    fetchedAt: number;
-} | null = null;
-let inFlightDoomsdayStatus: Promise<DoomsdayEventStatus | null> | null = null;
-
-/**
- * Déduplique les appels simultanés à `/api/doomsday/status` (Navbar + DoomsdayClock + ShopPage)
- * avec un cache mémoire client de 60 s.
- */
-export async function getDoomsdayStatusCached(
-    forceRefresh = false
-): Promise<DoomsdayEventStatus | null> {
-    const now = Date.now();
-    if (
-        !forceRefresh &&
-        cachedDoomsdayStatus &&
-        now - cachedDoomsdayStatus.fetchedAt < DOOMSDAY_STATUS_TTL_MS
-    ) {
-        return cachedDoomsdayStatus.data;
-    }
-
-    if (!forceRefresh && inFlightDoomsdayStatus) {
-        return inFlightDoomsdayStatus;
-    }
-
-    const req = fetch('/api/doomsday/status', { cache: 'no-store' })
-        .then(async (res) => {
-            if (!res.ok) return null;
-            const data = (await res.json()) as DoomsdayEventStatus;
-            cachedDoomsdayStatus = { data, fetchedAt: Date.now() };
-            return data;
-        })
-        .catch(() => null)
-        .finally(() => {
-            inFlightDoomsdayStatus = null;
-        });
-
-    inFlightDoomsdayStatus = req;
-    return req;
-}
 
 let cachedCatalogCards: {
     cards: MarvelCard[];
