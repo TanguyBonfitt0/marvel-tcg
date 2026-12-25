@@ -41,12 +41,23 @@ function computeOvrLocal(card: MarvelCardType): number {
     );
 }
 
+export const MYTHIC_HOLO_CUTOUT_IDS = new Set([
+    36, 260, 265, 326, 335, 388, 389,
+]);
+
+export function getMythicHoloCutoutUrl(cardId: number): string | null {
+    return MYTHIC_HOLO_CUTOUT_IDS.has(cardId)
+        ? `/mythic-holo/${cardId}.webp`
+        : null;
+}
+
 export function drawCardFrontCanvas(
     canvas: HTMLCanvasElement,
     card: MarvelCardType,
     artImg: HTMLImageElement | null,
     quantity?: number,
-    isNew?: boolean
+    isNew?: boolean,
+    options?: { mythicPortalBackdrop?: boolean }
 ) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -58,6 +69,8 @@ export function drawCardFrontCanvas(
     const edgeColor = RARITY_EDGE_COLORS[rarity];
     const ovr = computeOvrLocal(card);
     const serial = `#${String(card.id).padStart(3, '0')}`;
+    const usePortalBackdrop =
+        rarity === 'mythic' && Boolean(options?.mythicPortalBackdrop);
 
     const frameGrad = ctx.createLinearGradient(0, 0, w, h);
     if (rarity === 'mythic') {
@@ -100,25 +113,71 @@ export function drawCardFrontCanvas(
     ctx.rect(ix, iy, iw, ih);
     ctx.clip();
 
-    ctx.fillStyle = '#0e131f';
-    ctx.fillRect(ix, iy, iw, ih);
+    if (usePortalBackdrop) {
+        // Fond portail cosmique profond Marvel Comics (le personnage lui-même flotte en 3D devant !)
+        const portalGrad = ctx.createRadialGradient(
+            ix + iw * 0.5,
+            iy + ih * 0.42,
+            20,
+            ix + iw * 0.5,
+            iy + ih * 0.42,
+            ih * 0.62
+        );
+        portalGrad.addColorStop(0, '#7f1d1d');
+        portalGrad.addColorStop(0.35, '#2b0914');
+        portalGrad.addColorStop(0.7, '#0f0c1d');
+        portalGrad.addColorStop(1, '#06070d');
+        ctx.fillStyle = portalGrad;
+        ctx.fillRect(ix, iy, iw, ih);
 
-    if (artImg && artImg.naturalWidth > 0) {
-        const imgRatio = artImg.naturalWidth / artImg.naturalHeight;
-        const boxRatio = iw / ih;
-        let sx = 0;
-        let sy = 0;
-        let sw = artImg.naturalWidth;
-        let sh = artImg.naturalHeight;
-
-        if (imgRatio > boxRatio) {
-            sw = artImg.naturalHeight * boxRatio;
-            sx = (artImg.naturalWidth - sw) / 2;
-        } else {
-            sh = artImg.naturalWidth / boxRatio;
-            sy = 0;
+        // Rayons d'action comics radiaux
+        ctx.save();
+        ctx.translate(ix + iw * 0.5, iy + ih * 0.42);
+        for (let i = 0; i < 24; i++) {
+            ctx.rotate((Math.PI * 2) / 24);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(-14, -ih);
+            ctx.lineTo(14, -ih);
+            ctx.closePath();
+            ctx.fillStyle =
+                i % 2 === 0
+                    ? 'rgba(250, 204, 21, 0.08)'
+                    : 'rgba(236, 29, 36, 0.1)';
+            ctx.fill();
         }
-        ctx.drawImage(artImg, sx, sy, sw, sh, ix, iy, iw, ih);
+        ctx.restore();
+
+        // Trame Ben-Day subtile
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.09)';
+        for (let py = iy + 12; py < iy + ih * 0.72; py += 16) {
+            for (let px = ix + 12; px < ix + iw; px += 16) {
+                ctx.beginPath();
+                ctx.arc(px, py, 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+    } else {
+        ctx.fillStyle = '#0e131f';
+        ctx.fillRect(ix, iy, iw, ih);
+
+        if (artImg && artImg.naturalWidth > 0) {
+            const imgRatio = artImg.naturalWidth / artImg.naturalHeight;
+            const boxRatio = iw / ih;
+            let sx = 0;
+            let sy = 0;
+            let sw = artImg.naturalWidth;
+            let sh = artImg.naturalHeight;
+
+            if (imgRatio > boxRatio) {
+                sw = artImg.naturalHeight * boxRatio;
+                sx = (artImg.naturalWidth - sw) / 2;
+            } else {
+                sh = artImg.naturalWidth / boxRatio;
+                sy = 0;
+            }
+            ctx.drawImage(artImg, sx, sy, sw, sh, ix, iy, iw, ih);
+        }
     }
 
     const botGrad = ctx.createLinearGradient(0, iy + ih * 0.48, 0, iy + ih);
@@ -353,13 +412,12 @@ export function createCardBackTexture(rarity: CardRarity): THREE.CanvasTexture {
 }
 
 /**
- * Dessine le personnage d'une carte Mythique détouré en hologramme flottant
- * (masque portrait adouci + scanlines holographiques + halo doré/cyan)
- * pour jaillir en avant de la carte en 3D (effet Frame-Break).
+ * Dessine le détourage transparent haute précision du personnage Mythique
+ * avec de fines scanlines holographiques (sans masque ovale ni coupure).
  */
 export function drawMythicHoloCharacterCanvas(
     canvas: HTMLCanvasElement,
-    artImg: HTMLImageElement | null
+    cutoutImg: HTMLImageElement | null
 ) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -368,77 +426,42 @@ export function drawMythicHoloCharacterCanvas(
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    if (!artImg || artImg.naturalWidth <= 0) return;
+    if (!cutoutImg || cutoutImg.naturalWidth <= 0) return;
 
-    // 1. Dessiner le portrait centré sur le haut (tête & buste du héros)
-    const imgRatio = artImg.naturalWidth / artImg.naturalHeight;
+    // Ajustement "contain" centré en bas pour préserver toute la silhouette détourée
+    const imgRatio = cutoutImg.naturalWidth / cutoutImg.naturalHeight;
     const boxRatio = w / h;
-    let sx = 0;
-    let sy = 0;
-    let sw = artImg.naturalWidth;
-    let sh = artImg.naturalHeight;
-
+    let dw = w;
+    let dh = h;
     if (imgRatio > boxRatio) {
-        sw = artImg.naturalHeight * boxRatio;
-        sx = (artImg.naturalWidth - sw) / 2;
+        dh = w / imgRatio;
     } else {
-        sh = artImg.naturalWidth / boxRatio;
-        sy = 0;
+        dw = h * imgRatio;
     }
+    const dx = (w - dw) / 2;
+    const dy = (h - dh) / 2;
 
     ctx.save();
-    ctx.filter = 'contrast(1.12) saturate(1.22) brightness(1.06)';
-    ctx.drawImage(artImg, sx, sy, sw, sh, 0, 0, w, h);
-    ctx.restore();
+    ctx.drawImage(cutoutImg, dx, dy, dw, dh);
 
-    // 2. Légères scanlines holographiques + teinte lumineuse dorée/cyan sur le personnage
-    ctx.save();
+    // Légères scanlines holographiques uniquement sur les pixels du personnage
     ctx.globalCompositeOperation = 'source-atop';
-
-    const holoTint = ctx.createLinearGradient(0, 0, w, h);
-    holoTint.addColorStop(0, 'rgba(250, 204, 21, 0.16)');
-    holoTint.addColorStop(0.45, 'rgba(56, 189, 248, 0.12)');
-    holoTint.addColorStop(1, 'rgba(236, 29, 36, 0.22)');
-    ctx.fillStyle = holoTint;
+    const sheen = ctx.createLinearGradient(0, 0, w, h);
+    sheen.addColorStop(0, 'rgba(250, 204, 21, 0.12)');
+    sheen.addColorStop(0.5, 'rgba(56, 189, 248, 0.08)');
+    sheen.addColorStop(1, 'rgba(236, 29, 36, 0.14)');
+    ctx.fillStyle = sheen;
     ctx.fillRect(0, 0, w, h);
 
-    // Fines lignes de balayage hologramme
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-    for (let y = 0; y < h; y += 6) {
-        ctx.fillRect(0, y, w, 1.5);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+    for (let y = 0; y < h; y += 5) {
+        ctx.fillRect(0, y, w, 1);
     }
-    ctx.restore();
-
-    // 3. Masque de détourage doux en silhouette héroïque (net au centre/tête, fondu sur les bords & la base)
-    ctx.save();
-    ctx.globalCompositeOperation = 'destination-in';
-
-    // Masque radial elliptique centré sur le buste/visage
-    ctx.save();
-    ctx.translate(w * 0.5, h * 0.46);
-    ctx.scale(0.86, 1.0);
-    const radMask = ctx.createRadialGradient(0, 0, w * 0.14, 0, 0, w * 0.54);
-    radMask.addColorStop(0, 'rgba(0,0,0,1)');
-    radMask.addColorStop(0.58, 'rgba(0,0,0,0.98)');
-    radMask.addColorStop(0.82, 'rgba(0,0,0,0.52)');
-    radMask.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = radMask;
-    ctx.fillRect(-w, -h, w * 2, h * 2);
-    ctx.restore();
-
-    // Fondu doux en bas pour se fondre dans la base de la carte sans coupure nette
-    const bottomFade = ctx.createLinearGradient(0, h * 0.62, 0, h);
-    bottomFade.addColorStop(0, 'rgba(0,0,0,1)');
-    bottomFade.addColorStop(0.55, 'rgba(0,0,0,0.68)');
-    bottomFade.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = bottomFade;
-    ctx.fillRect(0, h * 0.62, w, h * 0.38);
-
     ctx.restore();
 }
 
 /**
- * Crée un anneau d'énergie holographique (projection Stark / Cosmique) flottant derrière le personnage Mythique.
+ * Crée un faisceau lumineux holographique doux qui jaillit depuis le centre de la carte derrière le personnage.
  */
 export function createMythicHoloRingTexture(): THREE.CanvasTexture {
     const canvas = document.createElement('canvas');
@@ -449,43 +472,13 @@ export function createMythicHoloRingTexture(): THREE.CanvasTexture {
         const cx = 128;
         const cy = 128;
 
-        // Aura radiale centrale chaude
-        const glow = ctx.createRadialGradient(cx, cy, 12, cx, cy, 122);
-        glow.addColorStop(0, 'rgba(250, 204, 21, 0.55)');
-        glow.addColorStop(0.45, 'rgba(236, 29, 36, 0.35)');
-        glow.addColorStop(0.75, 'rgba(56, 189, 248, 0.22)');
+        const glow = ctx.createRadialGradient(cx, cy, 8, cx, cy, 124);
+        glow.addColorStop(0, 'rgba(254, 240, 138, 0.52)');
+        glow.addColorStop(0.4, 'rgba(236, 29, 36, 0.28)');
+        glow.addColorStop(0.75, 'rgba(56, 189, 248, 0.14)');
         glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = glow;
         ctx.fillRect(0, 0, 256, 256);
-
-        // Anneau principal doré
-        ctx.beginPath();
-        ctx.arc(cx, cy, 98, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
-        ctx.lineWidth = 3.5;
-        ctx.stroke();
-
-        // Anneau segmenté intérieur cyan/rouge façon HUD holographique
-        ctx.setLineDash([14, 10]);
-        ctx.beginPath();
-        ctx.arc(cx, cy, 82, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-
-        // Petits rayons comics
-        ctx.setLineDash([]);
-        for (let i = 0; i < 16; i++) {
-            const angle = (i / 16) * Math.PI * 2;
-            const r1 = 102;
-            const r2 = i % 2 === 0 ? 118 : 110;
-            ctx.beginPath();
-            ctx.moveTo(cx + Math.cos(angle) * r1, cy + Math.sin(angle) * r1);
-            ctx.lineTo(cx + Math.cos(angle) * r2, cy + Math.sin(angle) * r2);
-            ctx.strokeStyle = 'rgba(254, 240, 138, 0.7)';
-            ctx.lineWidth = 2;
-            ctx.stroke();
-        }
     }
 
     const tex = new THREE.CanvasTexture(canvas);

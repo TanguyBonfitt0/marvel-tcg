@@ -12,6 +12,7 @@ import {
     createMythicHoloRingTexture,
     drawCardFrontCanvas,
     drawMythicHoloCharacterCanvas,
+    getMythicHoloCutoutUrl,
     IRIDESCENCE_BY_RARITY,
     RARITY_EDGE_COLORS,
 } from '@/components/3d/card3d-textures';
@@ -140,49 +141,49 @@ class SharedCard3DEngine {
             ]);
             cardGroup.add(mesh);
 
-            // Groupe Hologramme 3D exclusif aux cartes Mythiques
+            // Groupe Hologramme 3D Frame-Break exclusif aux cartes Mythiques
             const mythicHoloGroup = new THREE.Group();
             mythicHoloGroup.visible = false;
             cardGroup.add(mythicHoloGroup);
 
             const ringTex = createMythicHoloRingTexture();
             const mythicRingMesh = new THREE.Mesh(
-                new THREE.PlaneGeometry(1.9, 1.9),
+                new THREE.PlaneGeometry(2.2, 2.2),
                 new THREE.MeshBasicMaterial({
                     map: ringTex,
                     transparent: true,
-                    opacity: 0.68,
+                    opacity: 0.7,
                     blending: THREE.AdditiveBlending,
                     depthWrite: false,
                 })
             );
-            mythicRingMesh.position.set(0, 0.28, 0.11);
+            mythicRingMesh.position.set(0, 0.35, 0.1);
             mythicHoloGroup.add(mythicRingMesh);
 
             const mythicEchoMat = new THREE.MeshBasicMaterial({
                 color: new THREE.Color('#38bdf8'),
                 transparent: true,
-                opacity: 0.32,
+                opacity: 0.28,
                 blending: THREE.AdditiveBlending,
                 depthWrite: false,
             });
             const mythicEchoMesh = new THREE.Mesh(
-                new THREE.PlaneGeometry(1.86, 2.32),
+                new THREE.PlaneGeometry(2.1, 2.64),
                 mythicEchoMat
             );
-            mythicEchoMesh.position.set(0.03, 0.26, 0.18);
+            mythicEchoMesh.position.set(0.04, 0.44, 0.23);
             mythicHoloGroup.add(mythicEchoMesh);
 
             const mythicCharMat = new THREE.MeshBasicMaterial({
                 transparent: true,
-                opacity: 0.96,
+                opacity: 0.98,
                 depthWrite: false,
             });
             const mythicCharMesh = new THREE.Mesh(
-                new THREE.PlaneGeometry(1.9, 2.36),
+                new THREE.PlaneGeometry(2.14, 2.68),
                 mythicCharMat
             );
-            mythicCharMesh.position.set(0, 0.28, 0.28);
+            mythicCharMesh.position.set(0, 0.46, 0.34);
             mythicHoloGroup.add(mythicCharMesh);
 
             this.renderer = renderer;
@@ -241,10 +242,16 @@ class SharedCard3DEngine {
             }
         }
 
+        const cutoutUrl =
+            rarity === 'mythic' ? getMythicHoloCutoutUrl(card.id) : null;
+        const isMythicHolo = Boolean(cutoutUrl);
+
         const canvas = document.createElement('canvas');
         canvas.width = 512;
         canvas.height = 736;
-        drawCardFrontCanvas(canvas, card, null, quantity, isNew);
+        drawCardFrontCanvas(canvas, card, null, quantity, isNew, {
+            mythicPortalBackdrop: isMythicHolo,
+        });
 
         const tex = new THREE.CanvasTexture(canvas);
         tex.colorSpace = THREE.SRGBColorSpace;
@@ -252,10 +259,10 @@ class SharedCard3DEngine {
 
         let holoCanvas: HTMLCanvasElement | undefined;
         let holoTex: THREE.CanvasTexture | undefined;
-        if (rarity === 'mythic') {
+        if (isMythicHolo) {
             holoCanvas = document.createElement('canvas');
             holoCanvas.width = 384;
-            holoCanvas.height = 480;
+            holoCanvas.height = 512;
             holoTex = new THREE.CanvasTexture(holoCanvas);
             holoTex.colorSpace = THREE.SRGBColorSpace;
             holoTex.anisotropy = 4;
@@ -264,31 +271,39 @@ class SharedCard3DEngine {
         const entry = { tex, holoTex, canvas, holoCanvas, loaded: false };
         this.frontTexCache.set(key, entry);
 
-        const primaryUrl = resolveMarvelCardImage(card.id, card.image_url);
-        const backupUrl = MARVEL_IMAGE_BY_ID.get(card.id) || '';
-
-        const loadImg = (url: string, triedBackup = false) => {
-            if (!url) return;
-            const img = new window.Image();
-            img.crossOrigin = 'anonymous';
-            img.onload = () => {
+        if (isMythicHolo && cutoutUrl && holoCanvas && holoTex) {
+            const cImg = new window.Image();
+            cImg.crossOrigin = 'anonymous';
+            cImg.onload = () => {
                 if (!this.frontTexCache.has(key)) return;
-                drawCardFrontCanvas(canvas, card, img, quantity, isNew);
-                tex.needsUpdate = true;
-                if (holoCanvas && holoTex) {
-                    drawMythicHoloCharacterCanvas(holoCanvas, img);
-                    holoTex.needsUpdate = true;
-                }
+                drawMythicHoloCharacterCanvas(holoCanvas, cImg);
+                holoTex.needsUpdate = true;
                 entry.loaded = true;
             };
-            img.onerror = () => {
-                if (!triedBackup && backupUrl && backupUrl !== url) {
-                    loadImg(backupUrl, true);
-                }
+            cImg.src = cutoutUrl;
+        } else {
+            const primaryUrl = resolveMarvelCardImage(card.id, card.image_url);
+            const backupUrl = MARVEL_IMAGE_BY_ID.get(card.id) || '';
+
+            const loadImg = (url: string, triedBackup = false) => {
+                if (!url) return;
+                const img = new window.Image();
+                img.crossOrigin = 'anonymous';
+                img.onload = () => {
+                    if (!this.frontTexCache.has(key)) return;
+                    drawCardFrontCanvas(canvas, card, img, quantity, isNew);
+                    tex.needsUpdate = true;
+                    entry.loaded = true;
+                };
+                img.onerror = () => {
+                    if (!triedBackup && backupUrl && backupUrl !== url) {
+                        loadImg(backupUrl, true);
+                    }
+                };
+                img.src = url;
             };
-            img.src = url;
-        };
-        loadImg(primaryUrl);
+            loadImg(primaryUrl);
+        }
 
         return { frontTex: tex, holoTex };
     }
@@ -388,16 +403,18 @@ class SharedCard3DEngine {
                     this.mythicEchoMesh
                 ) {
                     if (isMythic && holoTex) {
+                        this.camera.position.set(0, 0.14, 6.25);
                         this.mythicHoloGroup.visible = true;
                         this.mythicCharMat.map = holoTex;
                         this.mythicEchoMat.map = holoTex;
                         this.mythicRingMesh.rotation.z =
-                            t * 0.55 + item.phase;
+                            t * 0.4 + item.phase;
                         this.mythicCharMesh.position.z =
-                            0.28 + Math.sin(t * 2.1 + item.phase) * 0.025;
+                            0.34 + Math.sin(t * 2.1 + item.phase) * 0.03;
                         this.mythicEchoMesh.position.x =
-                            Math.sin(t * 3.0 + item.phase) * 0.035;
+                            Math.sin(t * 3.0 + item.phase) * 0.04;
                     } else {
+                        this.camera.position.set(0, 0.02, 5.45);
                         this.mythicHoloGroup.visible = false;
                     }
                 }

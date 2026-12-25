@@ -79,6 +79,10 @@ const nextConfig: NextConfig = {
         headers: STATIC_ASSET_CACHE_HEADERS,
       },
       {
+        source: '/mythic-holo/:path*',
+        headers: STATIC_ASSET_CACHE_HEADERS,
+      },
+      {
         source: '/arena/:path*',
         headers: STATIC_ASSET_CACHE_HEADERS,
       },

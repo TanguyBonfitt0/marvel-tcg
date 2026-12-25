@@ -13,6 +13,7 @@ import {
     createMythicHoloRingTexture,
     drawCardFrontCanvas,
     drawMythicHoloCharacterCanvas,
+    getMythicHoloCutoutUrl,
     IRIDESCENCE_BY_RARITY,
     RARITY_EDGE_COLORS,
 } from '@/components/3d/card3d-textures';
@@ -54,7 +55,9 @@ export function ThreeCardCanvas({
         }
 
         const rarity = normalizeCardRarity(card.rarity, card);
-        const isMythic = rarity === 'mythic';
+        const cutoutUrl =
+            rarity === 'mythic' ? getMythicHoloCutoutUrl(card.id) : null;
+        const isMythicHolo = Boolean(cutoutUrl);
         const edgeHex = RARITY_EDGE_COLORS[rarity];
 
         const width = container.clientWidth || 285;
@@ -72,8 +75,11 @@ export function ThreeCardCanvas({
 
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 100);
-        // Légèrement plus de recul sur Mythique pour laisser la place au jaillissement 3D (Frame-Break)
-        camera.position.set(0, isMythic ? 0.06 : 0, isMythic ? 5.85 : 5.4);
+        camera.position.set(
+            0,
+            isMythicHolo ? 0.14 : 0,
+            isMythicHolo ? 6.35 : 5.4
+        );
 
         const ambient = new THREE.AmbientLight(0xffffff, 1.45);
         scene.add(ambient);
@@ -86,7 +92,6 @@ export function ThreeCardCanvas({
         holoLight.position.set(-2.5, 1.5, 3);
         scene.add(holoLight);
 
-        // Groupe racine de la carte (+ hologramme Mythique)
         const cardGroup = new THREE.Group();
         scene.add(cardGroup);
 
@@ -94,7 +99,9 @@ export function ThreeCardCanvas({
         const frontCanvas = document.createElement('canvas');
         frontCanvas.width = 640;
         frontCanvas.height = 920;
-        drawCardFrontCanvas(frontCanvas, card, null, quantity);
+        drawCardFrontCanvas(frontCanvas, card, null, quantity, false, {
+            mythicPortalBackdrop: isMythicHolo,
+        });
 
         const frontTex = new THREE.CanvasTexture(frontCanvas);
         frontTex.colorSpace = THREE.SRGBColorSpace;
@@ -102,7 +109,7 @@ export function ThreeCardCanvas({
 
         const backTex = createCardBackTexture(rarity);
 
-        // Calques Hologramme 3D exclusifs aux cartes MYTHIQUES
+        // Calques Hologramme 3D Frame-Break exclusifs aux cartes MYTHIQUES
         let holoGroup: THREE.Group | null = null;
         let holoCharCanvas: HTMLCanvasElement | null = null;
         let holoCharTex: THREE.CanvasTexture | null = null;
@@ -114,13 +121,13 @@ export function ThreeCardCanvas({
         const disposableGeoms: THREE.BufferGeometry[] = [];
         const disposableMats: THREE.Material[] = [];
 
-        if (isMythic) {
+        if (isMythicHolo) {
             holoGroup = new THREE.Group();
             cardGroup.add(holoGroup);
 
-            // 1. Anneau d'énergie holographique flottant devant la carte
+            // 1. Halo lumineux doux derrière le personnage
             holoRingTex = createMythicHoloRingTexture();
-            const ringGeom = new THREE.PlaneGeometry(1.95, 1.95);
+            const ringGeom = new THREE.PlaneGeometry(2.2, 2.2);
             const ringMat = new THREE.MeshBasicMaterial({
                 map: holoRingTex,
                 transparent: true,
@@ -129,58 +136,58 @@ export function ThreeCardCanvas({
                 depthWrite: false,
             });
             holoRingMesh = new THREE.Mesh(ringGeom, ringMat);
-            holoRingMesh.position.set(0, 0.28, 0.11);
+            holoRingMesh.position.set(0, 0.35, 0.1);
             holoGroup.add(holoRingMesh);
             disposableGeoms.push(ringGeom);
             disposableMats.push(ringMat);
 
-            // 2. Canvas texture transparente du personnage détouré en hologramme
+            // 2. Canvas texture transparente du personnage détouré
             holoCharCanvas = document.createElement('canvas');
             holoCharCanvas.width = 512;
-            holoCharCanvas.height = 640;
+            holoCharCanvas.height = 680;
             holoCharTex = new THREE.CanvasTexture(holoCharCanvas);
             holoCharTex.colorSpace = THREE.SRGBColorSpace;
             holoCharTex.anisotropy = 4;
 
-            // 3. Écho chromatique lumineux légèrement derrière le personnage
-            const echoGeom = new THREE.PlaneGeometry(1.88, 2.34);
+            // 3. Écho holographique cyan subtil légèrement derrière le personnage
+            const echoGeom = new THREE.PlaneGeometry(2.12, 2.66);
             const echoMat = new THREE.MeshBasicMaterial({
                 map: holoCharTex,
                 color: new THREE.Color('#38bdf8'),
                 transparent: true,
-                opacity: 0.34,
+                opacity: 0.28,
                 blending: THREE.AdditiveBlending,
                 depthWrite: false,
             });
             holoEchoMesh = new THREE.Mesh(echoGeom, echoMat);
-            holoEchoMesh.position.set(0.035, 0.26, 0.19);
+            holoEchoMesh.position.set(0.04, 0.44, 0.23);
             holoGroup.add(holoEchoMesh);
             disposableGeoms.push(echoGeom);
             disposableMats.push(echoMat);
 
-            // 4. Personnage principal en hologramme jaillissant hors du cadre (z = +0.29)
-            const charGeom = new THREE.PlaneGeometry(1.92, 2.38);
+            // 4. Personnage principal en hologramme jaillissant AU-DESSUS du bord de la carte (Frame-Break!)
+            const charGeom = new THREE.PlaneGeometry(2.15, 2.7);
             const charMat = new THREE.MeshBasicMaterial({
                 map: holoCharTex,
                 transparent: true,
-                opacity: 0.96,
+                opacity: 0.98,
                 depthWrite: false,
             });
             holoCharMesh = new THREE.Mesh(charGeom, charMat);
-            holoCharMesh.position.set(0, 0.28, 0.29);
+            holoCharMesh.position.set(0, 0.46, 0.35);
             holoGroup.add(holoCharMesh);
             disposableGeoms.push(charGeom);
             disposableMats.push(charMat);
 
-            // 5. Particules d'énergie 3D flottant devant la carte
-            const particleCount = 28;
+            // 5. Particules d'énergie 3D en orbite autour du personnage
+            const particleCount = 26;
             const positions = new Float32Array(particleCount * 3);
             for (let i = 0; i < particleCount; i++) {
                 const angle = (i / particleCount) * Math.PI * 2;
-                const radius = 0.65 + (i % 5) * 0.14;
+                const radius = 0.72 + (i % 5) * 0.14;
                 positions[i * 3] = Math.cos(angle) * radius;
-                positions[i * 3 + 1] = ((i % 7) - 3) * 0.38 + 0.15;
-                positions[i * 3 + 2] = 0.14 + (i % 4) * 0.08;
+                positions[i * 3 + 1] = ((i % 7) - 3) * 0.42 + 0.32;
+                positions[i * 3 + 2] = 0.16 + (i % 4) * 0.09;
             }
             const partGeom = new THREE.BufferGeometry();
             partGeom.setAttribute(
@@ -201,32 +208,39 @@ export function ThreeCardCanvas({
             disposableMats.push(partMat);
         }
 
-        // Chargement CORS-safe de l'image de la carte (+ mise à jour de l'hologramme Mythique)
+        // Chargement des textures (détourage transparent pour Mythique, artwork normal pour les autres)
         let disposed = false;
-        const primaryUrl = resolveMarvelCardImage(card.id, card.image_url);
-        const backupUrl = MARVEL_IMAGE_BY_ID.get(card.id) || '';
+        if (isMythicHolo && cutoutUrl && holoCharCanvas && holoCharTex) {
+            const cImg = new window.Image();
+            cImg.crossOrigin = 'anonymous';
+            cImg.onload = () => {
+                if (disposed || !holoCharCanvas || !holoCharTex) return;
+                drawMythicHoloCharacterCanvas(holoCharCanvas, cImg);
+                holoCharTex.needsUpdate = true;
+            };
+            cImg.src = cutoutUrl;
+        } else {
+            const primaryUrl = resolveMarvelCardImage(card.id, card.image_url);
+            const backupUrl = MARVEL_IMAGE_BY_ID.get(card.id) || '';
 
-        const loadCardArt = (url: string, triedBackup = false) => {
-            if (!url || disposed) return;
-            const img = new window.Image();
-            img.crossOrigin = 'anonymous';
-            img.onload = () => {
-                if (disposed) return;
-                drawCardFrontCanvas(frontCanvas, card, img, quantity);
-                frontTex.needsUpdate = true;
-                if (isMythic && holoCharCanvas && holoCharTex) {
-                    drawMythicHoloCharacterCanvas(holoCharCanvas, img);
-                    holoCharTex.needsUpdate = true;
-                }
+            const loadCardArt = (url: string, triedBackup = false) => {
+                if (!url || disposed) return;
+                const img = new window.Image();
+                img.crossOrigin = 'anonymous';
+                img.onload = () => {
+                    if (disposed) return;
+                    drawCardFrontCanvas(frontCanvas, card, img, quantity);
+                    frontTex.needsUpdate = true;
+                };
+                img.onerror = () => {
+                    if (!triedBackup && backupUrl && backupUrl !== url) {
+                        loadCardArt(backupUrl, true);
+                    }
+                };
+                img.src = url;
             };
-            img.onerror = () => {
-                if (!triedBackup && backupUrl && backupUrl !== url) {
-                    loadCardArt(backupUrl, true);
-                }
-            };
-            img.src = url;
-        };
-        loadCardArt(primaryUrl);
+            loadCardArt(primaryUrl);
+        }
 
         const edgeMat = new THREE.MeshPhysicalMaterial({
             color: new THREE.Color(edgeHex),
@@ -324,7 +338,9 @@ export function ThreeCardCanvas({
             const flipOffset = flippedRef.current ? Math.PI : 0;
 
             const targetY =
-                flipOffset + userRotY + Math.sin(t * 1.0) * (isMythic ? 0.18 : 0.1);
+                flipOffset +
+                userRotY +
+                Math.sin(t * 1.0) * (isMythicHolo ? 0.18 : 0.1);
             const targetX = userRotX + Math.cos(t * 0.85) * 0.045;
 
             curRotY += (targetY - curRotY) * 0.12;
@@ -341,16 +357,18 @@ export function ThreeCardCanvas({
 
                 if (facingFront) {
                     if (holoRingMesh) {
-                        holoRingMesh.rotation.z = t * 0.55;
+                        holoRingMesh.rotation.z = t * 0.4;
                         const s = 1 + Math.sin(t * 2.1) * 0.035;
                         holoRingMesh.scale.set(s, s, 1);
                     }
                     if (holoCharMesh) {
-                        holoCharMesh.position.z = 0.29 + Math.sin(t * 2.2) * 0.025;
+                        holoCharMesh.position.z =
+                            0.35 + Math.sin(t * 2.2) * 0.03;
                     }
                     if (holoEchoMesh) {
-                        holoEchoMesh.position.x = Math.sin(t * 3.1) * 0.04;
-                        holoEchoMesh.position.z = 0.19 + Math.cos(t * 2.2) * 0.02;
+                        holoEchoMesh.position.x = Math.sin(t * 3.1) * 0.045;
+                        holoEchoMesh.position.z =
+                            0.23 + Math.cos(t * 2.2) * 0.02;
                     }
                     if (holoParticles) {
                         holoParticles.rotation.z = -t * 0.35;
