@@ -1,12 +1,21 @@
 'use client';
 
-import React from 'react';
+import React, { useCallback, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { AnimatePresence, motion } from 'framer-motion';
 import { normalizeCardRarity } from '@/lib/marvel-catalog';
 import { MarvelCard as MarvelCardType } from '@/types/tcg';
 import { MarvelCard, CARD_RARITY_THEME, computeCardOvr } from '@/components/cards/MarvelCard';
 import { RECYCLE_VALUES } from '@/services/tcg-config';
-import { Coins, Recycle, Shield, X } from 'lucide-react';
+import { Box, Coins, Layers, Recycle, Shield, X } from 'lucide-react';
+
+const ThreeCardCanvas = dynamic(
+    () =>
+        import('@/components/3d/ThreeCardCanvas').then(
+            (m) => m.ThreeCardCanvas
+        ),
+    { ssr: false }
+);
 
 interface CardDetailModalProps {
     card: MarvelCardType | null;
@@ -23,6 +32,14 @@ export function CardDetailModal({
     onRecycleOne,
     recycling = false,
 }: CardDetailModalProps) {
+    const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
+    const [webglBroken, setWebglBroken] = useState(false);
+
+    const handleFallback = useCallback(() => {
+        setWebglBroken(true);
+        setViewMode('2d');
+    }, []);
+
     if (!card) return null;
 
     const rarity = normalizeCardRarity(card.rarity, card);
@@ -39,6 +56,8 @@ export function CardDetailModal({
         { label: 'Maîtrise du Combat', code: 'CMB', value: card.combat },
     ];
 
+    const showThreeD = viewMode === '3d' && !webglBroken;
+
     return (
         <AnimatePresence>
             <motion.div
@@ -53,23 +72,68 @@ export function CardDetailModal({
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.94, y: 12 }}
                     onClick={(e) => e.stopPropagation()}
-                    className="relative max-h-[90dvh] overflow-y-auto md:max-h-none md:overflow-hidden w-full max-w-3xl rounded-2xl border border-white/15 surface-vault p-4 sm:p-6 md:p-8"
+                    className="relative max-h-[90dvh] overflow-y-auto md:max-h-none md:overflow-hidden w-full max-w-3xl rounded-2xl surface-comic-panel p-4 sm:p-6 md:p-8"
                 >
                     <button
                         type="button"
                         onClick={onClose}
                         aria-label="Fermer l'inspecteur"
-                        className="absolute right-3 top-3 md:right-4 md:top-4 z-20 rounded-lg border border-white/10 bg-white/[0.06] hover:bg-white/[0.14] p-2 text-zinc-300 hover:text-white transition cursor-pointer"
+                        className="absolute right-3 top-3 md:right-4 md:top-4 z-20 rounded-lg border-2 border-black bg-zinc-900 hover:bg-[#ec1d24] p-2 text-zinc-200 hover:text-white shadow-[2px_2px_0_#000] transition cursor-pointer"
                     >
                         <X className="w-4 h-4" />
                     </button>
 
-                    <div className="grid grid-cols-1 md:grid-cols-[270px_1fr] gap-5 md:gap-7 items-center">
-                        {/* Carte Interactive 3D Grand Format */}
-                        <div className="mx-auto w-full max-w-[215px] md:max-w-[270px]">
-                            <MarvelCard card={card} quantity={quantity > 0 ? quantity : undefined} />
-                            <p className="mt-2.5 text-center font-mono text-[10px] uppercase tracking-widest text-zinc-500">
-                                Survoler la carte pour inspecter le foil 3D
+                    <div className="grid grid-cols-1 md:grid-cols-[290px_1fr] gap-5 md:gap-7 items-center">
+                        {/* Carte Interactive 3D Three.js ou Foil HD */}
+                        <div className="mx-auto flex w-full max-w-[290px] flex-col items-center">
+                            {!webglBroken && (
+                                <div className="mb-2 inline-flex rounded-full border-2 border-black bg-black/80 p-0.5 shadow-[2px_2px_0_#000]">
+                                    <button
+                                        type="button"
+                                        onClick={() => setViewMode('3d')}
+                                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider transition cursor-pointer ${
+                                            showThreeD
+                                                ? 'bg-[#ec1d24] text-white'
+                                                : 'text-zinc-400 hover:text-white'
+                                        }`}
+                                    >
+                                        <Box className="w-3 h-3" />
+                                        3D WebGL
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setViewMode('2d')}
+                                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider transition cursor-pointer ${
+                                            !showThreeD
+                                                ? 'bg-[#ec1d24] text-white'
+                                                : 'text-zinc-400 hover:text-white'
+                                        }`}
+                                    >
+                                        <Layers className="w-3 h-3" />
+                                        Carte HD
+                                    </button>
+                                </div>
+                            )}
+
+                            {showThreeD ? (
+                                <ThreeCardCanvas
+                                    card={card}
+                                    quantity={quantity > 0 ? quantity : undefined}
+                                    onFallback={handleFallback}
+                                />
+                            ) : (
+                                <div className="w-full max-w-[240px] md:max-w-[265px]">
+                                    <MarvelCard
+                                        card={card}
+                                        quantity={quantity > 0 ? quantity : undefined}
+                                    />
+                                </div>
+                            )}
+
+                            <p className="mt-2 text-center font-mono text-[10px] uppercase tracking-widest text-zinc-500">
+                                {showThreeD
+                                    ? 'Glisse pour faire pivoter la carte à 360°'
+                                    : 'Survole la carte pour inspecter le foil'}
                             </p>
                         </div>
 

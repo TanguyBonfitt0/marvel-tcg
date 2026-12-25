@@ -1,12 +1,12 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { Navbar } from '@/components/ui/Navbar';
 import { MarvelCard, computeCardOvr } from '@/components/cards/MarvelCard';
-import { CardDetailModal } from '@/components/cards/CardDetailModal';
 import { remapDuplicateCardId } from '@/lib/legacy-card-map';
 import {
     MARVEL_CATALOG,
@@ -32,7 +32,22 @@ import {
     saveDemoShowcases,
 } from '@/lib/showcases-config';
 import { ShowcaseLayoutDisplay } from '@/components/showcases/ShowcaseLayoutDisplay';
-import { ShowcaseStudioModal } from '@/components/showcases/ShowcaseStudioModal';
+
+const CardDetailModal = dynamic(
+    () =>
+        import('@/components/cards/CardDetailModal').then(
+            (m) => m.CardDetailModal
+        ),
+    { ssr: false }
+);
+
+const ShowcaseStudioModal = dynamic(
+    () =>
+        import('@/components/showcases/ShowcaseStudioModal').then(
+            (m) => m.ShowcaseStudioModal
+        ),
+    { ssr: false }
+);
 import {
     AlertCircle,
     ArrowLeftRight,

@@ -372,7 +372,11 @@ function PackOpeningCeremonyInner({
 
     const highestRarity: CardRarity = useMemo(() => {
         if (!cards.length) {
-            return packType === 'elite' ? 'legendary' : 'rare';
+            return packType === 'cosmic'
+                ? 'mythic'
+                : packType === 'elite'
+                  ? 'legendary'
+                  : 'rare';
         }
         return cards.reduce<CardRarity>((best, item) => {
             return RARITY_METADATA[item.card.rarity].rank >

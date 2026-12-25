@@ -1,0 +1,395 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { getCatalogCardsCached } from '@/lib/client-cache';
+import { remapDuplicateCardId } from '@/lib/legacy-card-map';
+import {
+    MARVEL_CATALOG,
+    MARVEL_CATALOG_COUNT,
+    normalizeMarvelCard,
+} from '@/lib/marvel-catalog';
+import {
+    consumeFreePackCharge,
+    drawCardsFromPool,
+    getFreePackStackState,
+    PACK_DEFINITIONS,
+} from '@/services/tcg-config';
+import {
+    MarvelCard as MarvelCardType,
+    OpenedCardResult,
+    PackType,
+    PlayerProfile,
+} from '@/types/tcg';
+
+export function useBoosterShop() {
+    const router = useRouter();
+    const supabaseReady = isSupabaseConfigured();
+
+    const [profile, setProfile] = useState<PlayerProfile | null>(null);
+    const [liveCatalogCards, setLiveCatalogCards] = useState<MarvelCardType[]>(
+        () => MARVEL_CATALOG
+    );
+    const [totalCatalogCount, setTotalCatalogCount] = useState<number>(() =>
+        supabaseReady ? 0 : MARVEL_CATALOG_COUNT
+    );
+    const [ownedUniqueCount, setOwnedUniqueCount] = useState<number>(0);
+    const [loadingInit, setLoadingInit] = useState<boolean>(supabaseReady);
+
+    const [openingPack, setOpeningPack] = useState<PackType | null>(null);
+    const [ceremonyPack, setCeremonyPack] = useState<PackType | null>(null);
+    const [ceremonyPackCount, setCeremonyPackCount] = useState<number>(1);
+    const [ceremonyDemo, setCeremonyDemo] = useState(false);
+    const [ceremonySession, setCeremonySession] = useState(0);
+    const [isCeremonyOpen, setIsCeremonyOpen] = useState(false);
+
+    const [openedCards, setOpenedCards] = useState<OpenedCardResult[]>([]);
+    const [inspectedCard, setInspectedCard] = useState<{
+        card: MarvelCardType;
+        quantity: number;
+    } | null>(null);
+    const [bannerMsg, setBannerMsg] = useState<{
+        type: 'error' | 'info';
+        text: string;
+    } | null>(null);
+    const [nowMs, setNowMs] = useState<number>(() => Date.now());
+    const [demoLastFreePack, setDemoLastFreePack] = useState<string | null>(
+        null
+    );
+
+    const activeLastFreePack = profile
+        ? profile.last_free_pack
+        : demoLastFreePack;
+    const freeStackState = getFreePackStackState(activeLastFreePack, nowMs);
+
+    useEffect(() => {
+        if (!supabaseReady) return;
+        let cancelled = false;
+        const supabase = createClient();
+
+        async function fetchInitial() {
+            try {
+                const [cachedCatalog, authResult] = await Promise.all([
+                    getCatalogCardsCached(),
+                    supabase.auth.getUser(),
+                ]);
+
+                let loadedCards: MarvelCardType[] = cachedCatalog ?? [];
+                const user = authResult.data?.user ?? null;
+
+                const userBundlePromise = user
+                    ? Promise.all([
+                          supabase
+                              .from('profiles')
+                              .select('*')
+                              .eq('id', user.id)
+                              .single(),
+                          supabase
+                              .from('user_cards')
+                              .select('card_id')
+                              .eq('user_id', user.id)
+                              .gt('quantity', 0)
+                              .range(0, 4999),
+                      ])
+                    : null;
+
+                if (loadedCards.length === 0) {
+                    const { data: directCards } = await supabase
+                        .from('cards')
+                        .select('*')
+                        .order('id', { ascending: true })
+                        .range(0, 4999);
+
+                    if (directCards && directCards.length > 0) {
+                        loadedCards = (directCards as MarvelCardType[]).map(
+                            (c) => normalizeMarvelCard(c)
+                        );
+                    } else {
+                        await fetch('/api/sync-catalog', {
+                            method: 'POST',
+                        }).catch(() => undefined);
+                    }
+                }
+
+                if (cancelled) return;
+
+                if (loadedCards.length > 0) {
+                    setLiveCatalogCards(loadedCards);
+                    setTotalCatalogCount(loadedCards.length);
+                } else {
+                    setTotalCatalogCount(MARVEL_CATALOG_COUNT);
+                }
+
+                const validCardIds = new Set(
+                    (loadedCards.length > 0 ? loadedCards : MARVEL_CATALOG).map(
+                        (c) => c.id
+                    )
+                );
+
+                if (!user || !userBundlePromise) {
+                    setProfile(null);
+                    setOwnedUniqueCount(0);
+                    return;
+                }
+
+                const [{ data: prof }, { data: ownedRows }] =
+                    await userBundlePromise;
+
+                if (cancelled) return;
+                if (prof) setProfile(prof as PlayerProfile);
+
+                const uniqueIds = new Set<number>();
+                for (const r of ownedRows || []) {
+                    const resolvedId = remapDuplicateCardId(
+                        r.card_id,
+                        validCardIds
+                    );
+                    if (validCardIds.has(resolvedId)) {
+                        uniqueIds.add(resolvedId);
+                    }
+                }
+                setOwnedUniqueCount(uniqueIds.size);
+            } catch {
+                // Mode hors-ligne gracieux si variables Supabase absentes
+            } finally {
+                if (!cancelled) setLoadingInit(false);
+            }
+        }
+
+        void fetchInitial();
+        return () => {
+            cancelled = true;
+        };
+    }, [supabaseReady]);
+
+    const ceremonySessionRef = useRef(0);
+
+    const handleOpenPack = useCallback(
+        (packType: PackType, packCount: number = 1) => {
+            setBannerMsg(null);
+
+            if (!profile) {
+                router.push('/login');
+                return;
+            }
+
+            const safeCount = packType === 'free' ? packCount : 1;
+            const latestFreeStack = getFreePackStackState(
+                activeLastFreePack,
+                Date.now()
+            );
+            setNowMs(Date.now());
+
+            if (packType === 'free' && latestFreeStack.available < safeCount) {
+                setBannerMsg({
+                    type: 'error',
+                    text:
+                        latestFreeStack.available <= 0
+                            ? `Réserve S.H.I.E.L.D. vide (0/${latestFreeStack.maxStack}).`
+                            : `Réserve S.H.I.E.L.D. insuffisante pour ouvrir ×${safeCount} (${latestFreeStack.available}/${latestFreeStack.maxStack} disponible(s)).`,
+                });
+                return;
+            }
+
+            if (
+                packType !== 'free' &&
+                profile.credits < PACK_DEFINITIONS[packType].cost
+            ) {
+                setBannerMsg({
+                    type: 'error',
+                    text: 'Crédits S.H.I.E.L.D. insuffisants.',
+                });
+                return;
+            }
+
+            const nextSession = ceremonySessionRef.current + 1;
+            ceremonySessionRef.current = nextSession;
+            setOpeningPack(null);
+            setCeremonyPack(packType);
+            setCeremonyPackCount(safeCount);
+            setCeremonyDemo(false);
+            setCeremonySession(nextSession);
+            setOpenedCards([]);
+            setIsCeremonyOpen(true);
+        },
+        [activeLastFreePack, profile, router]
+    );
+
+    const handleDemoOpen = useCallback(
+        (packType: PackType, packCount: number = 1) => {
+            setBannerMsg(null);
+            const safeCount = packType === 'free' ? packCount : 1;
+            const latestFreeStack = getFreePackStackState(
+                activeLastFreePack,
+                Date.now()
+            );
+            setNowMs(Date.now());
+
+            if (packType === 'free' && latestFreeStack.available < safeCount) {
+                return;
+            }
+
+            const nextSession = ceremonySessionRef.current + 1;
+            ceremonySessionRef.current = nextSession;
+            setOpeningPack(null);
+            setCeremonyPack(packType);
+            setCeremonyPackCount(safeCount);
+            setCeremonyDemo(true);
+            setCeremonySession(nextSession);
+            setOpenedCards([]);
+            setIsCeremonyOpen(true);
+        },
+        [activeLastFreePack]
+    );
+
+    const handleConfirmTearPack = useCallback(async () => {
+        if (!ceremonyPack) return;
+        const packType = ceremonyPack;
+        const safeCount = packType === 'free' ? ceremonyPackCount : 1;
+        const sessionId = ceremonySessionRef.current;
+
+        if (ceremonyDemo) {
+            if (packType === 'free') {
+                const consumed = consumeFreePackCharge(
+                    demoLastFreePack,
+                    Date.now(),
+                    safeCount
+                );
+                if (!consumed) {
+                    if (ceremonySessionRef.current === sessionId) {
+                        setIsCeremonyOpen(false);
+                    }
+                    return;
+                }
+                setDemoLastFreePack(consumed.nextLastFreePackIso);
+                setNowMs(Date.now());
+            }
+            const def = PACK_DEFINITIONS[packType];
+            const pool =
+                liveCatalogCards.length > 0 ? liveCatalogCards : MARVEL_CATALOG;
+            const simulated = drawCardsFromPool(pool, def, safeCount).map(
+                (card) => ({
+                    card,
+                    quantity: 1,
+                    isNew: true,
+                })
+            );
+            if (ceremonySessionRef.current === sessionId) {
+                setOpenedCards(simulated);
+            }
+            return;
+        }
+
+        if (!profile) {
+            if (ceremonySessionRef.current === sessionId) {
+                setIsCeremonyOpen(false);
+            }
+            router.push('/login');
+            return;
+        }
+
+        setOpeningPack(packType);
+
+        try {
+            const res = await fetch('/api/open-pack', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ packType, packCount: safeCount }),
+            });
+
+            const data = await res.json();
+            if (!res.ok) {
+                if (ceremonySessionRef.current === sessionId) {
+                    setIsCeremonyOpen(false);
+                }
+                setBannerMsg({
+                    type: 'error',
+                    text: data.error || 'Impossible d’ouvrir le booster.',
+                });
+                return;
+            }
+
+            const pulled = (data.cards as OpenedCardResult[]).map((entry) => ({
+                ...entry,
+                card: normalizeMarvelCard(entry.card),
+            }));
+            if (ceremonySessionRef.current === sessionId) {
+                setOpenedCards(pulled);
+            }
+
+            setProfile((prev) =>
+                prev
+                    ? {
+                          ...prev,
+                          credits: data.credits,
+                          last_free_pack: data.lastFreePack,
+                      }
+                    : prev
+            );
+            setNowMs(Date.now());
+
+            const newlyUnlocked = pulled.filter((c) => c.isNew).length;
+            if (newlyUnlocked > 0) {
+                setOwnedUniqueCount((prev) => prev + newlyUnlocked);
+            }
+        } catch {
+            if (ceremonySessionRef.current === sessionId) {
+                setIsCeremonyOpen(false);
+            }
+            setBannerMsg({
+                type: 'error',
+                text: 'Erreur réseau lors de l’ouverture du booster.',
+            });
+        } finally {
+            setOpeningPack(null);
+        }
+    }, [
+        ceremonyDemo,
+        ceremonyPack,
+        ceremonyPackCount,
+        demoLastFreePack,
+        liveCatalogCards,
+        profile,
+        router,
+    ]);
+
+    const closeCeremony = useCallback(() => {
+        ceremonySessionRef.current += 1;
+        setIsCeremonyOpen(false);
+        setOpeningPack(null);
+    }, []);
+
+    const completionPct =
+        totalCatalogCount > 0
+            ? Math.min(
+                  100,
+                  Math.round((ownedUniqueCount / totalCatalogCount) * 100)
+              )
+            : 0;
+
+    return {
+        profile,
+        totalCatalogCount,
+        ownedUniqueCount,
+        completionPct,
+        loadingInit,
+        openingPack,
+        ceremonyPack,
+        ceremonyPackCount,
+        ceremonyDemo,
+        ceremonySession,
+        isCeremonyOpen,
+        openedCards,
+        setOpenedCards,
+        inspectedCard,
+        setInspectedCard,
+        bannerMsg,
+        activeLastFreePack,
+        freeStackState,
+        handleOpenPack,
+        handleDemoOpen,
+        handleConfirmTearPack,
+        closeCeremony,
+    };
+}
