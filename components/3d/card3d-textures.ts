@@ -41,12 +41,24 @@ function computeOvrLocal(card: MarvelCardType): number {
     );
 }
 
+export const MYTHIC_HOLO_CUTOUT_IDS = new Set([
+    36, 120, 180, 256, 260, 265, 326, 335, 388, 389, 397, 398, 405, 414, 415,
+    416, 419, 420, 438, 439,
+]);
+
+export function getMythicHoloCutoutUrl(cardId: number): string | null {
+    return MYTHIC_HOLO_CUTOUT_IDS.has(cardId)
+        ? `/mythic-holo/${cardId}.webp?v=5`
+        : null;
+}
+
 export function drawCardFrontCanvas(
     canvas: HTMLCanvasElement,
     card: MarvelCardType,
     artImg: HTMLImageElement | null,
     quantity?: number,
-    isNew?: boolean
+    isNew?: boolean,
+    options?: { mythicPortalBackdrop?: boolean }
 ) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -58,6 +70,8 @@ export function drawCardFrontCanvas(
     const edgeColor = RARITY_EDGE_COLORS[rarity];
     const ovr = computeOvrLocal(card);
     const serial = `#${String(card.id).padStart(3, '0')}`;
+    const usePortalBackdrop =
+        rarity === 'mythic' && Boolean(options?.mythicPortalBackdrop);
 
     const frameGrad = ctx.createLinearGradient(0, 0, w, h);
     if (rarity === 'mythic') {
@@ -118,7 +132,32 @@ export function drawCardFrontCanvas(
             sh = artImg.naturalWidth / boxRatio;
             sy = 0;
         }
+
+        ctx.save();
+        if (usePortalBackdrop) {
+            // Garde l'illustration d'origine en arrière-plan avec un léger effet de profondeur
+            // pour accentuer la sortie en 3D du personnage au premier plan
+            ctx.filter = 'blur(2.5px) brightness(0.72) saturate(1.15)';
+        }
         ctx.drawImage(artImg, sx, sy, sw, sh, ix, iy, iw, ih);
+        ctx.restore();
+    }
+
+    if (usePortalBackdrop) {
+        // Légère trame comics & lueur radiale pour l'effet portail derrière l'hologramme
+        const portalOverlay = ctx.createRadialGradient(
+            ix + iw * 0.5,
+            iy + ih * 0.4,
+            24,
+            ix + iw * 0.5,
+            iy + ih * 0.4,
+            ih * 0.62
+        );
+        portalOverlay.addColorStop(0, 'rgba(250, 204, 21, 0.14)');
+        portalOverlay.addColorStop(0.55, 'rgba(236, 29, 36, 0.12)');
+        portalOverlay.addColorStop(1, 'rgba(6, 7, 13, 0.52)');
+        ctx.fillStyle = portalOverlay;
+        ctx.fillRect(ix, iy, iw, ih);
     }
 
     const botGrad = ctx.createLinearGradient(0, iy + ih * 0.48, 0, iy + ih);
@@ -349,5 +388,146 @@ export function createCardBackTexture(rarity: CardRarity): THREE.CanvasTexture {
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
+    return tex;
+}
+
+/**
+ * Dessine le détourage transparent haute précision du personnage Mythique
+ * avec de fines scanlines holographiques (sans masque ovale ni coupure).
+ */
+export function drawMythicHoloCharacterCanvas(
+    canvas: HTMLCanvasElement,
+    cutoutImg: HTMLImageElement | null
+) {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    if (!cutoutImg || cutoutImg.naturalWidth <= 0) return;
+
+    // Ajustement "contain" centré en bas pour préserver toute la silhouette détourée
+    const imgRatio = cutoutImg.naturalWidth / cutoutImg.naturalHeight;
+    const boxRatio = w / h;
+    let dw = w;
+    let dh = h;
+    if (imgRatio > boxRatio) {
+        dh = w / imgRatio;
+    } else {
+        dw = h * imgRatio;
+    }
+    const dx = (w - dw) / 2;
+    const dy = (h - dh) / 2;
+
+    ctx.save();
+    ctx.drawImage(cutoutImg, dx, dy, dw, dh);
+
+    // Légères scanlines holographiques uniquement sur les pixels du personnage
+    ctx.globalCompositeOperation = 'source-atop';
+    const sheen = ctx.createLinearGradient(0, 0, w, h);
+    sheen.addColorStop(0, 'rgba(250, 204, 21, 0.12)');
+    sheen.addColorStop(0.5, 'rgba(56, 189, 248, 0.08)');
+    sheen.addColorStop(1, 'rgba(236, 29, 36, 0.14)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+    for (let y = 0; y < h; y += 5) {
+        ctx.fillRect(0, y, w, 1);
+    }
+    ctx.restore();
+}
+
+/**
+ * Crée un faisceau lumineux holographique doux qui jaillit depuis le centre de la carte derrière le personnage.
+ */
+export function createMythicHoloRingTexture(): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+        const cx = 128;
+        const cy = 128;
+
+        const glow = ctx.createRadialGradient(cx, cy, 8, cx, cy, 124);
+        glow.addColorStop(0, 'rgba(254, 240, 138, 0.52)');
+        glow.addColorStop(0.4, 'rgba(236, 29, 36, 0.28)');
+        glow.addColorStop(0.75, 'rgba(56, 189, 248, 0.14)');
+        glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, 256, 256);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+}
+
+/**
+ * Crée une texture holographique prismatique légère et transparente (seamless)
+ * qui glisse doucement sur la face des cartes Mythiques selon l'inclinaison.
+ */
+export function createMythicHoloShimmerTexture(): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 360;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        // Bande prismatique diagonale douce (répétable sans coupure)
+        const grad = ctx.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0.0, 'rgba(255, 255, 255, 0)');
+        grad.addColorStop(0.24, 'rgba(250, 204, 21, 0.24)');
+        grad.addColorStop(0.4, 'rgba(56, 189, 248, 0.28)');
+        grad.addColorStop(0.54, 'rgba(255, 255, 255, 0.34)');
+        grad.addColorStop(0.68, 'rgba(232, 121, 249, 0.24)');
+        grad.addColorStop(0.82, 'rgba(236, 29, 36, 0.20)');
+        grad.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Fins reflets diagonaux discrets
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.lineWidth = 1.5;
+        for (let i = -h; i < w + h; i += 28) {
+            ctx.beginPath();
+            ctx.moveTo(i, 0);
+            ctx.lineTo(i + h * 0.65, h);
+            ctx.stroke();
+        }
+
+        // Micro-étincelles holographiques subtiles
+        const sparks = [
+            [42, 64, 2.2],
+            [188, 92, 1.8],
+            [118, 152, 2.5],
+            [216, 218, 2.0],
+            [68, 268, 2.2],
+            [156, 312, 1.8],
+            [28, 184, 1.6],
+            [202, 42, 1.7],
+        ];
+        for (const [sx, sy, r] of sparks) {
+            const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, r * 4.5);
+            sg.addColorStop(0, 'rgba(255, 255, 255, 0.72)');
+            sg.addColorStop(0.4, 'rgba(254, 240, 138, 0.28)');
+            sg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            ctx.fillStyle = sg;
+            ctx.beginPath();
+            ctx.arc(sx, sy, r * 4.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
     return tex;
 }

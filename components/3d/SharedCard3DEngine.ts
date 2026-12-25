@@ -9,7 +9,11 @@ import {
 } from '@/lib/marvel-catalog';
 import {
     createCardBackTexture,
+    createMythicHoloRingTexture,
+    createMythicHoloShimmerTexture,
     drawCardFrontCanvas,
+    drawMythicHoloCharacterCanvas,
+    getMythicHoloCutoutUrl,
     IRIDESCENCE_BY_RARITY,
     RARITY_EDGE_COLORS,
 } from '@/components/3d/card3d-textures';
@@ -37,22 +41,40 @@ class SharedCard3DEngine {
     private renderer: THREE.WebGLRenderer | null = null;
     private scene: THREE.Scene | null = null;
     private camera: THREE.PerspectiveCamera | null = null;
-    private mesh: THREE.Mesh | null = null;
+    private cardGroup: THREE.Group | null = null;
     private keyLight: THREE.DirectionalLight | null = null;
     private holoLight: THREE.PointLight | null = null;
     private edgeMat: THREE.MeshPhysicalMaterial | null = null;
     private frontMat: THREE.MeshPhysicalMaterial | null = null;
     private backMat: THREE.MeshPhysicalMaterial | null = null;
+
+    // Calques hologramme 3D partagés pour les cartes Mythiques
+    private mythicHoloGroup: THREE.Group | null = null;
+    private mythicShimmerTex: THREE.CanvasTexture | null = null;
+    private mythicShimmerMat: THREE.MeshBasicMaterial | null = null;
+    private mythicRingMesh: THREE.Mesh | null = null;
+    private mythicCharMat: THREE.MeshBasicMaterial | null = null;
+    private mythicEchoMat: THREE.MeshBasicMaterial | null = null;
+    private mythicCharMesh: THREE.Mesh | null = null;
+    private mythicEchoMesh: THREE.Mesh | null = null;
+
     private backTexCache = new Map<CardRarity, THREE.CanvasTexture>();
     private frontTexCache = new Map<
         string,
-        { tex: THREE.CanvasTexture; canvas: HTMLCanvasElement; loaded: boolean }
+        {
+            tex: THREE.CanvasTexture;
+            holoTex?: THREE.CanvasTexture;
+            canvas: HTMLCanvasElement;
+            holoCanvas?: HTMLCanvasElement;
+            loaded: boolean;
+        }
     >();
     private items = new Map<string, Card3DRegistration>();
     private rafId: number | null = null;
     private clock = new THREE.Clock();
     private initialized = false;
     private failed = false;
+    private lastIdleRenderAt = 0;
 
     private ensureInit(): boolean {
         if (this.initialized) return true;
@@ -76,7 +98,7 @@ class SharedCard3DEngine {
                 0.1,
                 100
             );
-            camera.position.set(0, 0, 5.25);
+            camera.position.set(0, 0.04, 5.55);
 
             scene.add(new THREE.AmbientLight(0xffffff, 1.45));
 
@@ -87,6 +109,9 @@ class SharedCard3DEngine {
             const holoLight = new THREE.PointLight(0xffffff, 2.3, 12);
             holoLight.position.set(-2.2, 1.4, 3.0);
             scene.add(holoLight);
+
+            const cardGroup = new THREE.Group();
+            scene.add(cardGroup);
 
             const edgeMat = new THREE.MeshPhysicalMaterial({
                 color: 0xffffff,
@@ -117,17 +142,85 @@ class SharedCard3DEngine {
                 frontMat,
                 backMat,
             ]);
-            scene.add(mesh);
+            cardGroup.add(mesh);
+
+            // Groupe Hologramme 3D Frame-Break exclusif aux cartes Mythiques
+            const mythicHoloGroup = new THREE.Group();
+            mythicHoloGroup.visible = false;
+            cardGroup.add(mythicHoloGroup);
+
+            const mythicShimmerTex = createMythicHoloShimmerTexture();
+            const mythicShimmerMat = new THREE.MeshBasicMaterial({
+                map: mythicShimmerTex,
+                transparent: true,
+                opacity: 0.22,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+            });
+            const mythicShimmerMesh = new THREE.Mesh(
+                new THREE.PlaneGeometry(1.96, 2.86),
+                mythicShimmerMat
+            );
+            mythicShimmerMesh.position.set(0, 0, 0.044);
+            mythicHoloGroup.add(mythicShimmerMesh);
+
+            const ringTex = createMythicHoloRingTexture();
+            const mythicRingMesh = new THREE.Mesh(
+                new THREE.PlaneGeometry(2.2, 2.2),
+                new THREE.MeshBasicMaterial({
+                    map: ringTex,
+                    transparent: true,
+                    opacity: 0.7,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false,
+                })
+            );
+            mythicRingMesh.position.set(0, 0.35, 0.1);
+            mythicHoloGroup.add(mythicRingMesh);
+
+            const mythicEchoMat = new THREE.MeshBasicMaterial({
+                color: new THREE.Color('#38bdf8'),
+                transparent: true,
+                opacity: 0.28,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+            });
+            const mythicEchoMesh = new THREE.Mesh(
+                new THREE.PlaneGeometry(2.1, 2.64),
+                mythicEchoMat
+            );
+            mythicEchoMesh.position.set(0.04, 0.44, 0.23);
+            mythicHoloGroup.add(mythicEchoMesh);
+
+            const mythicCharMat = new THREE.MeshBasicMaterial({
+                transparent: true,
+                opacity: 0.98,
+                depthWrite: false,
+            });
+            const mythicCharMesh = new THREE.Mesh(
+                new THREE.PlaneGeometry(2.14, 2.68),
+                mythicCharMat
+            );
+            mythicCharMesh.position.set(0, 0.46, 0.34);
+            mythicHoloGroup.add(mythicCharMesh);
 
             this.renderer = renderer;
             this.scene = scene;
             this.camera = camera;
-            this.mesh = mesh;
+            this.cardGroup = cardGroup;
             this.keyLight = keyLight;
             this.holoLight = holoLight;
             this.edgeMat = edgeMat;
             this.frontMat = frontMat;
             this.backMat = backMat;
+            this.mythicHoloGroup = mythicHoloGroup;
+            this.mythicShimmerTex = mythicShimmerTex;
+            this.mythicShimmerMat = mythicShimmerMat;
+            this.mythicRingMesh = mythicRingMesh;
+            this.mythicCharMat = mythicCharMat;
+            this.mythicEchoMat = mythicEchoMat;
+            this.mythicCharMesh = mythicCharMesh;
+            this.mythicEchoMesh = mythicEchoMesh;
             this.initialized = true;
             return true;
         } catch {
@@ -145,40 +238,57 @@ class SharedCard3DEngine {
         return tex;
     }
 
-    private getFrontTexture(
+    private getCardTextures(
         card: MarvelCardType,
+        rarity: CardRarity,
         quantity?: number,
         isNew?: boolean
-    ): THREE.CanvasTexture {
+    ): { frontTex: THREE.CanvasTexture; holoTex?: THREE.CanvasTexture } {
         const key = `${card.id}:${quantity ?? 0}:${isNew ? 1 : 0}`;
         const existing = this.frontTexCache.get(key);
         if (existing) {
-            // LRU refresh
             this.frontTexCache.delete(key);
             this.frontTexCache.set(key, existing);
-            return existing.tex;
+            return { frontTex: existing.tex, holoTex: existing.holoTex };
         }
 
-        // Evict oldest texture si le cache dépasse la limite
         if (this.frontTexCache.size >= MAX_TEXTURE_CACHE) {
             const oldestKey = this.frontTexCache.keys().next().value;
             if (oldestKey) {
                 const old = this.frontTexCache.get(oldestKey);
                 old?.tex.dispose();
+                old?.holoTex?.dispose();
                 this.frontTexCache.delete(oldestKey);
             }
         }
 
+        const cutoutUrl =
+            rarity === 'mythic' ? getMythicHoloCutoutUrl(card.id) : null;
+        const isMythicHolo = Boolean(cutoutUrl);
+
         const canvas = document.createElement('canvas');
         canvas.width = 512;
         canvas.height = 736;
-        drawCardFrontCanvas(canvas, card, null, quantity, isNew);
+        drawCardFrontCanvas(canvas, card, null, quantity, isNew, {
+            mythicPortalBackdrop: isMythicHolo,
+        });
 
         const tex = new THREE.CanvasTexture(canvas);
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.anisotropy = 4;
 
-        const entry = { tex, canvas, loaded: false };
+        let holoCanvas: HTMLCanvasElement | undefined;
+        let holoTex: THREE.CanvasTexture | undefined;
+        if (isMythicHolo) {
+            holoCanvas = document.createElement('canvas');
+            holoCanvas.width = 384;
+            holoCanvas.height = 512;
+            holoTex = new THREE.CanvasTexture(holoCanvas);
+            holoTex.colorSpace = THREE.SRGBColorSpace;
+            holoTex.anisotropy = 4;
+        }
+
+        const entry = { tex, holoTex, canvas, holoCanvas, loaded: false };
         this.frontTexCache.set(key, entry);
 
         const primaryUrl = resolveMarvelCardImage(card.id, card.image_url);
@@ -190,7 +300,9 @@ class SharedCard3DEngine {
             img.crossOrigin = 'anonymous';
             img.onload = () => {
                 if (!this.frontTexCache.has(key)) return;
-                drawCardFrontCanvas(canvas, card, img, quantity, isNew);
+                drawCardFrontCanvas(canvas, card, img, quantity, isNew, {
+                    mythicPortalBackdrop: isMythicHolo,
+                });
                 tex.needsUpdate = true;
                 entry.loaded = true;
             };
@@ -203,7 +315,18 @@ class SharedCard3DEngine {
         };
         loadImg(primaryUrl);
 
-        return tex;
+        if (isMythicHolo && cutoutUrl && holoCanvas && holoTex) {
+            const cImg = new window.Image();
+            cImg.crossOrigin = 'anonymous';
+            cImg.onload = () => {
+                if (!this.frontTexCache.has(key)) return;
+                drawMythicHoloCharacterCanvas(holoCanvas, cImg);
+                holoTex.needsUpdate = true;
+            };
+            cImg.src = cutoutUrl;
+        }
+
+        return { frontTex: tex, holoTex };
     }
 
     public register(item: Card3DRegistration): boolean {
@@ -221,8 +344,6 @@ class SharedCard3DEngine {
         }
     }
 
-    private lastIdleRenderAt = 0;
-
     private startLoop() {
         if (this.rafId !== null) return;
         const tick = (now: number) => {
@@ -232,7 +353,7 @@ class SharedCard3DEngine {
                 !this.renderer ||
                 !this.scene ||
                 !this.camera ||
-                !this.mesh ||
+                !this.cardGroup ||
                 !this.edgeMat ||
                 !this.frontMat ||
                 !this.backMat ||
@@ -258,11 +379,13 @@ class SharedCard3DEngine {
                 if (!ctx) continue;
 
                 const rarity = normalizeCardRarity(item.card.rarity, item.card);
+                const isMythic = rarity === 'mythic';
                 const edgeHex = RARITY_EDGE_COLORS[rarity];
 
                 const targetRy = item.isHovered
-                    ? item.hoverX * 0.42
-                    : Math.sin(t * 1.15 + item.phase) * 0.14;
+                    ? item.hoverX * 0.44
+                    : Math.sin(t * 1.15 + item.phase) *
+                      (isMythic ? 0.2 : 0.14);
                 const targetRx = item.isHovered
                     ? item.hoverY * 0.3
                     : Math.cos(t * 0.95 + item.phase) * 0.055;
@@ -270,23 +393,64 @@ class SharedCard3DEngine {
                 item.curRy += (targetRy - item.curRy) * 0.18;
                 item.curRx += (targetRx - item.curRx) * 0.18;
 
-                this.mesh.rotation.y = item.curRy;
-                this.mesh.rotation.x = item.curRx;
-                this.mesh.position.y =
+                this.cardGroup.rotation.y = item.curRy;
+                this.cardGroup.rotation.x = item.curRx;
+                this.cardGroup.position.y =
                     Math.sin(t * 1.45 + item.phase) * 0.04;
 
-                this.edgeMat.color.set(edgeHex);
-                this.frontMat.map = this.getFrontTexture(
+                const { frontTex, holoTex } = this.getCardTextures(
                     item.card,
+                    rarity,
                     item.quantity,
                     item.isNew
                 );
+
+                this.edgeMat.color.set(edgeHex);
+                this.frontMat.map = frontTex;
                 this.frontMat.metalness = rarity === 'common' ? 0.08 : 0.24;
                 this.frontMat.roughness = rarity === 'common' ? 0.35 : 0.18;
                 this.frontMat.iridescence = IRIDESCENCE_BY_RARITY[rarity];
                 this.frontMat.needsUpdate = false;
 
                 this.backMat.map = this.getBackTexture(rarity);
+
+                // Activation de l'hologramme 3D jaillissant uniquement pour les cartes Mythiques
+                if (
+                    this.mythicHoloGroup &&
+                    this.mythicCharMat &&
+                    this.mythicEchoMat &&
+                    this.mythicRingMesh &&
+                    this.mythicCharMesh &&
+                    this.mythicEchoMesh
+                ) {
+                    if (isMythic && holoTex) {
+                        this.camera.position.set(0, 0.14, 6.25);
+                        this.mythicHoloGroup.visible = true;
+                        this.mythicCharMat.map = holoTex;
+                        this.mythicEchoMat.map = holoTex;
+                        if (this.mythicShimmerTex && this.mythicShimmerMat) {
+                            this.mythicShimmerTex.offset.x =
+                                (item.curRy * 0.55 + t * 0.12 + item.phase * 0.2) % 1;
+                            this.mythicShimmerTex.offset.y =
+                                (item.curRx * 0.4 + t * 0.07) % 1;
+                            this.mythicShimmerMat.opacity =
+                                0.18 +
+                                Math.abs(
+                                    Math.sin(item.curRy * 2.2 + t * 1.1 + item.phase)
+                                ) *
+                                    0.1;
+                        }
+                        this.mythicRingMesh.rotation.z =
+                            t * 0.4 + item.phase;
+                        this.mythicCharMesh.position.z =
+                            0.34 + Math.sin(t * 2.1 + item.phase) * 0.03;
+                        this.mythicEchoMesh.position.x =
+                            Math.sin(t * 3.0 + item.phase) * 0.04;
+                    } else {
+                        this.camera.position.set(0, 0.02, 5.45);
+                        this.mythicHoloGroup.visible = false;
+                    }
+                }
 
                 this.holoLight.color.set(edgeHex);
                 this.holoLight.position.set(
