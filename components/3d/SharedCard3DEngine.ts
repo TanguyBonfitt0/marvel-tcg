@@ -221,9 +221,11 @@ class SharedCard3DEngine {
         }
     }
 
+    private lastIdleRenderAt = 0;
+
     private startLoop() {
         if (this.rafId !== null) return;
-        const tick = () => {
+        const tick = (now: number) => {
             this.rafId = window.requestAnimationFrame(tick);
             if (
                 document.visibilityState === 'hidden' ||
@@ -240,11 +242,18 @@ class SharedCard3DEngine {
                 return;
             }
 
+            const shouldRenderIdle = now - this.lastIdleRenderAt >= 33;
+            if (shouldRenderIdle) {
+                this.lastIdleRenderAt = now;
+            }
+
             const t = this.clock.getElapsedTime();
             const srcCanvas = this.renderer.domElement;
 
             for (const item of this.items.values()) {
                 if (!item.visible) continue;
+                if (!item.isHovered && !shouldRenderIdle) continue;
+
                 const ctx = item.canvas.getContext('2d');
                 if (!ctx) continue;
 
@@ -258,8 +267,8 @@ class SharedCard3DEngine {
                     ? item.hoverY * 0.3
                     : Math.cos(t * 0.95 + item.phase) * 0.055;
 
-                item.curRy += (targetRy - item.curRy) * 0.16;
-                item.curRx += (targetRx - item.curRx) * 0.16;
+                item.curRy += (targetRy - item.curRy) * 0.18;
+                item.curRx += (targetRx - item.curRx) * 0.18;
 
                 this.mesh.rotation.y = item.curRy;
                 this.mesh.rotation.x = item.curRx;

@@ -3,7 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
-import { getCatalogCardsCached } from '@/lib/client-cache';
+import {
+    getCatalogCardsCached,
+    getCatalogCardsMemorySnapshot,
+    getShopSessionSnapshot,
+    setShopSessionCache,
+} from '@/lib/client-cache';
 import { remapDuplicateCardId } from '@/lib/legacy-card-map';
 import {
     MARVEL_CATALOG,
@@ -27,15 +32,26 @@ export function useBoosterShop() {
     const router = useRouter();
     const supabaseReady = isSupabaseConfigured();
 
-    const [profile, setProfile] = useState<PlayerProfile | null>(null);
+    const initialSession = supabaseReady ? getShopSessionSnapshot() : null;
+    const initialCatalog = supabaseReady ? getCatalogCardsMemorySnapshot() : null;
+
+    const [profile, setProfile] = useState<PlayerProfile | null>(
+        () => initialSession?.profile ?? null
+    );
     const [liveCatalogCards, setLiveCatalogCards] = useState<MarvelCardType[]>(
-        () => MARVEL_CATALOG
+        () => initialCatalog ?? MARVEL_CATALOG
     );
     const [totalCatalogCount, setTotalCatalogCount] = useState<number>(() =>
-        supabaseReady ? 0 : MARVEL_CATALOG_COUNT
+        supabaseReady
+            ? initialCatalog?.length ?? 0
+            : MARVEL_CATALOG_COUNT
     );
-    const [ownedUniqueCount, setOwnedUniqueCount] = useState<number>(0);
-    const [loadingInit, setLoadingInit] = useState<boolean>(supabaseReady);
+    const [ownedUniqueCount, setOwnedUniqueCount] = useState<number>(
+        () => initialSession?.ownedUniqueCount ?? 0
+    );
+    const [loadingInit, setLoadingInit] = useState<boolean>(
+        supabaseReady && !initialSession
+    );
 
     const [openingPack, setOpeningPack] = useState<PackType | null>(null);
     const [ceremonyPack, setCeremonyPack] = useState<PackType | null>(null);
@@ -65,6 +81,12 @@ export function useBoosterShop() {
 
     useEffect(() => {
         if (!supabaseReady) return;
+        const cachedSession = getShopSessionSnapshot();
+        const cachedCatalogMem = getCatalogCardsMemorySnapshot();
+        if (cachedSession && cachedCatalogMem) {
+            return;
+        }
+
         let cancelled = false;
         const supabase = createClient();
 
@@ -130,6 +152,7 @@ export function useBoosterShop() {
                 if (!user || !userBundlePromise) {
                     setProfile(null);
                     setOwnedUniqueCount(0);
+                    setShopSessionCache(null, 0);
                     return;
                 }
 
@@ -137,7 +160,8 @@ export function useBoosterShop() {
                     await userBundlePromise;
 
                 if (cancelled) return;
-                if (prof) setProfile(prof as PlayerProfile);
+                const resolvedProfile = (prof as PlayerProfile) ?? null;
+                if (resolvedProfile) setProfile(resolvedProfile);
 
                 const uniqueIds = new Set<number>();
                 for (const r of ownedRows || []) {
@@ -150,6 +174,7 @@ export function useBoosterShop() {
                     }
                 }
                 setOwnedUniqueCount(uniqueIds.size);
+                setShopSessionCache(resolvedProfile, uniqueIds.size);
             } catch {
                 // Mode hors-ligne gracieux si variables Supabase absentes
             } finally {
@@ -318,21 +343,24 @@ export function useBoosterShop() {
                 setOpenedCards(pulled);
             }
 
-            setProfile((prev) =>
-                prev
-                    ? {
-                          ...prev,
-                          credits: data.credits,
-                          last_free_pack: data.lastFreePack,
-                      }
-                    : prev
-            );
-            setNowMs(Date.now());
-
             const newlyUnlocked = pulled.filter((c) => c.isNew).length;
-            if (newlyUnlocked > 0) {
-                setOwnedUniqueCount((prev) => prev + newlyUnlocked);
+            const nextProfile: PlayerProfile | null = profile
+                ? {
+                      ...profile,
+                      credits: data.credits,
+                      last_free_pack: data.lastFreePack,
+                  }
+                : null;
+            const nextOwnedCount = ownedUniqueCount + newlyUnlocked;
+
+            if (nextProfile) {
+                setProfile(nextProfile);
             }
+            setNowMs(Date.now());
+            if (newlyUnlocked > 0) {
+                setOwnedUniqueCount(nextOwnedCount);
+            }
+            setShopSessionCache(nextProfile, nextOwnedCount);
         } catch {
             if (ceremonySessionRef.current === sessionId) {
                 setIsCeremonyOpen(false);
@@ -350,6 +378,7 @@ export function useBoosterShop() {
         ceremonyPackCount,
         demoLastFreePack,
         liveCatalogCards,
+        ownedUniqueCount,
         profile,
         router,
     ]);

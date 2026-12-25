@@ -76,3 +76,39 @@ export async function getCatalogCardsCached(
 export function invalidateClientCatalogCache(): void {
     cachedCatalogCards = null;
 }
+
+const SHOP_SESSION_TTL_MS = 25_000;
+
+export interface CachedShopSession {
+    profile: import('@/types/tcg').PlayerProfile | null;
+    ownedUniqueCount: number;
+    fetchedAt: number;
+}
+
+let cachedShopSession: CachedShopSession | null = null;
+
+export function getShopSessionSnapshot(): CachedShopSession | null {
+    if (
+        cachedShopSession &&
+        Date.now() - cachedShopSession.fetchedAt < SHOP_SESSION_TTL_MS
+    ) {
+        return cachedShopSession;
+    }
+    return null;
+}
+
+export function setShopSessionCache(
+    profile: import('@/types/tcg').PlayerProfile | null,
+    ownedUniqueCount: number
+): void {
+    cachedShopSession = {
+        profile,
+        ownedUniqueCount,
+        fetchedAt: Date.now(),
+    };
+}
+
+export function invalidateShopSessionCache(): void {
+    cachedShopSession = null;
+}
+
