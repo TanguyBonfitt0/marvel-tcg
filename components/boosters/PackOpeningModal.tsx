@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
     CardRarity,
@@ -15,6 +16,7 @@ import {
 } from '@/services/tcg-config';
 import { FoilBoosterVisual } from '@/components/boosters/BoosterPack3D';
 import { MarvelCard } from '@/components/cards/MarvelCard';
+import { useDisplayMode } from '@/components/providers/DisplayModeProvider';
 import {
     ArrowUpDown,
     CheckCircle2,
@@ -25,6 +27,14 @@ import {
     X,
     Zap,
 } from 'lucide-react';
+
+const ThreeBoosterCanvas = dynamic(
+    () =>
+        import('@/components/3d/ThreeBoosterCanvas').then(
+            (m) => m.ThreeBoosterCanvas
+        ),
+    { ssr: false }
+);
 
 interface PackOpeningModalProps {
     isOpen: boolean;
@@ -343,6 +353,7 @@ function PackOpeningCeremonyInner({
     onClose: () => void;
     onInspectCard?: (card: MarvelCardType, quantity: number) => void;
 }) {
+    const { effectiveMode } = useDisplayMode();
     const [stage, setStage] = useState<CeremonyStage>('sealed');
     const [revealedIndices, setRevealedIndices] = useState<Set<number>>(
         () => new Set()
@@ -372,7 +383,11 @@ function PackOpeningCeremonyInner({
 
     const highestRarity: CardRarity = useMemo(() => {
         if (!cards.length) {
-            return packType === 'elite' ? 'legendary' : 'rare';
+            return packType === 'cosmic'
+                ? 'mythic'
+                : packType === 'elite'
+                  ? 'legendary'
+                  : 'rare';
         }
         return cards.reduce<CardRarity>((best, item) => {
             return RARITY_METADATA[item.card.rarity].rank >
@@ -704,16 +719,25 @@ function PackOpeningCeremonyInner({
                                     </div>
                                 )}
 
-                                <FoilBoosterVisual
-                                    packType={packType}
-                                    size="lg"
-                                    hideTopSeal={stage === 'ripping'}
-                                    onClickPack={handleTearPack}
-                                />
+                                {effectiveMode === '3d' ? (
+                                    <ThreeBoosterCanvas
+                                        packType={packType}
+                                        size="lg"
+                                        hideTopSeal={stage === 'ripping'}
+                                        onClickPack={handleTearPack}
+                                    />
+                                ) : (
+                                    <FoilBoosterVisual
+                                        packType={packType}
+                                        size="lg"
+                                        hideTopSeal={stage === 'ripping'}
+                                        onClickPack={handleTearPack}
+                                    />
+                                )}
                             </motion.div>
 
-                            {/* Bouton d'ouverture disponible INSTANTANÉMENT (0 attente) */}
-                            <div className="mt-8 text-center space-y-3">
+                            {/* Bouton d'ouverture */}
+                            <div className="mt-8 text-center space-y-2.5">
                                 <button
                                     id="rip-booster-confirm-btn"
                                     type="button"
@@ -724,13 +748,12 @@ function PackOpeningCeremonyInner({
                                     <Scissors className="w-5 h-5" />
                                     <span>
                                         {safePackCount > 1
-                                            ? `Déchirer les ${safePackCount} boosters (${expectedCardsCount} cartes)`
-                                            : 'Déchirer la soudure du booster'}
+                                            ? `Ouvrir les ${safePackCount} boosters (${expectedCardsCount} cartes)`
+                                            : 'Ouvrir le booster'}
                                     </span>
                                 </button>
                                 <p className="font-mono text-[11px] text-zinc-400">
-                                    Astuce : clique directement sur le sachet pour
-                                    l&apos;ouvrir instantanément
+                                    Clique sur le booster pour l&apos;ouvrir
                                 </p>
                             </div>
                         </div>

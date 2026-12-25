@@ -1,8 +1,11 @@
 import { normalizeMarvelCard } from '@/lib/marvel-catalog';
 import { CardRarity, MarvelCard, PackType } from '@/types/tcg';
 
+export type PackCategory = 'classic' | 'special';
+
 export interface PackDefinition {
     id: PackType;
+    category: PackCategory;
     name: string;
     description: string;
     cost: number;
@@ -28,18 +31,23 @@ export interface PackVisualTheme {
     ctaGradient: string;
     ctaText: string;
     accentHex: string;
+    secondaryHex: string;
 }
+
+export const CLASSIC_PACK_IDS: PackType[] = ['free'];
+export const SPECIAL_PACK_IDS: PackType[] = ['standard', 'elite', 'cosmic'];
 
 export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
     free: {
         id: 'free',
+        category: 'classic',
         name: 'Booster Quotidien S.H.I.E.L.D.',
         description:
-            '5 cartes tactiques gratuites • +1 booster toutes les 10 min, cumulable jusqu’à 10.',
+            '5 cartes offertes • +1 booster toutes les 10 min, cumulable jusqu’à 10.',
         cost: 0,
         cardCount: 5,
-        cooldownMinutes: 10, // +1 toutes les 10 minutes
-        maxStack: 10, // Cumulable jusqu'à 10 boosters
+        cooldownMinutes: 10,
+        maxStack: 10,
         weights: {
             common: 69.495,
             rare: 25,
@@ -50,8 +58,10 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
     },
     standard: {
         id: 'standard',
+        category: 'special',
         name: 'Booster Marvel Origins',
-        description: '5 cartes officielles Marvel Comics avec chances équilibrées de tirage.',
+        description:
+            '5 cartes Marvel Comics avec des taux équilibrés sur toutes les raretés.',
         cost: 250,
         cardCount: 5,
         weights: {
@@ -64,9 +74,10 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
     },
     elite: {
         id: 'elite',
+        category: 'special',
         name: 'Booster Élite Avengers',
         description:
-            '5 cartes collector édition Or Asgardien avec taux Épique, Légendaire et Mythique boostés.',
+            '5 cartes édition Or Asgardien avec taux Épique, Légendaire et Mythique augmentés.',
         cost: 500,
         cardCount: 5,
         weights: {
@@ -77,11 +88,27 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
             mythic: 1,
         },
     },
+    cosmic: {
+        id: 'cosmic',
+        category: 'special',
+        name: 'Booster Cosmique Infinity',
+        description:
+            'Édition Prestige Multivers : 0 % Commune, 50 % Épique, 12 % Légendaire et 3 % Mythique.',
+        cost: 900,
+        cardCount: 5,
+        weights: {
+            common: 0,
+            rare: 35,
+            epic: 50,
+            legendary: 12,
+            mythic: 3,
+        },
+    },
 };
 
 export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
     free: {
-        editionTag: 'RAVITAILLEMENT TACTIQUE',
+        editionTag: 'RAVITAILLEMENT QUOTIDIEN',
         shortTitle: 'S.H.I.E.L.D. OPS',
         seriesLabel: 'RECHARGE 10 MIN • STACK ×10',
         lotCode: 'SHD-10M-STK10',
@@ -91,7 +118,7 @@ export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
         crimpGradient:
             'linear-gradient(90deg, #0f172a 0%, #38bdf8 24%, #e0f2fe 50%, #0284c7 78%, #0c4a6e 100%)',
         foilOverlay:
-            'linear-gradient(135deg, rgba(56, 189, 248, 0.28) 0%, rgba(226, 232, 240, 0.12) 45%, rgba(7, 15, 28, 0.48) 100%)',
+            'linear-gradient(135deg, rgba(56, 189, 248, 0.24) 0%, rgba(226, 232, 240, 0.1) 45%, rgba(7, 15, 28, 0.45) 100%)',
         pedestalGlow:
             'radial-gradient(ellipse at center, rgba(56, 189, 248, 0.36), transparent 70%)',
         sealBg: 'linear-gradient(135deg, #0284c7 0%, #0c4a6e 100%)',
@@ -100,19 +127,20 @@ export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
             'border-2 border-black bg-gradient-to-r from-sky-500 via-cyan-400 to-sky-400 hover:brightness-110 shadow-[3px_3px_0_#000]',
         ctaText: 'text-zinc-950',
         accentHex: '#38bdf8',
+        secondaryHex: '#0284c7',
     },
     standard: {
-        editionTag: 'ÉDITION COMICS OFFICIELLE',
+        editionTag: 'SÉRIE MARVEL ORIGINS',
         shortTitle: 'MARVEL ORIGINS',
         seriesLabel: 'TRUE BELIEVERS • SÉRIE 01',
         lotCode: 'MVL-STD-1961',
         barcode: '7 59606 01961 8',
         artworkUrl: '/boosters/standard-pack.jpg',
-        guaranteeBadge: 'ÉDITION FOIL #1',
+        guaranteeBadge: 'ÉDITION #1',
         crimpGradient:
             'linear-gradient(90deg, #450a0a 0%, #ec1d24 24%, #fecaca 50%, #b91c1c 76%, #450a0a 100%)',
         foilOverlay:
-            'linear-gradient(135deg, rgba(236, 29, 36, 0.32) 0%, rgba(254, 240, 138, 0.14) 50%, rgba(15, 10, 16, 0.48) 100%)',
+            'linear-gradient(135deg, rgba(236, 29, 36, 0.28) 0%, rgba(254, 240, 138, 0.14) 50%, rgba(15, 10, 16, 0.45) 100%)',
         pedestalGlow:
             'radial-gradient(ellipse at center, rgba(236, 29, 36, 0.42), transparent 70%)',
         sealBg: 'linear-gradient(135deg, #ec1d24 0%, #7f1d1d 100%)',
@@ -121,9 +149,10 @@ export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
             'border-2 border-black bg-gradient-to-r from-[#b91c1c] via-[#ec1d24] to-[#ef4444] hover:brightness-110 shadow-[3px_3px_0_#000]',
         ctaText: 'text-white',
         accentHex: '#ec1d24',
+        secondaryHex: '#facc15',
     },
     elite: {
-        editionTag: 'COLLECTOR OMEGA FOIL',
+        editionTag: 'COLLECTOR OMEGA',
         shortTitle: 'AVENGERS ÉLITE',
         seriesLabel: 'ÉDITION OR ASGARDIEN • SÉRIE 01',
         lotCode: 'AVG-ELT-0616',
@@ -133,7 +162,7 @@ export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
         crimpGradient:
             'linear-gradient(90deg, #451a03 0%, #f59e0b 24%, #fef9c3 50%, #d97706 78%, #451a03 100%)',
         foilOverlay:
-            'linear-gradient(135deg, rgba(251, 191, 36, 0.34) 0%, rgba(236, 29, 36, 0.18) 52%, rgba(15, 12, 6, 0.5) 100%)',
+            'linear-gradient(135deg, rgba(251, 191, 36, 0.3) 0%, rgba(236, 29, 36, 0.16) 52%, rgba(15, 12, 6, 0.48) 100%)',
         pedestalGlow:
             'radial-gradient(ellipse at center, rgba(251, 191, 36, 0.44), transparent 70%)',
         sealBg: 'linear-gradient(135deg, #facc15 0%, #b45309 100%)',
@@ -142,6 +171,29 @@ export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
             'border-2 border-black bg-gradient-to-r from-amber-400 via-[#facc15] to-amber-300 hover:brightness-105 shadow-[3px_3px_0_#000]',
         ctaText: 'text-zinc-950',
         accentHex: '#fbbf24',
+        secondaryHex: '#ec1d24',
+    },
+    cosmic: {
+        editionTag: 'ÉDITION PRESTIGE MULTIVERS',
+        shortTitle: 'COSMIC INFINITY',
+        seriesLabel: '0% COMMUNE • HAUTE RARETÉ',
+        lotCode: 'CSM-INF-0616',
+        barcode: '7 59606 09999 4',
+        artworkUrl: '/boosters/cosmic-pack.jpg',
+        guaranteeBadge: '0% COMMUNE',
+        crimpGradient:
+            'linear-gradient(90deg, #172554 0%, #facc15 26%, #fef08a 50%, #ec1d24 76%, #0f172a 100%)',
+        foilOverlay:
+            'linear-gradient(135deg, rgba(250, 204, 21, 0.25) 0%, rgba(56, 189, 248, 0.2) 50%, rgba(236, 29, 36, 0.25) 100%)',
+        pedestalGlow:
+            'radial-gradient(ellipse at center, rgba(250, 204, 21, 0.45), transparent 70%)',
+        sealBg: 'linear-gradient(135deg, #ec1d24 0%, #f59e0b 100%)',
+        sealText: 'text-white',
+        ctaGradient:
+            'border-2 border-black bg-gradient-to-r from-[#ec1d24] via-amber-400 to-[#facc15] hover:brightness-105 shadow-[3px_3px_0_#000]',
+        ctaText: 'text-zinc-950',
+        accentHex: '#facc15',
+        secondaryHex: '#38bdf8',
     },
 };
 

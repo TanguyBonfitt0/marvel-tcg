@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { PackType } from '@/types/tcg';
+import { useDisplayMode } from '@/components/providers/DisplayModeProvider';
 import {
     FreePackStackState,
     getFreePackStackState,
@@ -19,6 +21,14 @@ import {
     Sparkles,
     Zap,
 } from 'lucide-react';
+
+const ThreeBoosterCanvas = dynamic(
+    () =>
+        import('@/components/3d/ThreeBoosterCanvas').then(
+            (m) => m.ThreeBoosterCanvas
+        ),
+    { ssr: false }
+);
 
 interface FoilBoosterVisualProps {
     packType: PackType;
@@ -425,7 +435,9 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
     onOpenPack,
     onDemoOpen,
 }: BoosterPackCardProps) {
+    const { effectiveMode } = useDisplayMode();
     const [flipped, setFlipped] = useState(false);
+    const [webglUnavailable, setWebglUnavailable] = useState(false);
     const [localNowMs, setLocalNowMs] = useState<number>(() => Date.now());
     const def = PACK_DEFINITIONS[packType];
     const vis = PACK_VISUALS[packType];
@@ -465,13 +477,27 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
         isFree && freeStack && !isBusy && freeStack.available >= 10
     );
 
+    const handlePackPrimaryClick = React.useCallback(() => {
+        if (canTriggerPrimary) {
+            onOpenPack(packType, 1);
+        } else {
+            setFlipped((f) => !f);
+        }
+    }, [canTriggerPrimary, onOpenPack, packType]);
+
+    const handleWebglFallback = React.useCallback(() => {
+        setWebglUnavailable(true);
+    }, []);
+
+    const showThreeD = effectiveMode === '3d' && !webglUnavailable;
+
     return (
-        <article className="group relative flex flex-col justify-between items-center rounded-2xl surface-comic-panel px-5 pb-6 pt-7 transition-transform duration-300 hover:-translate-y-1">
+        <article className="group relative flex flex-col justify-between items-center rounded-2xl surface-comic-panel px-5 pb-6 pt-6 transition-transform duration-300 hover:-translate-y-1">
             <div className="flex w-full flex-col items-center">
-                {/* En-tête du présentoir : Nom & Prix / Stack */}
-                <div className="mb-5 flex w-full items-center justify-between gap-2">
+                {/* En-tête du présentoir : Contenu & Prix / Stack */}
+                <div className="mb-4 flex w-full items-center justify-between gap-2">
                     <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                        {def.cardCount} Cartes • Foil
+                        {def.cardCount} Cartes
                     </span>
 
                     {isFree ? (
@@ -500,41 +526,43 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                     )}
                 </div>
 
-                {/* Scène d'exposition du vrai sachet booster flottant au-dessus de son socle */}
+                {/* Scène d'exposition du booster */}
                 <div className="relative my-1 flex w-full flex-col items-center">
-                    {/* Halo lumineux de socle pré-adouci (zéro GPU blur-xl) */}
                     <div
                         style={{ background: vis.pedestalGlow }}
                         className="pointer-events-none absolute -bottom-4 h-24 w-64 transition-opacity duration-300 opacity-75 group-hover:opacity-100"
                     />
 
-                    <div className="transition-transform duration-300 ease-out group-hover:-translate-y-1.5">
-                        <FoilBoosterVisual
-                            packType={packType}
-                            flipped={flipped}
-                            onClickPack={() => {
-                                if (canTriggerPrimary) {
-                                    onOpenPack(packType, 1);
-                                } else {
-                                    setFlipped((f) => !f);
-                                }
-                            }}
-                        />
+                    <div className="transition-transform duration-300 ease-out">
+                        {showThreeD ? (
+                            <ThreeBoosterCanvas
+                                packType={packType}
+                                flipped={flipped}
+                                onClickPack={handlePackPrimaryClick}
+                                onFallback={handleWebglFallback}
+                            />
+                        ) : (
+                            <FoilBoosterVisual
+                                packType={packType}
+                                flipped={flipped}
+                                onClickPack={handlePackPrimaryClick}
+                            />
+                        )}
                     </div>
 
-                    {/* Socle métallique elliptique sous le sachet */}
+                    {/* Socle sous le sachet */}
                     <div
                         aria-hidden="true"
                         style={{
                             background:
                                 'radial-gradient(ellipse at center, rgba(0,0,0,0.85) 0%, transparent 72%)',
                         }}
-                        className="mt-4 h-4 w-52 rounded-full"
+                        className="mt-2 h-4 w-52 rounded-full"
                     />
                 </div>
 
-                {/* Titre & Bouton retourner le sachet */}
-                <div className="mt-4 w-full text-center space-y-1.5">
+                {/* Titre & Retourner */}
+                <div className="mt-3 w-full text-center space-y-1.5">
                     <h2 className="font-comic-display text-2xl font-black tracking-wide text-white">
                         {def.name}
                     </h2>
@@ -553,9 +581,7 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                                     flipped ? 'rotate-180 text-amber-400' : ''
                                 }`}
                             />
-                            {flipped
-                                ? 'Voir la face avant'
-                                : 'Retourner le sachet (Taux)'}
+                            {flipped ? 'Face avant' : 'Voir les taux'}
                         </button>
                     </div>
                 </div>
@@ -626,9 +652,11 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                         <div className="h-2 w-full rounded-sm bg-zinc-800/90 overflow-hidden border border-white/[0.05]">
                             <div
                                 className={`h-full w-full ${
-                                    packType === 'elite'
-                                        ? 'bg-gradient-to-r from-amber-500 to-[#facc15]'
-                                        : 'bg-gradient-to-r from-[#b91c1c] to-[#ec1d24]'
+                                    packType === 'cosmic'
+                                        ? 'bg-gradient-to-r from-[#ec1d24] via-amber-400 to-[#facc15]'
+                                        : packType === 'elite'
+                                          ? 'bg-gradient-to-r from-amber-500 to-[#facc15]'
+                                          : 'bg-gradient-to-r from-[#b91c1c] to-[#ec1d24]'
                                 }`}
                             />
                         </div>
