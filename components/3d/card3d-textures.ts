@@ -42,13 +42,13 @@ function computeOvrLocal(card: MarvelCardType): number {
 }
 
 export const MYTHIC_HOLO_CUTOUT_IDS = new Set([
-    36, 120, 180, 256, 260, 265, 326, 335, 388, 389, 397, 398, 405, 414, 415,
-    416, 419, 420, 438, 439,
+    36, 120, 180, 256, 260, 265, 326, 335, 388, 389, 405, 414, 415, 416, 419,
+    420, 438, 439,
 ]);
 
 export function getMythicHoloCutoutUrl(cardId: number): string | null {
     return MYTHIC_HOLO_CUTOUT_IDS.has(cardId)
-        ? `/mythic-holo/${cardId}.webp?v=2`
+        ? `/mythic-holo/${cardId}.webp?v=3`
         : null;
 }
 
