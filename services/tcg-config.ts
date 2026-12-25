@@ -113,7 +113,7 @@ export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
         seriesLabel: 'RECHARGE 10 MIN • STACK ×10',
         lotCode: 'SHD-10M-STK10',
         barcode: '7 59606 00104 9',
-        artworkUrl: '/boosters/shield-pack.jpg',
+        artworkUrl: '/boosters/shield-pack-v2.webp',
         guaranteeBadge: 'CUMULABLE ×10',
         crimpGradient:
             'linear-gradient(90deg, #0f172a 0%, #38bdf8 24%, #e0f2fe 50%, #0284c7 78%, #0c4a6e 100%)',
@@ -135,7 +135,7 @@ export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
         seriesLabel: 'TRUE BELIEVERS • SÉRIE 01',
         lotCode: 'MVL-STD-1961',
         barcode: '7 59606 01961 8',
-        artworkUrl: '/boosters/standard-pack.jpg',
+        artworkUrl: '/boosters/standard-pack-v2.webp',
         guaranteeBadge: 'ÉDITION #1',
         crimpGradient:
             'linear-gradient(90deg, #450a0a 0%, #ec1d24 24%, #fecaca 50%, #b91c1c 76%, #450a0a 100%)',
@@ -157,7 +157,7 @@ export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
         seriesLabel: 'ÉDITION OR ASGARDIEN • SÉRIE 01',
         lotCode: 'AVG-ELT-0616',
         barcode: '7 59606 00616 7',
-        artworkUrl: '/boosters/elite-pack.jpg',
+        artworkUrl: '/boosters/elite-pack-v2.webp',
         guaranteeBadge: 'TAUX BOOSTÉS ×3',
         crimpGradient:
             'linear-gradient(90deg, #451a03 0%, #f59e0b 24%, #fef9c3 50%, #d97706 78%, #451a03 100%)',
@@ -179,7 +179,7 @@ export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
         seriesLabel: '0% COMMUNE • HAUTE RARETÉ',
         lotCode: 'CSM-INF-0616',
         barcode: '7 59606 09999 4',
-        artworkUrl: '/boosters/cosmic-pack.jpg',
+        artworkUrl: '/boosters/cosmic-pack-v2.webp',
         guaranteeBadge: '0% COMMUNE',
         crimpGradient:
             'linear-gradient(90deg, #172554 0%, #facc15 26%, #fef08a 50%, #ec1d24 76%, #0f172a 100%)',

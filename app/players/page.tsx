@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -31,9 +32,23 @@ import {
     computeCardOvr,
     MarvelCard,
 } from '@/components/cards/MarvelCard';
-import { CardDetailModal } from '@/components/cards/CardDetailModal';
 import { ShowcaseLayoutDisplay } from '@/components/showcases/ShowcaseLayoutDisplay';
-import { TradeComposerModal } from '@/components/trades/TradeComposerModal';
+
+const CardDetailModal = dynamic(
+    () =>
+        import('@/components/cards/CardDetailModal').then(
+            (m) => m.CardDetailModal
+        ),
+    { ssr: false }
+);
+
+const TradeComposerModal = dynamic(
+    () =>
+        import('@/components/trades/TradeComposerModal').then(
+            (m) => m.TradeComposerModal
+        ),
+    { ssr: false }
+);
 import {
     createInitialDemoShowcases,
     getDemoShowcasesForPlayer,

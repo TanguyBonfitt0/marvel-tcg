@@ -18,6 +18,8 @@ interface ThreeBoosterCanvasProps {
     onFallback?: () => void;
 }
 
+const BOOSTER_ART_CACHE = new Map<string, HTMLImageElement>();
+
 /**
  * Construit une géométrie de sachet Mylar bombé réaliste ("pillow pack")
  * avec bords pincés sur les 4 côtés et renflement central rempli de cartes.
@@ -490,11 +492,12 @@ export function ThreeBoosterCanvas({
         const packGroup = new THREE.Group();
         scene.add(packGroup);
 
-        // Textures procédurales
+        // Textures procédurales avec cache image mémoire pour rendu instantané
         const frontCanvas = document.createElement('canvas');
         frontCanvas.width = 640;
         frontCanvas.height = 960;
-        drawBoosterFrontCanvas(frontCanvas, packType, null);
+        const cachedArt = BOOSTER_ART_CACHE.get(vis.artworkUrl) ?? null;
+        drawBoosterFrontCanvas(frontCanvas, packType, cachedArt);
         const frontTex = new THREE.CanvasTexture(frontCanvas);
         frontTex.colorSpace = THREE.SRGBColorSpace;
         frontTex.anisotropy = 4;
@@ -502,16 +505,19 @@ export function ThreeBoosterCanvas({
         const backTex = createBoosterBackTexture(packType);
         const crimpTex = createCrimpTexture(vis.accentHex, vis.secondaryHex);
 
-        // Chargement asynchrone de l'artwork HD pour mettre à jour la texture avant
+        // Chargement asynchrone de l'artwork HD uniquement si pas encore en cache
         let disposed = false;
-        const artImg = new window.Image();
-        artImg.crossOrigin = 'anonymous';
-        artImg.onload = () => {
-            if (disposed) return;
-            drawBoosterFrontCanvas(frontCanvas, packType, artImg);
-            frontTex.needsUpdate = true;
-        };
-        artImg.src = vis.artworkUrl;
+        if (!cachedArt) {
+            const artImg = new window.Image();
+            artImg.crossOrigin = 'anonymous';
+            artImg.onload = () => {
+                BOOSTER_ART_CACHE.set(vis.artworkUrl, artImg);
+                if (disposed) return;
+                drawBoosterFrontCanvas(frontCanvas, packType, artImg);
+                frontTex.needsUpdate = true;
+            };
+            artImg.src = vis.artworkUrl;
+        }
 
         // Matériaux PBR métallisés & irisés (véritable effet Mylar foil)
         const sideMat = new THREE.MeshPhysicalMaterial({

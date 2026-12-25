@@ -1,4 +1,4 @@
-const CACHE_NAME = 'marvel-tcg-classic-static-v5';
+const CACHE_NAME = 'marvel-tcg-classic-static-v6';
 const PRECACHE_ASSETS = [
     '/icons/icon-192.png',
     '/icons/icon-512.png',

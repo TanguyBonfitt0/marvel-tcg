@@ -9,20 +9,8 @@ import { Navbar } from '@/components/ui/Navbar';
 import { MarvelCard } from '@/components/cards/MarvelCard';
 import { BoosterPackCard } from '@/components/boosters/BoosterPack3D';
 import { useBoosterShop } from '@/hooks/useBoosterShop';
-import {
-    PACK_DEFINITIONS,
-    RARITY_METADATA,
-    RECYCLE_VALUES,
-} from '@/services/tcg-config';
-import { CardRarity } from '@/types/tcg';
-import {
-    ArrowRight,
-    Coins,
-    Crown,
-    Layers,
-    Sparkles,
-    Trophy,
-} from 'lucide-react';
+import { PACK_DEFINITIONS } from '@/services/tcg-config';
+import { ArrowRight, Layers, Sparkles, Trophy } from 'lucide-react';
 
 const PackOpeningModal = dynamic(
     () =>
@@ -66,25 +54,17 @@ export default function ShopPage() {
         closeCeremony,
     } = useBoosterShop();
 
-    const rarityTiers: CardRarity[] = [
-        'common',
-        'rare',
-        'epic',
-        'legendary',
-        'mythic',
-    ];
-
     const isBusy = openingPack !== null || loadingInit;
 
     return (
-        <div className="min-h-screen bg-[#07090f] text-zinc-100 pb-20 md:pb-8">
+        <div className="min-h-screen bg-[#07090f] text-zinc-100 pb-20 md:pb-10">
             <Navbar
                 isLoggedIn={Boolean(profile)}
                 username={profile?.username}
                 credits={profile?.credits}
             />
 
-            {/* Hero Marvel Comics */}
+            {/* Hero Marvel Comics compact */}
             <section className="relative overflow-hidden border-b-2 border-black shadow-[0_8px_28px_rgba(0,0,0,0.8)]">
                 <Image
                     src="/boosters/vault-bg.jpg"
@@ -99,9 +79,9 @@ export default function ShopPage() {
                 <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(236,29,36,0.22),transparent_65%)]" />
                 <div className="pointer-events-none absolute inset-0 bg-comic-halftone opacity-35" />
 
-                <div className="relative mx-auto max-w-6xl px-4 py-7 sm:py-10">
-                    <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
-                        <div className="max-w-xl space-y-2.5">
+                <div className="relative mx-auto max-w-5xl px-4 py-6 sm:py-8">
+                    <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-5">
+                        <div className="max-w-lg space-y-2">
                             <div className="flex flex-wrap items-center gap-2">
                                 <span className="marvel-brick px-2 py-0.5 text-sm">
                                     MARVEL
@@ -129,7 +109,7 @@ export default function ShopPage() {
                         </div>
 
                         {profile && totalCatalogCount > 0 ? (
-                            <div className="w-full lg:w-80 rounded-2xl surface-comic-panel p-4 space-y-2">
+                            <div className="w-full md:w-76 rounded-2xl surface-comic-panel p-4 space-y-2">
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-2">
                                         <Trophy className="w-4 h-4 text-[#facc15]" />
@@ -167,14 +147,14 @@ export default function ShopPage() {
                             </div>
                         ) : (
                             !loadingInit && (
-                                <div className="w-full lg:w-auto rounded-2xl surface-comic-panel p-4 sm:px-5 flex flex-col sm:flex-row items-start sm:items-center gap-3.5">
+                                <div className="w-full md:w-auto rounded-2xl surface-comic-panel p-4 sm:px-5 flex flex-col sm:flex-row items-start sm:items-center gap-3.5">
                                     <div className="space-y-0.5">
                                         <div className="font-comic-display text-base font-black tracking-wide text-[#facc15]">
                                             500 CRÉDITS OFFERTS
                                         </div>
                                         <p className="text-xs text-zinc-300">
                                             Crée ton compte pour sauvegarder ta
-                                            collection et tes vitrines.
+                                            collection.
                                         </p>
                                     </div>
                                     <Link
@@ -192,10 +172,10 @@ export default function ShopPage() {
                 </div>
             </section>
 
-            <main className="mx-auto max-w-6xl px-3 sm:px-4 py-7 sm:py-9 space-y-8 sm:space-y-10">
+            <main className="relative mx-auto max-w-5xl px-3 sm:px-4 py-8 sm:py-10 space-y-10">
                 {bannerMsg && (
                     <div
-                        className={`rounded-xl border-2 border-black px-4 py-3 text-sm font-semibold shadow-[3px_3px_0_#000] ${
+                        className={`mx-auto max-w-md rounded-xl border-2 border-black px-4 py-3 text-sm font-semibold shadow-[3px_3px_0_#000] ${
                             bannerMsg.type === 'error'
                                 ? 'bg-red-950/85 text-red-200'
                                 : 'bg-sky-950/85 text-sky-200'
@@ -205,131 +185,26 @@ export default function ShopPage() {
                     </div>
                 )}
 
-                {/* Scène principale : Booster Quotidien + Boutique Spéciale & Raretés */}
+                {/* Scène centrale dédiée au Booster Quotidien */}
                 <section
                     aria-label="Booster Quotidien S.H.I.E.L.D."
-                    className="grid grid-cols-1 lg:grid-cols-[420px_1fr] gap-7 items-start"
+                    className="relative flex flex-col items-center justify-center"
                 >
-                    <BoosterPackCard
-                        packType="free"
-                        isLoggedIn={Boolean(profile)}
-                        lastFreePackIso={activeLastFreePack}
-                        notEnoughCredits={false}
-                        isBusy={isBusy}
-                        isOpeningThis={openingPack === 'free'}
-                        onOpenPack={handleOpenPack}
-                        onDemoOpen={handleDemoOpen}
+                    <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -top-10 h-96 w-full max-w-xl bg-[radial-gradient(ellipse_at_center,rgba(56,189,248,0.16),transparent_70%)]"
                     />
-
-                    <div className="space-y-6">
-                        {/* Accès Boosters Spéciaux (tous les boosters payants) */}
-                        <div className="relative overflow-hidden rounded-2xl surface-comic-panel p-6 space-y-4">
-                            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_right,rgba(250,204,21,0.16),transparent_60%)]" />
-                            <div className="pointer-events-none absolute inset-0 bg-comic-halftone-gold opacity-35" />
-
-                            <div className="relative space-y-2">
-                                <div className="inline-flex items-center gap-1.5 -skew-x-6 border-2 border-black bg-[#facc15] px-2.5 py-0.5 font-comic-display text-xs font-black uppercase tracking-wider text-zinc-950 shadow-[2px_2px_0_#000]">
-                                    ★ BOUTIQUE SPÉCIALE ★
-                                </div>
-                                <h2 className="font-comic-display italic text-2xl sm:text-3xl font-black text-white">
-                                    Boosters Spéciaux & Prestige
-                                </h2>
-                                <p className="text-sm text-zinc-300 leading-relaxed">
-                                    Retrouve tous les boosters payants dans la
-                                    salle dédiée :{' '}
-                                    <strong className="text-white">
-                                        Marvel Origins
-                                    </strong>
-                                    ,{' '}
-                                    <strong className="text-amber-300">
-                                        Avengers Élite
-                                    </strong>{' '}
-                                    et{' '}
-                                    <strong className="text-amber-300">
-                                        Cosmique Infinity
-                                    </strong>
-                                    .
-                                </p>
-                            </div>
-
-                            <div className="relative grid grid-cols-3 gap-2.5 pt-1">
-                                <div className="rounded-xl border-2 border-black bg-black/60 p-3 shadow-[2px_2px_0_#000]">
-                                    <div className="font-comic-display text-sm font-black text-white">
-                                        Marvel Origins
-                                    </div>
-                                    <div className="font-mono text-xs font-bold text-[#facc15]">
-                                        250 CR
-                                    </div>
-                                </div>
-                                <div className="rounded-xl border-2 border-black bg-black/60 p-3 shadow-[2px_2px_0_#000]">
-                                    <div className="font-comic-display text-sm font-black text-amber-200">
-                                        Avengers Élite
-                                    </div>
-                                    <div className="font-mono text-xs font-bold text-[#facc15]">
-                                        500 CR
-                                    </div>
-                                </div>
-                                <div className="rounded-xl border-2 border-black bg-black/60 p-3 shadow-[2px_2px_0_#000]">
-                                    <div className="font-comic-display text-sm font-black text-red-300">
-                                        Cosmique
-                                    </div>
-                                    <div className="font-mono text-xs font-bold text-[#facc15]">
-                                        900 CR
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="relative pt-1">
-                                <Link
-                                    id="cta-special-boosters"
-                                    href="/boosters/special"
-                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-[#facc15] hover:bg-amber-300 px-5 py-3 font-comic-display text-base font-black tracking-wider text-zinc-950 shadow-[4px_4px_0_#000] transition"
-                                >
-                                    <Crown className="w-4 h-4" />
-                                    <span>Ouvrir la Boutique Spéciale</span>
-                                    <ArrowRight className="w-4 h-4" />
-                                </Link>
-                            </div>
-                        </div>
-
-                        {/* Barème des Raretés & Forge */}
-                        <div className="rounded-2xl surface-comic-panel p-5 space-y-3.5">
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                                <h2 className="font-comic-display text-xl font-black tracking-wide text-white">
-                                    Raretés & Valeurs de Forge
-                                </h2>
-                                <span className="font-mono text-[11px] text-zinc-400">
-                                    Recycle tes doublons contre des CR
-                                </span>
-                            </div>
-
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                                {rarityTiers.map((rar) => {
-                                    const meta = RARITY_METADATA[rar];
-                                    return (
-                                        <div
-                                            key={rar}
-                                            className="flex items-center justify-between rounded-xl border-2 border-black bg-black/50 px-3 py-2.5 shadow-[2px_2px_0_#000]"
-                                        >
-                                            <div className="flex items-center gap-1.5">
-                                                <span
-                                                    className={`h-2.5 w-2.5 rounded-full ${meta.dotColor}`}
-                                                />
-                                                <span
-                                                    className={`font-comic-display text-xs font-bold tracking-wider ${meta.colorText}`}
-                                                >
-                                                    {meta.label}
-                                                </span>
-                                            </div>
-                                            <span className="inline-flex items-center gap-0.5 font-mono text-xs font-bold text-amber-300">
-                                                <Coins className="w-3 h-3 text-amber-400" />
-                                                +{RECYCLE_VALUES[rar]}
-                                            </span>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        </div>
+                    <div className="relative w-full max-w-[430px]">
+                        <BoosterPackCard
+                            packType="free"
+                            isLoggedIn={Boolean(profile)}
+                            lastFreePackIso={activeLastFreePack}
+                            notEnoughCredits={false}
+                            isBusy={isBusy}
+                            isOpeningThis={openingPack === 'free'}
+                            onOpenPack={handleOpenPack}
+                            onDemoOpen={handleDemoOpen}
+                        />
                     </div>
                 </section>
 
