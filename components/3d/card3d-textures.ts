@@ -351,3 +351,145 @@ export function createCardBackTexture(rarity: CardRarity): THREE.CanvasTexture {
     tex.anisotropy = 4;
     return tex;
 }
+
+/**
+ * Dessine le personnage d'une carte Mythique détouré en hologramme flottant
+ * (masque portrait adouci + scanlines holographiques + halo doré/cyan)
+ * pour jaillir en avant de la carte en 3D (effet Frame-Break).
+ */
+export function drawMythicHoloCharacterCanvas(
+    canvas: HTMLCanvasElement,
+    artImg: HTMLImageElement | null
+) {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    if (!artImg || artImg.naturalWidth <= 0) return;
+
+    // 1. Dessiner le portrait centré sur le haut (tête & buste du héros)
+    const imgRatio = artImg.naturalWidth / artImg.naturalHeight;
+    const boxRatio = w / h;
+    let sx = 0;
+    let sy = 0;
+    let sw = artImg.naturalWidth;
+    let sh = artImg.naturalHeight;
+
+    if (imgRatio > boxRatio) {
+        sw = artImg.naturalHeight * boxRatio;
+        sx = (artImg.naturalWidth - sw) / 2;
+    } else {
+        sh = artImg.naturalWidth / boxRatio;
+        sy = 0;
+    }
+
+    ctx.save();
+    ctx.filter = 'contrast(1.12) saturate(1.22) brightness(1.06)';
+    ctx.drawImage(artImg, sx, sy, sw, sh, 0, 0, w, h);
+    ctx.restore();
+
+    // 2. Légères scanlines holographiques + teinte lumineuse dorée/cyan sur le personnage
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-atop';
+
+    const holoTint = ctx.createLinearGradient(0, 0, w, h);
+    holoTint.addColorStop(0, 'rgba(250, 204, 21, 0.16)');
+    holoTint.addColorStop(0.45, 'rgba(56, 189, 248, 0.12)');
+    holoTint.addColorStop(1, 'rgba(236, 29, 36, 0.22)');
+    ctx.fillStyle = holoTint;
+    ctx.fillRect(0, 0, w, h);
+
+    // Fines lignes de balayage hologramme
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    for (let y = 0; y < h; y += 6) {
+        ctx.fillRect(0, y, w, 1.5);
+    }
+    ctx.restore();
+
+    // 3. Masque de détourage doux en silhouette héroïque (net au centre/tête, fondu sur les bords & la base)
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-in';
+
+    // Masque radial elliptique centré sur le buste/visage
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.46);
+    ctx.scale(0.86, 1.0);
+    const radMask = ctx.createRadialGradient(0, 0, w * 0.14, 0, 0, w * 0.54);
+    radMask.addColorStop(0, 'rgba(0,0,0,1)');
+    radMask.addColorStop(0.58, 'rgba(0,0,0,0.98)');
+    radMask.addColorStop(0.82, 'rgba(0,0,0,0.52)');
+    radMask.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = radMask;
+    ctx.fillRect(-w, -h, w * 2, h * 2);
+    ctx.restore();
+
+    // Fondu doux en bas pour se fondre dans la base de la carte sans coupure nette
+    const bottomFade = ctx.createLinearGradient(0, h * 0.62, 0, h);
+    bottomFade.addColorStop(0, 'rgba(0,0,0,1)');
+    bottomFade.addColorStop(0.55, 'rgba(0,0,0,0.68)');
+    bottomFade.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = bottomFade;
+    ctx.fillRect(0, h * 0.62, w, h * 0.38);
+
+    ctx.restore();
+}
+
+/**
+ * Crée un anneau d'énergie holographique (projection Stark / Cosmique) flottant derrière le personnage Mythique.
+ */
+export function createMythicHoloRingTexture(): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+        const cx = 128;
+        const cy = 128;
+
+        // Aura radiale centrale chaude
+        const glow = ctx.createRadialGradient(cx, cy, 12, cx, cy, 122);
+        glow.addColorStop(0, 'rgba(250, 204, 21, 0.55)');
+        glow.addColorStop(0.45, 'rgba(236, 29, 36, 0.35)');
+        glow.addColorStop(0.75, 'rgba(56, 189, 248, 0.22)');
+        glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, 256, 256);
+
+        // Anneau principal doré
+        ctx.beginPath();
+        ctx.arc(cx, cy, 98, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+
+        // Anneau segmenté intérieur cyan/rouge façon HUD holographique
+        ctx.setLineDash([14, 10]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, 82, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Petits rayons comics
+        ctx.setLineDash([]);
+        for (let i = 0; i < 16; i++) {
+            const angle = (i / 16) * Math.PI * 2;
+            const r1 = 102;
+            const r2 = i % 2 === 0 ? 118 : 110;
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(angle) * r1, cy + Math.sin(angle) * r1);
+            ctx.lineTo(cx + Math.cos(angle) * r2, cy + Math.sin(angle) * r2);
+            ctx.strokeStyle = 'rgba(254, 240, 138, 0.7)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+}
+
