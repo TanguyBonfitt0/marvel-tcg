@@ -76,7 +76,7 @@ export default function SpecialBoostersPage() {
                                     className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/[0.05] hover:bg-white/[0.12] px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-300 hover:text-white transition"
                                 >
                                     <ArrowLeft className="w-3 h-3" />
-                                    Booster Quotidien
+                                    Accueil
                                 </Link>
                                 <span className="comics-brick rounded-[3px] px-2.5 py-1 text-[10px]">
                                     ★ BOUTIQUE OFFICIELLE ★
@@ -86,7 +86,7 @@ export default function SpecialBoostersPage() {
                             <h1 className="font-comic-display italic text-3xl sm:text-5xl font-black leading-[0.95] text-white comic-text-outline">
                                 BOOSTERS{' '}
                                 <span className="text-[#facc15]">
-                                    SPÉCIAUX
+                                    MARVEL
                                 </span>
                             </h1>
 
@@ -140,7 +140,7 @@ export default function SpecialBoostersPage() {
 
                 {/* Présentoir 3 colonnes des Boosters Payants */}
                 <section
-                    aria-label="Boosters Spéciaux Marvel"
+                    aria-label="Boosters Marvel"
                     className="grid grid-cols-1 lg:grid-cols-3 gap-7"
                 >
                     {SPECIAL_PACK_IDS.map((packId) => {

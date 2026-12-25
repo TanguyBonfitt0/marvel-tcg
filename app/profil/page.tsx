@@ -891,7 +891,7 @@ export default function ProfilePage() {
                                             <Sparkles className="w-6 h-6 text-[#ec1d24]" />
                                             <div>
                                                 <div className="font-comic-display text-lg font-black text-white">
-                                                    Boosters Spéciaux
+                                                    Boosters
                                                 </div>
                                                 <div className="text-xs text-zinc-400">
                                                     Origins, Élite &amp; Cosmique
