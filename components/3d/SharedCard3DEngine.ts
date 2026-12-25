@@ -10,6 +10,7 @@ import {
 import {
     createCardBackTexture,
     createMythicHoloRingTexture,
+    createMythicHoloShimmerTexture,
     drawCardFrontCanvas,
     drawMythicHoloCharacterCanvas,
     getMythicHoloCutoutUrl,
@@ -49,6 +50,8 @@ class SharedCard3DEngine {
 
     // Calques hologramme 3D partagés pour les cartes Mythiques
     private mythicHoloGroup: THREE.Group | null = null;
+    private mythicShimmerTex: THREE.CanvasTexture | null = null;
+    private mythicShimmerMat: THREE.MeshBasicMaterial | null = null;
     private mythicRingMesh: THREE.Mesh | null = null;
     private mythicCharMat: THREE.MeshBasicMaterial | null = null;
     private mythicEchoMat: THREE.MeshBasicMaterial | null = null;
@@ -146,6 +149,21 @@ class SharedCard3DEngine {
             mythicHoloGroup.visible = false;
             cardGroup.add(mythicHoloGroup);
 
+            const mythicShimmerTex = createMythicHoloShimmerTexture();
+            const mythicShimmerMat = new THREE.MeshBasicMaterial({
+                map: mythicShimmerTex,
+                transparent: true,
+                opacity: 0.22,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+            });
+            const mythicShimmerMesh = new THREE.Mesh(
+                new THREE.PlaneGeometry(1.96, 2.86),
+                mythicShimmerMat
+            );
+            mythicShimmerMesh.position.set(0, 0, 0.044);
+            mythicHoloGroup.add(mythicShimmerMesh);
+
             const ringTex = createMythicHoloRingTexture();
             const mythicRingMesh = new THREE.Mesh(
                 new THREE.PlaneGeometry(2.2, 2.2),
@@ -196,6 +214,8 @@ class SharedCard3DEngine {
             this.frontMat = frontMat;
             this.backMat = backMat;
             this.mythicHoloGroup = mythicHoloGroup;
+            this.mythicShimmerTex = mythicShimmerTex;
+            this.mythicShimmerMat = mythicShimmerMat;
             this.mythicRingMesh = mythicRingMesh;
             this.mythicCharMat = mythicCharMat;
             this.mythicEchoMat = mythicEchoMat;
@@ -408,6 +428,18 @@ class SharedCard3DEngine {
                         this.mythicHoloGroup.visible = true;
                         this.mythicCharMat.map = holoTex;
                         this.mythicEchoMat.map = holoTex;
+                        if (this.mythicShimmerTex && this.mythicShimmerMat) {
+                            this.mythicShimmerTex.offset.x =
+                                (item.curRy * 0.55 + t * 0.12 + item.phase * 0.2) % 1;
+                            this.mythicShimmerTex.offset.y =
+                                (item.curRx * 0.4 + t * 0.07) % 1;
+                            this.mythicShimmerMat.opacity =
+                                0.18 +
+                                Math.abs(
+                                    Math.sin(item.curRy * 2.2 + t * 1.1 + item.phase)
+                                ) *
+                                    0.1;
+                        }
                         this.mythicRingMesh.rotation.z =
                             t * 0.4 + item.phase;
                         this.mythicCharMesh.position.z =

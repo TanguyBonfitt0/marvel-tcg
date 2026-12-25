@@ -11,6 +11,7 @@ import {
 import {
     createCardBackTexture,
     createMythicHoloRingTexture,
+    createMythicHoloShimmerTexture,
     drawCardFrontCanvas,
     drawMythicHoloCharacterCanvas,
     getMythicHoloCutoutUrl,
@@ -114,6 +115,8 @@ export function ThreeCardCanvas({
         let holoCharCanvas: HTMLCanvasElement | null = null;
         let holoCharTex: THREE.CanvasTexture | null = null;
         let holoRingTex: THREE.CanvasTexture | null = null;
+        let holoShimmerTex: THREE.CanvasTexture | null = null;
+        let holoShimmerMat: THREE.MeshBasicMaterial | null = null;
         let holoRingMesh: THREE.Mesh | null = null;
         let holoCharMesh: THREE.Mesh | null = null;
         let holoEchoMesh: THREE.Mesh | null = null;
@@ -124,6 +127,22 @@ export function ThreeCardCanvas({
         if (isMythicHolo) {
             holoGroup = new THREE.Group();
             cardGroup.add(holoGroup);
+
+            // 0. Reflet holographique prismatique léger sur la surface de la carte
+            holoShimmerTex = createMythicHoloShimmerTexture();
+            const shimmerGeom = new THREE.PlaneGeometry(1.96, 2.86);
+            holoShimmerMat = new THREE.MeshBasicMaterial({
+                map: holoShimmerTex,
+                transparent: true,
+                opacity: 0.24,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+            });
+            const holoShimmerMesh = new THREE.Mesh(shimmerGeom, holoShimmerMat);
+            holoShimmerMesh.position.set(0, 0, 0.042);
+            holoGroup.add(holoShimmerMesh);
+            disposableGeoms.push(shimmerGeom);
+            disposableMats.push(holoShimmerMat);
 
             // 1. Halo lumineux doux derrière le personnage
             holoRingTex = createMythicHoloRingTexture();
@@ -359,6 +378,12 @@ export function ThreeCardCanvas({
                 holoGroup.visible = facingFront;
 
                 if (facingFront) {
+                    if (holoShimmerTex && holoShimmerMat) {
+                        holoShimmerTex.offset.x = (curRotY * 0.45 + t * 0.12) % 1;
+                        holoShimmerTex.offset.y = (curRotX * 0.35 + t * 0.07) % 1;
+                        holoShimmerMat.opacity =
+                            0.2 + Math.abs(Math.sin(curRotY * 2.2 + t * 1.1)) * 0.1;
+                    }
                     if (holoRingMesh) {
                         holoRingMesh.rotation.z = t * 0.4;
                         const s = 1 + Math.sin(t * 2.1) * 0.035;
@@ -404,6 +429,7 @@ export function ThreeCardCanvas({
             backTex.dispose();
             holoCharTex?.dispose();
             holoRingTex?.dispose();
+            holoShimmerTex?.dispose();
             disposableGeoms.forEach((g) => g.dispose());
             disposableMats.forEach((m) => m.dispose());
             renderer.dispose();

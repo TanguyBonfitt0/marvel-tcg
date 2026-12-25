@@ -48,7 +48,7 @@ export const MYTHIC_HOLO_CUTOUT_IDS = new Set([
 
 export function getMythicHoloCutoutUrl(cardId: number): string | null {
     return MYTHIC_HOLO_CUTOUT_IDS.has(cardId)
-        ? `/mythic-holo/${cardId}.webp?v=4`
+        ? `/mythic-holo/${cardId}.webp?v=5`
         : null;
 }
 
@@ -466,3 +466,68 @@ export function createMythicHoloRingTexture(): THREE.CanvasTexture {
     return tex;
 }
 
+/**
+ * Crée une texture holographique prismatique légère et transparente (seamless)
+ * qui glisse doucement sur la face des cartes Mythiques selon l'inclinaison.
+ */
+export function createMythicHoloShimmerTexture(): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 360;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        // Bande prismatique diagonale douce (répétable sans coupure)
+        const grad = ctx.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0.0, 'rgba(255, 255, 255, 0)');
+        grad.addColorStop(0.24, 'rgba(250, 204, 21, 0.24)');
+        grad.addColorStop(0.4, 'rgba(56, 189, 248, 0.28)');
+        grad.addColorStop(0.54, 'rgba(255, 255, 255, 0.34)');
+        grad.addColorStop(0.68, 'rgba(232, 121, 249, 0.24)');
+        grad.addColorStop(0.82, 'rgba(236, 29, 36, 0.20)');
+        grad.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Fins reflets diagonaux discrets
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.lineWidth = 1.5;
+        for (let i = -h; i < w + h; i += 28) {
+            ctx.beginPath();
+            ctx.moveTo(i, 0);
+            ctx.lineTo(i + h * 0.65, h);
+            ctx.stroke();
+        }
+
+        // Micro-étincelles holographiques subtiles
+        const sparks = [
+            [42, 64, 2.2],
+            [188, 92, 1.8],
+            [118, 152, 2.5],
+            [216, 218, 2.0],
+            [68, 268, 2.2],
+            [156, 312, 1.8],
+            [28, 184, 1.6],
+            [202, 42, 1.7],
+        ];
+        for (const [sx, sy, r] of sparks) {
+            const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, r * 4.5);
+            sg.addColorStop(0, 'rgba(255, 255, 255, 0.72)');
+            sg.addColorStop(0.4, 'rgba(254, 240, 138, 0.28)');
+            sg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            ctx.fillStyle = sg;
+            ctx.beginPath();
+            ctx.arc(sx, sy, r * 4.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+}
