@@ -8,7 +8,7 @@ import { DEMO_SELF_ID, loadDemoCommunityState } from '@/lib/trade-helpers';
 import {
     ArrowLeftRight,
     Coins,
-    Crown,
+    Home,
     Layers,
     Package,
     Swords,
@@ -102,11 +102,11 @@ export const Navbar = React.memo(function Navbar({
     }, [supabaseReady, isLoggedIn]);
 
     const desktopNavItems = [
-        { href: '/', label: 'Boosters', icon: Package, id: 'nav-shop' },
+        { href: '/', label: 'Accueil', icon: Home, id: 'nav-shop' },
         {
             href: '/boosters/special',
-            label: 'Spéciaux',
-            icon: Crown,
+            label: 'Boosters',
+            icon: Package,
             id: 'nav-special',
         },
         {
@@ -137,11 +137,11 @@ export const Navbar = React.memo(function Navbar({
     ];
 
     const mobileNavItems = [
-        { href: '/', label: 'Boosters', icon: Package, id: 'nav-shop' },
+        { href: '/', label: 'Accueil', icon: Home, id: 'nav-shop' },
         {
             href: '/boosters/special',
-            label: 'Spéciaux',
-            icon: Crown,
+            label: 'Boosters',
+            icon: Package,
             id: 'nav-special',
         },
         {

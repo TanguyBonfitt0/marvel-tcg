@@ -94,7 +94,7 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
         name: 'Booster Cosmique Infinity',
         description:
             'Édition Prestige Multivers : 0 % Commune, 50 % Épique, 12 % Légendaire et 3 % Mythique.',
-        cost: 900,
+        cost: 1250,
         cardCount: 5,
         weights: {
             common: 0,

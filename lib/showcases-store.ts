@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isValidUuid } from '@/lib/security';
 import {
+    isValidShowcaseFrameStyle,
     isValidShowcaseLayout,
     isValidShowcaseTheme,
 } from '@/lib/showcases-config';
@@ -64,6 +65,11 @@ function normalizeStoredShowcase(raw: unknown): PlayerShowcase | null {
                 : '',
         layout: obj.layout,
         theme: isValidShowcaseTheme(obj.theme) ? obj.theme : 'marvel',
+        frameStyle: isValidShowcaseFrameStyle(obj.frameStyle)
+            ? obj.frameStyle
+            : 'comics',
+        showStats: typeof obj.showStats === 'boolean' ? obj.showStats : true,
+        isPublic: typeof obj.isPublic === 'boolean' ? obj.isPublic : true,
         cardIds: cleanCardIds,
         orderIndex:
             typeof obj.orderIndex === 'number' && Number.isFinite(obj.orderIndex)

@@ -1,11 +1,12 @@
 import { canUseOptionalLocalStorage } from '@/lib/rgpd';
 import {
     PlayerShowcase,
+    ShowcaseFrameStyle,
     ShowcaseLayoutId,
     ShowcaseThemeId,
 } from '@/types/tcg';
 
-export const MAX_SHOWCASES_PER_USER = 6;
+export const MAX_SHOWCASES_PER_USER = 8;
 export const MAX_SHOWCASE_TITLE_LENGTH = 48;
 export const MAX_SHOWCASE_SUBTITLE_LENGTH = 90;
 
@@ -102,6 +103,61 @@ export const SHOWCASE_LAYOUTS: ShowcaseLayoutDefinition[] = [
         maxCards: 8,
         slotLabels: ['#1', '#2', '#3', '#4', '#5', '#6', '#7', '#8'],
     },
+    {
+        id: 'trilogie',
+        label: 'Trilogie Comics',
+        shortLabel: 'Trilogie',
+        badgeLabel: 'TRILOGIE • ÉDITION COLLECTOR',
+        description: '3 cartes présentées en triptyque numéroté façon couvertures Variant',
+        defaultTitle: 'Ma Trilogie Marvel',
+        orderHint: 'Tome #1 (Gauche), Tome #2 (Centre), Tome #3 (Droite)',
+        minCards: 3,
+        maxCards: 3,
+        slotLabels: ['TOME #1', 'TOME #2', 'TOME #3'],
+    },
+    {
+        id: 'pyramide',
+        label: 'Pyramide Suprême',
+        shortLabel: 'Pyramide',
+        badgeLabel: 'PYRAMIDE SUPRÊME',
+        description: '6 cartes hiérarchisées sur 3 niveaux (1 Sommet, 2 Lieutenants, 3 Gardiens)',
+        defaultTitle: 'Panthéon Suprême',
+        orderHint: '1er = Sommet • 2e-3e = Lieutenants • 4e-6e = Base (6 cartes)',
+        minCards: 6,
+        maxCards: 6,
+        slotLabels: [
+            '★ SOMMET',
+            'LIEUTENANT 1',
+            'LIEUTENANT 2',
+            'GARDIEN 1',
+            'GARDIEN 2',
+            'GARDIEN 3',
+        ],
+    },
+    {
+        id: 'alliance',
+        label: 'Duo Dynamique',
+        shortLabel: 'Alliance',
+        badgeLabel: 'DUO DYNAMIQUE',
+        description: '2 alliés inséparables en tandem avec score de puissance combinée',
+        defaultTitle: 'Duo de Légende',
+        orderHint: 'Choisis 2 cartes alliées (Partenaire 1 & Partenaire 2)',
+        minCards: 2,
+        maxCards: 2,
+        slotLabels: ['PARTENAIRE 1', 'PARTENAIRE 2'],
+    },
+    {
+        id: 'panoramique',
+        label: 'Galerie Prestige',
+        shortLabel: 'Prestige',
+        badgeLabel: 'GALERIE PRESTIGE',
+        description: '1 carte centrale mise en majesté, encadrée par 4 cartes d’honneur',
+        defaultTitle: 'Galerie Prestige',
+        orderHint: '1re = Pièce centrale + 4 cartes d’encadrement (5 cartes)',
+        minCards: 5,
+        maxCards: 5,
+        slotLabels: ['★ CENTRE', 'GARDE 1', 'GARDE 2', 'GARDE 3', 'GARDE 4'],
+    },
 ];
 
 export const SHOWCASE_LAYOUT_BY_ID: Readonly<
@@ -186,6 +242,42 @@ export const SHOWCASE_THEMES: ShowcaseThemeDefinition[] = [
             'radial-gradient(ellipse at 50% 0%, rgba(217, 70, 239, 0.26), transparent 68%)',
         accentHex: '#e879f9',
     },
+    {
+        id: 'spider',
+        label: 'Spider-Verse',
+        swatchClass: 'bg-gradient-to-br from-[#dc2626] to-[#2563eb]',
+        topBarClass: 'from-[#dc2626] via-[#ef4444] to-[#3b82f6]',
+        borderClass: 'border-blue-400/45',
+        badgeClass:
+            'border-black bg-red-600 text-white shadow-[2px_2px_0_#000]',
+        glowStyle:
+            'radial-gradient(ellipse at 50% 0%, rgba(239, 68, 68, 0.24), rgba(37, 99, 235, 0.14) 55%, transparent 72%)',
+        accentHex: '#3b82f6',
+    },
+    {
+        id: 'xmen',
+        label: 'Institut Xavier',
+        swatchClass: 'bg-gradient-to-br from-[#eab308] to-[#1d4ed8]',
+        topBarClass: 'from-[#1d4ed8] via-[#facc15] to-[#2563eb]',
+        borderClass: 'border-yellow-400/45',
+        badgeClass:
+            'border-black bg-[#facc15] text-zinc-950 shadow-[2px_2px_0_#000]',
+        glowStyle:
+            'radial-gradient(ellipse at 50% 0%, rgba(250, 204, 21, 0.25), rgba(29, 78, 216, 0.16) 55%, transparent 72%)',
+        accentHex: '#facc15',
+    },
+    {
+        id: 'hydra',
+        label: 'Symbiote & Hydra',
+        swatchClass: 'bg-gradient-to-br from-[#059669] to-[#10b981]',
+        topBarClass: 'from-[#065f46] via-[#10b981] to-[#6ee7b7]',
+        borderClass: 'border-emerald-400/45',
+        badgeClass:
+            'border-black bg-emerald-400 text-zinc-950 shadow-[2px_2px_0_#000]',
+        glowStyle:
+            'radial-gradient(ellipse at 50% 0%, rgba(16, 185, 129, 0.26), transparent 68%)',
+        accentHex: '#10b981',
+    },
 ];
 
 export const SHOWCASE_THEME_BY_ID: Readonly<
@@ -196,6 +288,52 @@ export const SHOWCASE_THEME_BY_ID: Readonly<
         return acc;
     },
     {} as Record<ShowcaseThemeId, ShowcaseThemeDefinition>
+);
+
+export interface ShowcaseFrameStyleDef {
+    id: ShowcaseFrameStyle;
+    label: string;
+    description: string;
+    containerClass: string;
+}
+
+export const SHOWCASE_FRAME_STYLES: ShowcaseFrameStyleDef[] = [
+    {
+        id: 'comics',
+        label: 'Comics Classique',
+        description: 'Bordure encrée épaisse et ombre portée',
+        containerClass: 'border-2 border-black shadow-[6px_6px_0_#000000]',
+    },
+    {
+        id: 'neon',
+        label: 'Néon Lumineux',
+        description: 'Contour lumineux futuriste autour de la vitrine',
+        containerClass:
+            'border border-white/25 shadow-[0_0_32px_-6px_rgba(56,189,248,0.45)]',
+    },
+    {
+        id: 'gold',
+        label: 'Prestige Or',
+        description: 'Finition dorée collector haut de gamme',
+        containerClass:
+            'border-2 border-amber-400/75 shadow-[0_12px_36px_-10px_rgba(250,204,21,0.4)]',
+    },
+    {
+        id: 'minimal',
+        label: 'Galerie Épurée',
+        description: 'Cadre discret mettant 100 % l’accent sur les cartes',
+        containerClass: 'border border-white/10 shadow-xl',
+    },
+];
+
+export const SHOWCASE_FRAME_BY_ID: Readonly<
+    Record<ShowcaseFrameStyle, ShowcaseFrameStyleDef>
+> = SHOWCASE_FRAME_STYLES.reduce(
+    (acc, item) => {
+        acc[item.id] = item;
+        return acc;
+    },
+    {} as Record<ShowcaseFrameStyle, ShowcaseFrameStyleDef>
 );
 
 export function isValidShowcaseLayout(value: unknown): value is ShowcaseLayoutId {
@@ -209,6 +347,15 @@ export function isValidShowcaseTheme(value: unknown): value is ShowcaseThemeId {
     return (
         typeof value === 'string' &&
         Object.prototype.hasOwnProperty.call(SHOWCASE_THEME_BY_ID, value)
+    );
+}
+
+export function isValidShowcaseFrameStyle(
+    value: unknown
+): value is ShowcaseFrameStyle {
+    return (
+        typeof value === 'string' &&
+        Object.prototype.hasOwnProperty.call(SHOWCASE_FRAME_BY_ID, value)
     );
 }
 
@@ -226,6 +373,9 @@ export function validateShowcaseInput(input: {
     subtitle?: unknown;
     layout: unknown;
     theme: unknown;
+    frameStyle?: unknown;
+    showStats?: unknown;
+    isPublic?: unknown;
     cardIds: unknown;
 }):
     | {
@@ -234,6 +384,9 @@ export function validateShowcaseInput(input: {
           subtitle: string;
           layout: ShowcaseLayoutId;
           theme: ShowcaseThemeId;
+          frameStyle: ShowcaseFrameStyle;
+          showStats: boolean;
+          isPublic: boolean;
           cardIds: number[];
       }
     | { valid: false; error: string } {
@@ -243,6 +396,15 @@ export function validateShowcaseInput(input: {
     const theme: ShowcaseThemeId = isValidShowcaseTheme(input.theme)
         ? input.theme
         : 'marvel';
+    const frameStyle: ShowcaseFrameStyle = isValidShowcaseFrameStyle(
+        input.frameStyle
+    )
+        ? input.frameStyle
+        : 'comics';
+    const showStats =
+        typeof input.showStats === 'boolean' ? input.showStats : true;
+    const isPublic =
+        typeof input.isPublic === 'boolean' ? input.isPublic : true;
 
     const layoutDef = SHOWCASE_LAYOUT_BY_ID[input.layout];
     const title = sanitizeShowcaseText(input.title, MAX_SHOWCASE_TITLE_LENGTH);
@@ -299,6 +461,9 @@ export function validateShowcaseInput(input: {
         subtitle,
         layout: input.layout,
         theme,
+        frameStyle,
+        showStats,
+        isPublic,
         cardIds: uniqueIds,
     };
 }

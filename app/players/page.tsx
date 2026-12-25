@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
@@ -14,7 +13,6 @@ import {
     MARVEL_CATALOG,
     MARVEL_CARD_BY_ID,
     MARVEL_CATALOG_COUNT,
-    resolveMarvelCardImage,
 } from '@/lib/marvel-catalog';
 import {
     DEMO_SELF_ID,
@@ -25,13 +23,17 @@ import {
     notifyTradesUpdated,
     saveDemoCommunityState,
 } from '@/lib/trade-helpers';
+import {
+    loadDemoProfileCustomization,
+    PROFILE_BANNER_BY_ID,
+} from '@/lib/profile-customization';
 import { RARITY_METADATA } from '@/services/tcg-config';
 import { Navbar } from '@/components/ui/Navbar';
 import {
-    CARD_RARITY_THEME,
     computeCardOvr,
     MarvelCard,
 } from '@/components/cards/MarvelCard';
+import { PlayerAvatar } from '@/components/profile/PlayerAvatar';
 import { ShowcaseLayoutDisplay } from '@/components/showcases/ShowcaseLayoutDisplay';
 
 const CardDetailModal = dynamic(
@@ -66,8 +68,8 @@ import {
     AlertTriangle,
     ArrowLeft,
     ArrowLeftRight,
+    Award,
     CheckCircle2,
-    Crown,
     Eye,
     Layers,
     Search,
@@ -145,9 +147,12 @@ export default function PlayersPage() {
     const [sortMode, setSortMode] = useState<PlayerSortMode>('completion');
     const [onlyWithUsefulDupes, setOnlyWithUsefulDupes] = useState(false);
 
-    // Inspection d'un joueur précis
+    // Inspection du profil public d'un joueur précis
     const [inspectedPlayer, setInspectedPlayer] =
         useState<PublicPlayerDetail | null>(null);
+    const [inspectedTab, setInspectedTab] = useState<'vitrines' | 'album'>(
+        'vitrines'
+    );
     const [loadingPlayerAlbum, setLoadingPlayerAlbum] = useState(false);
     const [albumFilter, setAlbumFilter] = useState<InspectorFilter>('all');
     const [albumRarity, setAlbumRarity] = useState<'all' | CardRarity>('all');
@@ -180,6 +185,18 @@ export default function PlayersPage() {
         for (const c of source) m.set(c.id, c);
         return m;
     }, [catalogCards]);
+
+    const rankByPlayerId = useMemo(() => {
+        const sorted = [...players].sort((a, b) => {
+            if (b.uniqueCount !== a.uniqueCount) {
+                return b.uniqueCount - a.uniqueCount;
+            }
+            return b.totalCards - a.totalCards;
+        });
+        const m = new Map<string, number>();
+        sorted.forEach((p, idx) => m.set(p.id, idx + 1));
+        return m;
+    }, [players]);
 
     const totalCatalogCount =
         catalogCards.length > 0 ? catalogCards.length : MARVEL_CATALOG_COUNT;
@@ -265,6 +282,7 @@ export default function PlayersPage() {
 
     async function handleInspectPlayer(playerId: string) {
         setFeedbackBanner(null);
+        setInspectedTab('vitrines');
         setAlbumFilter('all');
         setAlbumRarity('all');
         setAlbumSearch('');
@@ -273,9 +291,19 @@ export default function PlayersPage() {
             const snap = getDemoPlayersSnapshot();
             const detail = snap.getPlayerDetail(playerId);
             if (detail) {
-                const demoShowcases = getDemoShowcasesForPlayer(playerId);
+                const demoShowcases = getDemoShowcasesForPlayer(playerId).filter(
+                    (sc) => playerId === DEMO_SELF_ID || sc.isPublic !== false
+                );
+                const selfCustom =
+                    playerId === DEMO_SELF_ID
+                        ? loadDemoProfileCustomization()
+                        : null;
                 setInspectedPlayer({
                     ...detail,
+                    avatarCardId: selfCustom?.avatarCardId ?? detail.avatarCardId ?? null,
+                    bio: selfCustom?.bio ?? detail.bio ?? '',
+                    bannerTheme: selfCustom?.bannerTheme ?? detail.bannerTheme ?? 'marvel',
+                    agentTitle: selfCustom?.agentTitle ?? detail.agentTitle ?? null,
                     showcases: demoShowcases,
                     showcaseCount: demoShowcases.length,
                 });
@@ -592,331 +620,457 @@ export default function PlayersPage() {
                 )}
 
                 {/* =========================================================
-                    VUE INSPECTION D'ALBUM D'UN JOUEUR
+                    VUE PROFIL PUBLIC D'UN JOUEUR (PP, Bio, Vitrines & Album)
                    ========================================================= */}
-                {inspectedPlayer ? (
-                    <section className="space-y-6">
-                        <div className="surface-comic-panel relative overflow-hidden rounded-2xl p-5 sm:p-6">
-                            <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#b91c1c] via-[#ec1d24] to-[#facc15]" />
+                {inspectedPlayer ? (() => {
+                    const inspectedBanner =
+                        PROFILE_BANNER_BY_ID[
+                            inspectedPlayer.bannerTheme ?? 'marvel'
+                        ] ?? PROFILE_BANNER_BY_ID.marvel;
+                    const inspectedAvatarCard = inspectedPlayer.avatarCardId
+                        ? cardById.get(inspectedPlayer.avatarCardId) ?? null
+                        : null;
+                    const inspectedRankNum =
+                        rankByPlayerId.get(inspectedPlayer.id) ?? null;
+                    const inspectedRankInfo = getPlayerShieldRank(
+                        inspectedPlayer.uniqueCount
+                    );
+                    const publicShowcases = inspectedPlayer.showcases || [];
+                    const playerOwnedMap = new Map(
+                        inspectedPlayer.inventory.map((i) => [
+                            i.cardId,
+                            i.quantity,
+                        ])
+                    );
 
-                            <div className="flex flex-wrap items-center justify-between gap-4">
-                                <div className="space-y-2">
+                    return (
+                    <section className="space-y-6">
+                        <div className="surface-comic-panel relative overflow-hidden rounded-2xl">
+                            <div
+                                className={`h-[4px] w-full bg-gradient-to-r ${inspectedBanner.topBarClass}`}
+                            />
+                            <div
+                                className={`pointer-events-none absolute inset-0 ${inspectedBanner.gradientClass}`}
+                            />
+                            <div className="pointer-events-none absolute inset-0 bg-comic-halftone opacity-25" />
+
+                            <div className="relative p-5 sm:p-6 space-y-5">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
                                     <button
                                         type="button"
                                         onClick={() => setInspectedPlayer(null)}
-                                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-zinc-300 hover:bg-white/10 hover:text-white transition cursor-pointer"
+                                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-black/50 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-white/10 hover:text-white transition cursor-pointer"
                                     >
                                         <ArrowLeft className="h-3.5 w-3.5" />
-                                        <span>Retour à l’annuaire des joueurs</span>
+                                        <span>Retour au classement</span>
                                     </button>
 
-                                    <div className="flex flex-wrap items-center gap-3 pt-1">
-                                        <h1 className="font-comic-display text-2xl sm:text-3xl font-extrabold uppercase tracking-wide text-white">
-                                            Album de {inspectedPlayer.username}
-                                        </h1>
-                                        <span
-                                            className={`rounded-md border px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase ${
-                                                getPlayerShieldRank(
-                                                    inspectedPlayer.uniqueCount
-                                                ).badgeClass
-                                            }`}
-                                        >
-                                            {
-                                                getPlayerShieldRank(
-                                                    inspectedPlayer.uniqueCount
-                                                ).title
-                                            }
+                                    {inspectedRankNum !== null && (
+                                        <span className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-[#facc15] px-3 py-1 font-comic-display text-xs font-black uppercase tracking-wider text-zinc-950 shadow-[2px_2px_0_#000]">
+                                            <Trophy className="h-3.5 w-3.5" />
+                                            Rang #{inspectedRankNum}
                                         </span>
-                                    </div>
-
-                                    <p className="text-xs sm:text-sm text-zinc-400">
-                                        Progression :{' '}
-                                        <strong className="text-white">
-                                            {inspectedPlayer.uniqueCount} /{' '}
-                                            {totalCatalogCount}
-                                        </strong>{' '}
-                                        cartes uniques •{' '}
-                                        <strong className="text-amber-300">
-                                            {inspectedPlayer.duplicateCount}{' '}
-                                            doublon(s)
-                                        </strong>
-                                        {!inspectedPlayer.isSelf &&
-                                            inspectedPlayer.usefulDuplicatesForViewer >
-                                                0 && (
-                                                <span className="ml-2 inline-flex items-center gap-1 text-sky-300 font-semibold">
-                                                    •{' '}
-                                                    <Sparkles className="h-3.5 w-3.5" />
-                                                    {
-                                                        inspectedPlayer.usefulDuplicatesForViewer
-                                                    }{' '}
-                                                    doublon(s) absent(s) de ton
-                                                    album
-                                                </span>
-                                            )}
-                                    </p>
+                                    )}
                                 </div>
 
-                                {!inspectedPlayer.isSelf ? (
+                                <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+                                    <div className="flex items-start sm:items-center gap-4 min-w-0">
+                                        <PlayerAvatar
+                                            username={inspectedPlayer.username}
+                                            avatarCard={inspectedAvatarCard}
+                                            size="xl"
+                                            onClick={
+                                                inspectedAvatarCard
+                                                    ? () =>
+                                                          setZoomedCard({
+                                                              card: inspectedAvatarCard,
+                                                              quantity:
+                                                                  playerOwnedMap.get(
+                                                                      inspectedAvatarCard.id
+                                                                  ) ?? 1,
+                                                          })
+                                                    : undefined
+                                            }
+                                        />
+                                        <div className="space-y-1.5 min-w-0">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <h1 className="font-comic-display italic text-2xl sm:text-4xl font-black uppercase tracking-wide text-white comic-text-outline truncate">
+                                                    {inspectedPlayer.username}
+                                                </h1>
+                                                {inspectedPlayer.isSelf && (
+                                                    <span className="rounded bg-sky-500/25 border border-sky-400/40 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-sky-200">
+                                                        TOI
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span
+                                                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${inspectedRankInfo.badgeClass}`}
+                                                >
+                                                    <Shield className="h-3 w-3" />
+                                                    {inspectedRankInfo.title}
+                                                </span>
+                                                {inspectedPlayer.agentTitle && (
+                                                    <span className="inline-flex items-center gap-1 rounded-md border border-[#facc15]/45 bg-[#facc15]/15 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#facc15]">
+                                                        <Award className="h-3 w-3" />
+                                                        {
+                                                            inspectedPlayer.agentTitle
+                                                        }
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            {inspectedPlayer.bio &&
+                                            inspectedPlayer.bio.trim() ? (
+                                                <p className="text-xs sm:text-sm text-zinc-200 max-w-2xl leading-relaxed pt-0.5">
+                                                    {inspectedPlayer.bio}
+                                                </p>
+                                            ) : null}
+
+                                            <p className="text-xs text-zinc-400 pt-0.5">
+                                                Album :{' '}
+                                                <strong className="text-white">
+                                                    {inspectedPlayer.uniqueCount}{' '}
+                                                    / {totalCatalogCount}
+                                                </strong>{' '}
+                                                cartes •{' '}
+                                                <strong className="text-amber-300">
+                                                    {
+                                                        inspectedPlayer.duplicateCount
+                                                    }{' '}
+                                                    doublon(s)
+                                                </strong>
+                                                {!inspectedPlayer.isSelf &&
+                                                    inspectedPlayer.usefulDuplicatesForViewer >
+                                                        0 && (
+                                                        <span className="ml-2 inline-flex items-center gap-1 text-sky-300 font-semibold">
+                                                            •{' '}
+                                                            <Sparkles className="h-3.5 w-3.5" />
+                                                            {
+                                                                inspectedPlayer.usefulDuplicatesForViewer
+                                                            }{' '}
+                                                            doublon(s) utile(s)
+                                                            pour toi
+                                                        </span>
+                                                    )}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    {!inspectedPlayer.isSelf ? (
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                void handleOpenTradeWithPlayer(
+                                                    inspectedPlayer,
+                                                    null
+                                                )
+                                            }
+                                            className="shrink-0 inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-5 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] transition cursor-pointer"
+                                        >
+                                            <ArrowLeftRight className="h-4 w-4" />
+                                            <span>Proposer un Échange</span>
+                                        </button>
+                                    ) : (
+                                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                            <Link
+                                                href="/profil?tab=personnaliser"
+                                                className="inline-flex items-center gap-1.5 rounded-xl border-2 border-black bg-white/10 hover:bg-white/15 px-4 py-2.5 font-comic-display text-xs font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] transition"
+                                            >
+                                                <span>Modifier mon profil</span>
+                                            </Link>
+                                            <Link
+                                                href="/profil?tab=vitrines"
+                                                className="inline-flex items-center gap-1.5 rounded-xl border-2 border-black bg-[#facc15] hover:bg-amber-300 px-4 py-2.5 font-comic-display text-xs font-black uppercase tracking-wider text-zinc-950 shadow-[3px_3px_0_#000] transition"
+                                            >
+                                                <Sparkles className="h-3.5 w-3.5" />
+                                                <span>Gérer mes Vitrines</span>
+                                            </Link>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Onglets Profil Public : Vitrines Publiques / Album Complet */}
+                                <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-4">
                                     <button
                                         type="button"
                                         onClick={() =>
-                                            void handleOpenTradeWithPlayer(
-                                                inspectedPlayer,
-                                                null
-                                            )
+                                            setInspectedTab('vitrines')
                                         }
-                                        className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-5 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] transition cursor-pointer"
-                                    >
-                                        <ArrowLeftRight className="h-4 w-4" />
-                                        <span>
-                                            Proposer un Échange à{' '}
-                                            {inspectedPlayer.username}
-                                        </span>
-                                    </button>
-                                ) : (
-                                    <Link
-                                        href="/collection?tab=vitrines"
-                                        className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#facc15] hover:bg-amber-300 px-5 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-zinc-950 shadow-[4px_4px_0_#000000] transition"
+                                        className={`inline-flex items-center gap-2 rounded-xl border-2 border-black px-4 py-2 font-comic-display text-sm font-black uppercase tracking-wider transition cursor-pointer ${
+                                            inspectedTab === 'vitrines'
+                                                ? 'bg-[#facc15] text-zinc-950 shadow-[3px_3px_0_#000]'
+                                                : 'bg-black/55 text-zinc-300 hover:bg-white/10 hover:text-white'
+                                        }`}
                                     >
                                         <Sparkles className="h-4 w-4" />
-                                        <span>Gérer mes Vitrines</span>
-                                    </Link>
-                                )}
-                            </div>
-
-                            {/* Barre de filtres de l'album inspecté */}
-                            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
-                                <div className="flex flex-wrap gap-1.5">
-                                    {(
-                                        [
-                                            {
-                                                id: 'all',
-                                                label: `Toutes (${inspectedPlayer.uniqueCount})`,
-                                            },
-                                            {
-                                                id: 'duplicates',
-                                                label: 'Ses Doublons (×2+)',
-                                            },
-                                            ...(!inspectedPlayer.isSelf
-                                                ? [
-                                                      {
-                                                          id: 'missingForMe',
-                                                          label: 'Manquantes chez moi',
-                                                      },
-                                                      {
-                                                          id: 'idealTrade',
-                                                          label: `Doublons idéaux (${inspectedPlayer.usefulDuplicatesForViewer})`,
-                                                      },
-                                                  ]
-                                                : []),
-                                        ] as Array<{
-                                            id: InspectorFilter;
-                                            label: string;
-                                        }>
-                                    ).map((tab) => (
-                                        <button
-                                            key={tab.id}
-                                            type="button"
-                                            onClick={() =>
-                                                setAlbumFilter(tab.id)
-                                            }
-                                            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
-                                                albumFilter === tab.id
-                                                    ? 'border border-black bg-[#ec1d24] text-white shadow-[2px_2px_0_#000]'
-                                                    : 'border border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
-                                            }`}
-                                        >
-                                            {tab.label}
-                                        </button>
-                                    ))}
-                                </div>
-
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <div className="relative">
-                                        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
-                                        <input
-                                            type="text"
-                                            value={albumSearch}
-                                            onChange={(e) =>
-                                                setAlbumSearch(e.target.value)
-                                            }
-                                            placeholder="Rechercher une carte…"
-                                            className="rounded-lg border border-white/10 bg-black/50 py-1.5 pl-8 pr-3 text-xs text-white placeholder-zinc-500 focus:border-[#facc15]/60 focus:outline-none"
-                                        />
-                                    </div>
-                                    <select
-                                        aria-label="Filtrer par rareté"
-                                        value={albumRarity}
-                                        onChange={(e) =>
-                                            setAlbumRarity(
-                                                e.target.value as
-                                                    | 'all'
-                                                    | CardRarity
-                                            )
-                                        }
-                                        className="rounded-lg border border-white/10 bg-black/60 px-2.5 py-1.5 text-xs font-semibold text-zinc-200 focus:outline-none"
+                                        <span>
+                                            Vitrines publiques (
+                                            {publicShowcases.length})
+                                        </span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setInspectedTab('album')}
+                                        className={`inline-flex items-center gap-2 rounded-xl border-2 border-black px-4 py-2 font-comic-display text-sm font-black uppercase tracking-wider transition cursor-pointer ${
+                                            inspectedTab === 'album'
+                                                ? 'bg-[#ec1d24] text-white shadow-[3px_3px_0_#000]'
+                                                : 'bg-black/55 text-zinc-300 hover:bg-white/10 hover:text-white'
+                                        }`}
                                     >
-                                        <option value="all">
-                                            Toutes raretés
-                                        </option>
-                                        <option value="mythic">Mythique</option>
-                                        <option value="legendary">
-                                            Légendaire
-                                        </option>
-                                        <option value="epic">Épique</option>
-                                        <option value="rare">Rare</option>
-                                        <option value="common">Commune</option>
-                                    </select>
+                                        <Layers className="h-4 w-4" />
+                                        <span>
+                                            Album complet (
+                                            {inspectedPlayer.uniqueCount})
+                                        </span>
+                                    </button>
                                 </div>
                             </div>
                         </div>
 
-                        {/* Vitrines d'Exposition personnalisées de ce joueur */}
-                        {inspectedPlayer.showcases &&
-                            inspectedPlayer.showcases.length > 0 && (() => {
-                                const playerOwnedMap = new Map(
-                                    inspectedPlayer.inventory.map((i) => [
-                                        i.cardId,
-                                        i.quantity,
-                                    ])
-                                );
-                                return (
-                                    <div
-                                        id="inspected-player-showcases"
-                                        className="space-y-5"
-                                    >
-                                        <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <div className="flex items-center gap-2">
-                                                <span className="comics-brick rounded-[3px] px-2 py-0.5 text-[10px]">
-                                                    EXPOSITION
-                                                </span>
-                                                <h2 className="font-comic-display italic text-xl sm:text-2xl font-black uppercase tracking-wide text-white">
-                                                    Vitrines de{' '}
-                                                    {inspectedPlayer.username} (
-                                                    {
-                                                        inspectedPlayer
-                                                            .showcases.length
-                                                    }
-                                                    )
-                                                </h2>
-                                            </div>
-                                        </div>
-
-                                        <div className="space-y-5">
-                                            {inspectedPlayer.showcases.map(
-                                                (sc) => (
-                                                    <ShowcaseLayoutDisplay
-                                                        key={sc.id}
-                                                        showcase={sc}
-                                                        cardById={cardById}
-                                                        ownedMap={
-                                                            playerOwnedMap
-                                                        }
-                                                        onInspectCard={(
-                                                            card,
-                                                            quantity
-                                                        ) =>
-                                                            setZoomedCard({
-                                                                card,
-                                                                quantity,
-                                                            })
-                                                        }
-                                                    />
-                                                )
-                                            )}
-                                        </div>
-                                    </div>
-                                );
-                            })()}
-
-                        {/* Grille des cartes Marvel débloquées par ce joueur */}
-                        {inspectedAlbumCards.length === 0 ? (
-                            <div className="surface-vault rounded-2xl border border-white/10 p-10 text-center text-sm text-zinc-400">
-                                Aucune carte de {inspectedPlayer.username} ne
-                                correspond à ces critères.
-                            </div>
-                        ) : (
-                            <div className="space-y-6">
-                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5">
-                                    {visibleInspectedAlbumCards.map(
-                                        ({
-                                            card,
-                                            quantity,
-                                            missingForViewer,
-                                        }) => (
-                                            <div
-                                                key={card.id}
-                                                className="flex flex-col gap-2"
-                                            >
-                                                <MarvelCard
-                                                    card={card}
-                                                    quantity={quantity}
-                                                    onSelect={(c) =>
-                                                        setZoomedCard({
-                                                            card: c,
-                                                            quantity,
-                                                        })
-                                                    }
-                                                />
-
-                                                {!inspectedPlayer.isSelf && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            void handleOpenTradeWithPlayer(
-                                                                inspectedPlayer,
-                                                                card.id
-                                                            )
-                                                        }
-                                                        className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer ${
-                                                            missingForViewer
-                                                                ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
-                                                                : 'border-white/10 bg-white/[0.04] text-zinc-200 hover:border-emerald-400/50 hover:bg-emerald-500/15 hover:text-white'
-                                                        }`}
-                                                    >
-                                                        <ArrowLeftRight className="h-3.5 w-3.5" />
-                                                        <span>
-                                                            {missingForViewer
-                                                                ? 'Me manque • Demander'
-                                                                : 'Demander en échange'}
-                                                        </span>
-                                                    </button>
-                                                )}
-                                            </div>
-                                        )
-                                    )}
-                                </div>
-
-                                {hasMoreInspectedAlbumCards && (
-                                    <div
-                                        ref={albumLoadMoreRef}
-                                        className="flex justify-center pt-2"
-                                    >
+                        {/* CONTENU ONGLET 1 : VITRINES PUBLIQUES */}
+                        {inspectedTab === 'vitrines' && (
+                            <div
+                                id="inspected-player-showcases"
+                                className="space-y-5"
+                            >
+                                {publicShowcases.length === 0 ? (
+                                    <div className="surface-vault rounded-2xl border border-white/10 p-10 text-center space-y-3">
+                                        <Sparkles className="mx-auto h-8 w-8 text-zinc-500" />
+                                        <p className="font-comic-display text-lg font-black text-white">
+                                            Aucune vitrine publique pour le
+                                            moment
+                                        </p>
+                                        <p className="text-xs sm:text-sm text-zinc-400 max-w-md mx-auto">
+                                            {inspectedPlayer.username} n’a pas
+                                            encore exposé de vitrine publique.
+                                            Tu peux consulter son album complet
+                                            ou lui proposer un échange !
+                                        </p>
                                         <button
                                             type="button"
                                             onClick={() =>
-                                                setAlbumRenderBatch((prev) => ({
-                                                    key: albumRenderKey,
-                                                    count:
-                                                        (prev.key ===
-                                                        albumRenderKey
-                                                            ? prev.count
-                                                            : 40) + 40,
-                                                }))
+                                                setInspectedTab('album')
                                             }
-                                            className="rounded-xl border-2 border-black bg-[#161c2a] hover:bg-[#1f283b] px-5 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-[#facc15] shadow-[3px_3px_0_#000] transition cursor-pointer"
+                                            className="mt-1 inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-4 py-2 font-comic-display text-xs font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] transition cursor-pointer"
                                         >
-                                            Afficher plus de cartes (
-                                            {inspectedAlbumCards.length -
-                                                visibleInspectedAlbumCards.length}{' '}
-                                            restantes)
+                                            <Layers className="h-3.5 w-3.5" />
+                                            <span>Voir son album complet</span>
                                         </button>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-6">
+                                        {publicShowcases.map((sc) => (
+                                            <ShowcaseLayoutDisplay
+                                                key={sc.id}
+                                                showcase={sc}
+                                                cardById={cardById}
+                                                ownedMap={playerOwnedMap}
+                                                onInspectCard={(
+                                                    card,
+                                                    quantity
+                                                ) =>
+                                                    setZoomedCard({
+                                                        card,
+                                                        quantity,
+                                                    })
+                                                }
+                                            />
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* CONTENU ONGLET 2 : ALBUM COMPLET & ÉCHANGES */}
+                        {inspectedTab === 'album' && (
+                            <div className="space-y-5">
+                                <div className="surface-vault rounded-2xl border border-white/10 p-4 flex flex-wrap items-center justify-between gap-3">
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {(
+                                            [
+                                                {
+                                                    id: 'all',
+                                                    label: `Toutes (${inspectedPlayer.uniqueCount})`,
+                                                },
+                                                {
+                                                    id: 'duplicates',
+                                                    label: 'Ses Doublons (×2+)',
+                                                },
+                                                ...(!inspectedPlayer.isSelf
+                                                    ? [
+                                                          {
+                                                              id: 'missingForMe',
+                                                              label: 'Manquantes chez moi',
+                                                          },
+                                                          {
+                                                              id: 'idealTrade',
+                                                              label: `Doublons idéaux (${inspectedPlayer.usefulDuplicatesForViewer})`,
+                                                          },
+                                                      ]
+                                                    : []),
+                                            ] as Array<{
+                                                id: InspectorFilter;
+                                                label: string;
+                                            }>
+                                        ).map((tab) => (
+                                            <button
+                                                key={tab.id}
+                                                type="button"
+                                                onClick={() =>
+                                                    setAlbumFilter(tab.id)
+                                                }
+                                                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                                                    albumFilter === tab.id
+                                                        ? 'border border-black bg-[#ec1d24] text-white shadow-[2px_2px_0_#000]'
+                                                        : 'border border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
+                                                }`}
+                                            >
+                                                {tab.label}
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <div className="relative">
+                                            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+                                            <input
+                                                type="text"
+                                                value={albumSearch}
+                                                onChange={(e) =>
+                                                    setAlbumSearch(
+                                                        e.target.value
+                                                    )
+                                                }
+                                                placeholder="Rechercher une carte…"
+                                                className="rounded-lg border border-white/10 bg-black/50 py-1.5 pl-8 pr-3 text-xs text-white placeholder-zinc-500 focus:border-[#facc15]/60 focus:outline-none"
+                                            />
+                                        </div>
+                                        <select
+                                            aria-label="Filtrer par rareté"
+                                            value={albumRarity}
+                                            onChange={(e) =>
+                                                setAlbumRarity(
+                                                    e.target.value as
+                                                        | 'all'
+                                                        | CardRarity
+                                                )
+                                            }
+                                            className="rounded-lg border border-white/10 bg-black/60 px-2.5 py-1.5 text-xs font-semibold text-zinc-200 focus:outline-none"
+                                        >
+                                            <option value="all">
+                                                Toutes raretés
+                                            </option>
+                                            <option value="mythic">
+                                                Mythique
+                                            </option>
+                                            <option value="legendary">
+                                                Légendaire
+                                            </option>
+                                            <option value="epic">Épique</option>
+                                            <option value="rare">Rare</option>
+                                            <option value="common">
+                                                Commune
+                                            </option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                {inspectedAlbumCards.length === 0 ? (
+                                    <div className="surface-vault rounded-2xl border border-white/10 p-10 text-center text-sm text-zinc-400">
+                                        Aucune carte de{' '}
+                                        {inspectedPlayer.username} ne correspond
+                                        à ces critères.
+                                    </div>
+                                ) : (
+                                    <div className="space-y-6">
+                                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5">
+                                            {visibleInspectedAlbumCards.map(
+                                                ({
+                                                    card,
+                                                    quantity,
+                                                    missingForViewer,
+                                                }) => (
+                                                    <div
+                                                        key={card.id}
+                                                        className="flex flex-col gap-2"
+                                                    >
+                                                        <MarvelCard
+                                                            card={card}
+                                                            quantity={quantity}
+                                                            onSelect={(c) =>
+                                                                setZoomedCard({
+                                                                    card: c,
+                                                                    quantity,
+                                                                })
+                                                            }
+                                                        />
+
+                                                        {!inspectedPlayer.isSelf && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    void handleOpenTradeWithPlayer(
+                                                                        inspectedPlayer,
+                                                                        card.id
+                                                                    )
+                                                                }
+                                                                className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer ${
+                                                                    missingForViewer
+                                                                        ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                                                                        : 'border-white/10 bg-white/[0.04] text-zinc-200 hover:border-emerald-400/50 hover:bg-emerald-500/15 hover:text-white'
+                                                                }`}
+                                                            >
+                                                                <ArrowLeftRight className="h-3.5 w-3.5" />
+                                                                <span>
+                                                                    {missingForViewer
+                                                                        ? 'Me manque • Demander'
+                                                                        : 'Demander en échange'}
+                                                                </span>
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                )
+                                            )}
+                                        </div>
+
+                                        {hasMoreInspectedAlbumCards && (
+                                            <div
+                                                ref={albumLoadMoreRef}
+                                                className="flex justify-center pt-2"
+                                            >
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setAlbumRenderBatch(
+                                                            (prev) => ({
+                                                                key: albumRenderKey,
+                                                                count:
+                                                                    (prev.key ===
+                                                                    albumRenderKey
+                                                                        ? prev.count
+                                                                        : 40) +
+                                                                    40,
+                                                            })
+                                                        )
+                                                    }
+                                                    className="rounded-xl border-2 border-black bg-[#161c2a] hover:bg-[#1f283b] px-5 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-[#facc15] shadow-[3px_3px_0_#000] transition cursor-pointer"
+                                                >
+                                                    Afficher plus de cartes (
+                                                    {inspectedAlbumCards.length -
+                                                        visibleInspectedAlbumCards.length}{' '}
+                                                    restantes)
+                                                </button>
+                                            </div>
+                                        )}
                                     </div>
                                 )}
                             </div>
                         )}
                     </section>
-                ) : (
+                    );
+                })() : (
                     /* =========================================================
                         VUE ANNUAIRE GLOBAL DES JOUEURS & CLASSEMENT
                        ========================================================= */
@@ -1084,7 +1238,7 @@ export default function PlayersPage() {
                                 </p>
                             </div>
                         ) : (
-                            <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                            <section className="space-y-3">
                                 {filteredPlayers.map((player, index) => {
                                     const rankInfo = getPlayerShieldRank(
                                         player.uniqueCount
@@ -1097,82 +1251,142 @@ export default function PlayersPage() {
                                                 1000
                                         ) / 10
                                     );
+                                    const avatarCard = player.avatarCardId
+                                        ? cardById.get(player.avatarCardId) ??
+                                          null
+                                        : null;
+                                    const position =
+                                        sortMode === 'completion' &&
+                                        !searchQuery &&
+                                        !onlyWithUsefulDupes
+                                            ? index + 1
+                                            : rankByPlayerId.get(player.id) ??
+                                              index + 1;
 
                                     return (
                                         <article
                                             key={player.id}
-                                            className={`surface-vault relative flex flex-col justify-between overflow-hidden rounded-2xl border p-5 transition duration-200 hover:-translate-y-0.5 ${
+                                            className={`surface-vault relative flex flex-col sm:flex-row sm:items-center justify-between gap-4 overflow-hidden rounded-2xl border px-4 sm:px-5 py-4 transition duration-200 hover:-translate-y-0.5 ${
                                                 player.isSelf
-                                                    ? 'border-sky-400/45 shadow-[0_12px_35px_-12px_rgba(56,189,248,0.3)]'
+                                                    ? 'border-sky-400/50 shadow-[0_8px_28px_-12px_rgba(56,189,248,0.35)]'
                                                     : 'border-white/12 hover:border-white/25'
                                             }`}
                                         >
-                                            {/* En-tête du joueur */}
-                                            <div>
-                                                <div className="flex items-start justify-between gap-3">
-                                                    <div className="flex items-center gap-3 min-w-0">
-                                                        <div
-                                                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border font-comic-display text-sm font-black ${
-                                                                index === 0
-                                                                    ? 'border-amber-400/60 bg-amber-500/20 text-amber-300'
-                                                                    : index === 1
-                                                                    ? 'border-slate-300/50 bg-slate-400/15 text-slate-200'
-                                                                    : index === 2
-                                                                    ? 'border-orange-400/50 bg-orange-500/15 text-orange-300'
-                                                                    : 'border-white/10 bg-white/[0.04] text-zinc-400'
-                                                            }`}
-                                                        >
-                                                            {index === 0 ? (
-                                                                <Trophy className="h-4 w-4" />
-                                                            ) : (
-                                                                `#${index + 1}`
-                                                            )}
-                                                        </div>
+                                            {/* Gauche : Position + PP + Identité */}
+                                            <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                                                <div
+                                                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 font-comic-display text-base font-black ${
+                                                        position === 1
+                                                            ? 'border-black bg-gradient-to-br from-[#facc15] to-amber-500 text-zinc-950 shadow-[2px_2px_0_#000]'
+                                                            : position === 2
+                                                              ? 'border-slate-300/60 bg-slate-400/20 text-slate-100'
+                                                              : position === 3
+                                                                ? 'border-orange-400/60 bg-orange-500/20 text-orange-200'
+                                                                : 'border-white/10 bg-white/[0.04] text-zinc-400'
+                                                    }`}
+                                                >
+                                                    {position === 1 ? (
+                                                        <Trophy className="h-5 w-5" />
+                                                    ) : (
+                                                        `#${position}`
+                                                    )}
+                                                </div>
 
-                                                        <div className="min-w-0">
-                                                            <div className="flex items-center gap-2">
-                                                                <h2 className="truncate font-comic-display text-lg font-extrabold tracking-wide text-white">
-                                                                    {
-                                                                        player.username
-                                                                    }
-                                                                </h2>
-                                                                {player.isSelf && (
-                                                                    <span className="rounded bg-sky-500/25 border border-sky-400/40 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-sky-200">
-                                                                        TOI
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                                                                <span
-                                                                    className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${rankInfo.badgeClass}`}
-                                                                >
-                                                                    <Shield className="h-2.5 w-2.5" />
-                                                                    {rankInfo.title}
-                                                                </span>
-                                                                {(player.showcaseCount ??
-                                                                    0) > 0 && (
-                                                                    <span className="inline-flex items-center gap-1 rounded border border-amber-400/45 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] font-extrabold uppercase text-amber-200">
-                                                                        <Sparkles className="h-2.5 w-2.5" />
-                                                                        {
-                                                                            player.showcaseCount
-                                                                        }{' '}
-                                                                        vitrine
-                                                                        {(player.showcaseCount ??
-                                                                            0) >
-                                                                        1
-                                                                            ? 's'
-                                                                            : ''}
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                        </div>
+                                                <PlayerAvatar
+                                                    username={player.username}
+                                                    avatarCard={avatarCard}
+                                                    size="md"
+                                                    onClick={() =>
+                                                        void handleInspectPlayer(
+                                                            player.id
+                                                        )
+                                                    }
+                                                />
+
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                void handleInspectPlayer(
+                                                                    player.id
+                                                                )
+                                                            }
+                                                            className="truncate font-comic-display text-lg sm:text-xl font-black tracking-wide text-white hover:text-[#facc15] transition cursor-pointer text-left"
+                                                        >
+                                                            {player.username}
+                                                        </button>
+                                                        {player.isSelf && (
+                                                            <span className="rounded bg-sky-500/25 border border-sky-400/40 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-sky-200">
+                                                                TOI
+                                                            </span>
+                                                        )}
+                                                        <span
+                                                            className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${rankInfo.badgeClass}`}
+                                                        >
+                                                            <Shield className="h-2.5 w-2.5" />
+                                                            {rankInfo.title}
+                                                        </span>
+                                                        {player.agentTitle && (
+                                                            <span className="hidden md:inline-flex items-center gap-1 rounded border border-[#facc15]/40 bg-[#facc15]/10 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-[#facc15]">
+                                                                <Award className="h-2.5 w-2.5" />
+                                                                {
+                                                                    player.agentTitle
+                                                                }
+                                                            </span>
+                                                        )}
                                                     </div>
+
+                                                    {player.bio &&
+                                                    player.bio.trim() ? (
+                                                        <p className="mt-0.5 truncate text-xs text-zinc-400 max-w-xl">
+                                                            {player.bio}
+                                                        </p>
+                                                    ) : (
+                                                        <p className="mt-0.5 font-mono text-[11px] text-zinc-500">
+                                                            {player.uniqueCount}{' '}
+                                                            / {totalCatalogCount}{' '}
+                                                            cartes ({completionPct}
+                                                            %)
+                                                            {(player.showcaseCount ??
+                                                                0) > 0
+                                                                ? ` • ${player.showcaseCount} vitrine(s)`
+                                                                : ''}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            {/* Droite : Indicateurs compacts + Bouton Voir le profil */}
+                                            <div className="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-2.5 shrink-0 border-t sm:border-t-0 border-white/10 pt-3 sm:pt-0">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="rounded-lg border border-white/10 bg-black/45 px-2.5 py-1 font-mono text-[11px] font-bold text-zinc-200">
+                                                        {player.uniqueCount}/
+                                                        {totalCatalogCount}
+                                                    </span>
+
+                                                    {(player.showcaseCount ??
+                                                        0) > 0 && (
+                                                        <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/40 bg-amber-500/12 px-2.5 py-1 font-mono text-[10px] font-extrabold text-amber-200">
+                                                            <Sparkles className="h-3 w-3" />
+                                                            {
+                                                                player.showcaseCount
+                                                            }{' '}
+                                                            vitrine
+                                                            {(player.showcaseCount ??
+                                                                0) > 1
+                                                                ? 's'
+                                                                : ''}
+                                                        </span>
+                                                    )}
 
                                                     {!player.isSelf &&
                                                         player.usefulDuplicatesForViewer >
                                                             0 && (
-                                                            <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-400/45 bg-amber-500/15 px-2 py-1 font-mono text-[10px] font-extrabold text-amber-200">
-                                                                <Sparkles className="h-3 w-3 text-amber-300" />
+                                                            <span
+                                                                title="Doublons que tu ne possèdes pas encore"
+                                                                className="hidden lg:inline-flex items-center gap-1 rounded-lg border border-sky-400/40 bg-sky-500/12 px-2.5 py-1 font-mono text-[10px] font-extrabold text-sky-200"
+                                                            >
                                                                 +
                                                                 {
                                                                     player.usefulDuplicatesForViewer
@@ -1182,199 +1396,41 @@ export default function PlayersPage() {
                                                         )}
                                                 </div>
 
-                                                {/* Barre de progression Album */}
-                                                <div className="mt-4 space-y-1.5">
-                                                    <div className="flex items-center justify-between text-xs">
-                                                        <span className="text-zinc-400 flex items-center gap-1.5">
-                                                            <Layers className="h-3.5 w-3.5 text-zinc-500" />
-                                                            Album Marvel
-                                                        </span>
-                                                        <span className="font-mono font-bold text-white">
-                                                            {player.uniqueCount}{' '}
-                                                            /{' '}
-                                                            {totalCatalogCount}{' '}
-                                                            <span className="text-zinc-400">
-                                                                ({completionPct}
-                                                                %)
-                                                            </span>
-                                                        </span>
-                                                    </div>
-                                                    <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.07]">
-                                                        <div
-                                                            className="h-full rounded-full bg-gradient-to-r from-[#ec1d24] via-amber-400 to-[#facc15] transition-all duration-500"
-                                                            style={{
-                                                                width: `${Math.max(
-                                                                    3,
-                                                                    completionPct
-                                                                )}%`,
-                                                            }}
-                                                        />
-                                                    </div>
-                                                </div>
-
-                                                {/* Compteurs de rareté + Doublons */}
-                                                <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-white/8 bg-black/40 px-3 py-2 text-[11px]">
-                                                    <div className="flex items-center gap-2.5 font-mono">
-                                                        <span
-                                                            title="Mythiques"
-                                                            className="font-bold text-red-400"
-                                                        >
-                                                            M:
-                                                            {
-                                                                player
-                                                                    .rarityCounts
-                                                                    .mythic
-                                                            }
-                                                        </span>
-                                                        <span
-                                                            title="Légendaires"
-                                                            className="font-bold text-amber-300"
-                                                        >
-                                                            L:
-                                                            {
-                                                                player
-                                                                    .rarityCounts
-                                                                    .legendary
-                                                            }
-                                                        </span>
-                                                        <span
-                                                            title="Épiques"
-                                                            className="font-bold text-purple-300"
-                                                        >
-                                                            E:
-                                                            {
-                                                                player
-                                                                    .rarityCounts
-                                                                    .epic
-                                                            }
-                                                        </span>
-                                                        <span
-                                                            title="Rares"
-                                                            className="font-bold text-sky-300"
-                                                        >
-                                                            R:
-                                                            {
-                                                                player
-                                                                    .rarityCounts
-                                                                    .rare
-                                                            }
-                                                        </span>
-                                                    </div>
-                                                    <span className="font-mono text-[10px] font-bold text-zinc-300">
-                                                        {player.duplicateCount}{' '}
-                                                        doublon(s)
-                                                    </span>
-                                                </div>
-
-                                                {/* Vitrine Top 3 Cartes */}
-                                                <div className="mt-4">
-                                                    <p className="mb-2 flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                                                        <Crown className="h-3 w-3 text-amber-400" />
-                                                        Meilleures cartes
-                                                        débloquées
-                                                    </p>
-                                                    {player.showcaseCards
-                                                        .length === 0 ? (
-                                                        <div className="rounded-xl border border-dashed border-white/10 py-5 text-center text-xs text-zinc-500">
-                                                            Aucun booster ouvert
-                                                            pour le moment
-                                                        </div>
-                                                    ) : (
-                                                        <div className="grid grid-cols-3 gap-2">
-                                                            {player.showcaseCards.map(
-                                                                (card) => {
-                                                                    const img =
-                                                                        resolveMarvelCardImage(
-                                                                            card.id,
-                                                                            card.image_url
-                                                                        );
-                                                                    const theme =
-                                                                        CARD_RARITY_THEME[
-                                                                            card
-                                                                                .rarity
-                                                                        ];
-                                                                    return (
-                                                                        <button
-                                                                            key={
-                                                                                card.id
-                                                                            }
-                                                                            type="button"
-                                                                            onClick={() =>
-                                                                                setZoomedCard(
-                                                                                    {
-                                                                                        card,
-                                                                                        quantity: 1,
-                                                                                    }
-                                                                                )
-                                                                            }
-                                                                            className="group relative aspect-[3/4] overflow-hidden rounded-lg border border-white/15 bg-zinc-950 text-left transition hover:border-amber-400/60 cursor-pointer"
-                                                                        >
-                                                                            <Image
-                                                                                src={
-                                                                                    img
-                                                                                }
-                                                                                alt={
-                                                                                    card.name
-                                                                                }
-                                                                                fill
-                                                                                sizes="110px"
-                                                                                unoptimized
-                                                                                className="object-cover object-top transition-transform duration-300 group-hover:scale-105"
-                                                                            />
-                                                                            <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black via-black/60 to-transparent" />
-                                                                            <div className="absolute inset-x-1.5 bottom-1">
-                                                                                <p className="truncate font-comic-display text-[10px] font-bold text-white">
-                                                                                    {
-                                                                                        card.name
-                                                                                    }
-                                                                                </p>
-                                                                                <span
-                                                                                    className={`inline-block rounded border px-1 font-mono text-[7px] font-bold uppercase ${theme.badgeClass}`}
-                                                                                >
-                                                                                    {
-                                                                                        theme.label
-                                                                                    }
-                                                                                </span>
-                                                                            </div>
-                                                                        </button>
-                                                                    );
-                                                                }
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            </div>
-
-                                            {/* Actions bas de carte joueur */}
-                                            <div className="mt-5 flex items-center gap-2 pt-2 border-t border-white/10">
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        void handleInspectPlayer(
-                                                            player.id
-                                                        )
-                                                    }
-                                                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] hover:bg-white/[0.1] px-3 py-2.5 text-xs font-bold text-white transition cursor-pointer"
-                                                >
-                                                    <Eye className="h-3.5 w-3.5 text-sky-400" />
-                                                    <span>Voir son Album</span>
-                                                </button>
-
-                                                {!player.isSelf && (
+                                                <div className="flex items-center gap-2">
                                                     <button
                                                         type="button"
                                                         onClick={() =>
-                                                            void handleOpenTradeWithPlayer(
-                                                                player,
-                                                                null
+                                                            void handleInspectPlayer(
+                                                                player.id
                                                             )
                                                         }
-                                                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-3 py-2.5 text-xs font-bold text-white shadow-[2.5px_2.5px_0_#000000] transition cursor-pointer"
+                                                        className="inline-flex items-center gap-1.5 rounded-xl border-2 border-black bg-[#facc15] hover:bg-amber-300 px-3.5 py-2 font-comic-display text-xs font-black uppercase tracking-wider text-zinc-950 shadow-[2.5px_2.5px_0_#000] transition cursor-pointer"
                                                     >
-                                                        <ArrowLeftRight className="h-3.5 w-3.5" />
-                                                        <span>Échanger</span>
+                                                        <Eye className="h-3.5 w-3.5" />
+                                                        <span>
+                                                            Voir le profil
+                                                        </span>
                                                     </button>
-                                                )}
+
+                                                    {!player.isSelf && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                void handleOpenTradeWithPlayer(
+                                                                    player,
+                                                                    null
+                                                                )
+                                                            }
+                                                            title={`Proposer un échange à ${player.username}`}
+                                                            className="inline-flex items-center gap-1.5 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-3 py-2 font-comic-display text-xs font-black uppercase tracking-wider text-white shadow-[2.5px_2.5px_0_#000] transition cursor-pointer"
+                                                        >
+                                                            <ArrowLeftRight className="h-3.5 w-3.5" />
+                                                            <span className="hidden md:inline">
+                                                                Échanger
+                                                            </span>
+                                                        </button>
+                                                    )}
+                                                </div>
                                             </div>
                                         </article>
                                     );

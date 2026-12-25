@@ -8,6 +8,12 @@ import {
 import { RGPD_POLICY_VERSION } from '@/lib/rgpd';
 import { invalidateHiddenDirectoryCache } from '@/lib/rgpd-server';
 import {
+    extractProfileCustomizationFromMetadata,
+    isValidProfileBannerTheme,
+    sanitizeAgentTitle,
+    sanitizeProfileBio,
+} from '@/lib/profile-customization';
+import {
     assertSameOrigin,
     checkRateLimit,
     getClientIp,
@@ -21,7 +27,7 @@ export const dynamic = 'force-dynamic';
 const NO_STORE_HEADERS = NO_STORE_SECURITY_HEADERS;
 
 /**
- * Récupère les informations personnelles et préférences RGPD de l'utilisateur connecté.
+ * Récupère les informations personnelles, personnalisations et préférences RGPD de l'utilisateur connecté.
  * Accès strictement authentifié (401 sans session valide).
  */
 export async function GET(request: Request) {
@@ -60,6 +66,7 @@ export async function GET(request: Request) {
             .single();
 
         const meta = (user.user_metadata || {}) as Record<string, unknown>;
+        const customization = extractProfileCustomizationFromMetadata(meta);
 
         return NextResponse.json(
             {
@@ -85,6 +92,10 @@ export async function GET(request: Request) {
                         typeof meta.rgpd_policy_version === 'string'
                             ? meta.rgpd_policy_version
                             : null,
+                    avatarCardId: customization.avatarCardId,
+                    bio: customization.bio,
+                    bannerTheme: customization.bannerTheme,
+                    agentTitle: customization.agentTitle,
                 },
             },
             { status: 200, headers: NO_STORE_HEADERS }
@@ -135,7 +146,11 @@ export async function PATCH(request: Request) {
             username?: unknown;
             hideFromDirectory?: unknown;
             acknowledgePolicy?: unknown;
-        }>(request, 4_096);
+            avatarCardId?: unknown;
+            bio?: unknown;
+            bannerTheme?: unknown;
+            agentTitle?: unknown;
+        }>(request, 6_144);
         if (!parsedBody.ok) return parsedBody.response;
         const body = parsedBody.data;
 
@@ -178,6 +193,27 @@ export async function PATCH(request: Request) {
             nextMeta.rgpd_policy_version = RGPD_POLICY_VERSION;
         }
 
+        if (typeof body.bio === 'string') {
+            nextMeta.profile_bio = sanitizeProfileBio(body.bio);
+        }
+
+        if (body.bannerTheme !== undefined) {
+            if (!isValidProfileBannerTheme(body.bannerTheme)) {
+                return NextResponse.json(
+                    { error: 'Thème de bannière invalide.' },
+                    { status: 400, headers: NO_STORE_HEADERS }
+                );
+            }
+            nextMeta.profile_banner_theme = body.bannerTheme;
+        }
+
+        if (body.agentTitle !== undefined) {
+            nextMeta.profile_agent_title =
+                body.agentTitle === null || body.agentTitle === ''
+                    ? null
+                    : sanitizeAgentTitle(body.agentTitle);
+        }
+
         const useServiceRole = hasServiceRoleKey();
         if (
             updatedUsername &&
@@ -193,6 +229,38 @@ export async function PATCH(request: Request) {
         }
 
         const db = useServiceRole ? createAdminSupabaseClient() : supabase;
+
+        // Vérification côté serveur que la carte choisie en photo de profil est bien débloquée
+        if (body.avatarCardId !== undefined) {
+            if (body.avatarCardId === null) {
+                nextMeta.profile_avatar_card_id = null;
+            } else {
+                const candidateId = Number(body.avatarCardId);
+                if (!Number.isInteger(candidateId) || candidateId <= 0) {
+                    return NextResponse.json(
+                        { error: 'Identifiant de carte avatar invalide.' },
+                        { status: 400, headers: NO_STORE_HEADERS }
+                    );
+                }
+                const { data: ownedRows } = await db
+                    .from('user_cards')
+                    .select('id, quantity')
+                    .eq('user_id', user.id)
+                    .eq('card_id', candidateId)
+                    .gt('quantity', 0)
+                    .limit(1);
+
+                if (!ownedRows || ownedRows.length === 0) {
+                    return NextResponse.json(
+                        {
+                            error: 'Tu dois avoir débloqué cette carte pour la choisir en photo de profil.',
+                        },
+                        { status: 403, headers: NO_STORE_HEADERS }
+                    );
+                }
+                nextMeta.profile_avatar_card_id = candidateId;
+            }
+        }
 
         if (updatedUsername) {
             const { error: profErr } = await db
@@ -223,6 +291,9 @@ export async function PATCH(request: Request) {
 
         invalidateHiddenDirectoryCache();
 
+        const finalCustomization =
+            extractProfileCustomizationFromMetadata(nextMeta);
+
         return NextResponse.json(
             {
                 ok: true,
@@ -232,6 +303,10 @@ export async function PATCH(request: Request) {
                     typeof nextMeta.rgpd_consent_at === 'string'
                         ? nextMeta.rgpd_consent_at
                         : null,
+                avatarCardId: finalCustomization.avatarCardId,
+                bio: finalCustomization.bio,
+                bannerTheme: finalCustomization.bannerTheme,
+                agentTitle: finalCustomization.agentTitle,
             },
             { status: 200, headers: NO_STORE_HEADERS }
         );

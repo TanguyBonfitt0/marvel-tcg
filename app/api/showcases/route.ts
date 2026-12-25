@@ -102,7 +102,9 @@ export async function GET(request: NextRequest) {
             listUserShowcases(admin, targetUserId),
         ]);
 
-        const showcases = sanitizeShowcasesForCatalog(rawShowcases, cardMap);
+        const showcases = sanitizeShowcasesForCatalog(rawShowcases, cardMap).filter(
+            (sc) => targetUserId === viewerId || sc.isPublic !== false
+        );
 
         return NextResponse.json(
             {
@@ -217,6 +219,9 @@ export async function POST(request: Request) {
                 subtitle: body.subtitle,
                 layout: body.layout,
                 theme: body.theme,
+                frameStyle: body.frameStyle,
+                showStats: body.showStats,
+                isPublic: body.isPublic,
                 cardIds: body.cardIds,
             });
 
@@ -292,6 +297,9 @@ export async function POST(request: Request) {
                 subtitle: validated.subtitle,
                 layout: validated.layout,
                 theme: validated.theme,
+                frameStyle: validated.frameStyle,
+                showStats: validated.showStats,
+                isPublic: validated.isPublic,
                 cardIds: validated.cardIds,
                 orderIndex: existingMatch
                     ? existingMatch.orderIndex

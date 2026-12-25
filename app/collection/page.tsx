@@ -22,6 +22,7 @@ import {
     MarvelCard as MarvelCardType,
     PlayerProfile,
     PlayerShowcase,
+    ShowcaseFrameStyle,
     ShowcaseLayoutId,
     ShowcaseThemeId,
 } from '@/types/tcg';
@@ -682,6 +683,9 @@ export default function CollectionPage() {
         subtitle: string;
         layout: ShowcaseLayoutId;
         theme: ShowcaseThemeId;
+        frameStyle: ShowcaseFrameStyle;
+        showStats: boolean;
+        isPublic: boolean;
         cardIds: number[];
     }) {
         setStudioError(null);
@@ -698,6 +702,9 @@ export default function CollectionPage() {
                               subtitle: payload.subtitle,
                               layout: payload.layout,
                               theme: payload.theme,
+                              frameStyle: payload.frameStyle,
+                              showStats: payload.showStats,
+                              isPublic: payload.isPublic,
                               cardIds: payload.cardIds,
                               updatedAt: nowIso,
                           }
@@ -717,6 +724,9 @@ export default function CollectionPage() {
                     subtitle: payload.subtitle,
                     layout: payload.layout,
                     theme: payload.theme,
+                    frameStyle: payload.frameStyle,
+                    showStats: payload.showStats,
+                    isPublic: payload.isPublic,
                     cardIds: payload.cardIds,
                     orderIndex: showcases.length,
                     createdAt: nowIso,
