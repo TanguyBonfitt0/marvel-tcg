@@ -271,6 +271,30 @@ class SharedCard3DEngine {
         const entry = { tex, holoTex, canvas, holoCanvas, loaded: false };
         this.frontTexCache.set(key, entry);
 
+        const primaryUrl = resolveMarvelCardImage(card.id, card.image_url);
+        const backupUrl = MARVEL_IMAGE_BY_ID.get(card.id) || '';
+
+        const loadImg = (url: string, triedBackup = false) => {
+            if (!url) return;
+            const img = new window.Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => {
+                if (!this.frontTexCache.has(key)) return;
+                drawCardFrontCanvas(canvas, card, img, quantity, isNew, {
+                    mythicPortalBackdrop: isMythicHolo,
+                });
+                tex.needsUpdate = true;
+                entry.loaded = true;
+            };
+            img.onerror = () => {
+                if (!triedBackup && backupUrl && backupUrl !== url) {
+                    loadImg(backupUrl, true);
+                }
+            };
+            img.src = url;
+        };
+        loadImg(primaryUrl);
+
         if (isMythicHolo && cutoutUrl && holoCanvas && holoTex) {
             const cImg = new window.Image();
             cImg.crossOrigin = 'anonymous';
@@ -278,31 +302,8 @@ class SharedCard3DEngine {
                 if (!this.frontTexCache.has(key)) return;
                 drawMythicHoloCharacterCanvas(holoCanvas, cImg);
                 holoTex.needsUpdate = true;
-                entry.loaded = true;
             };
             cImg.src = cutoutUrl;
-        } else {
-            const primaryUrl = resolveMarvelCardImage(card.id, card.image_url);
-            const backupUrl = MARVEL_IMAGE_BY_ID.get(card.id) || '';
-
-            const loadImg = (url: string, triedBackup = false) => {
-                if (!url) return;
-                const img = new window.Image();
-                img.crossOrigin = 'anonymous';
-                img.onload = () => {
-                    if (!this.frontTexCache.has(key)) return;
-                    drawCardFrontCanvas(canvas, card, img, quantity, isNew);
-                    tex.needsUpdate = true;
-                    entry.loaded = true;
-                };
-                img.onerror = () => {
-                    if (!triedBackup && backupUrl && backupUrl !== url) {
-                        loadImg(backupUrl, true);
-                    }
-                };
-                img.src = url;
-            };
-            loadImg(primaryUrl);
         }
 
         return { frontTex: tex, holoTex };

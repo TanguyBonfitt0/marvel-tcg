@@ -208,8 +208,32 @@ export function ThreeCardCanvas({
             disposableMats.push(partMat);
         }
 
-        // Chargement des textures (détourage transparent pour Mythique, artwork normal pour les autres)
+        // Chargement de l'illustration d'origine pour la carte (y compris fond Mythique)
         let disposed = false;
+        const primaryUrl = resolveMarvelCardImage(card.id, card.image_url);
+        const backupUrl = MARVEL_IMAGE_BY_ID.get(card.id) || '';
+
+        const loadCardArt = (url: string, triedBackup = false) => {
+            if (!url || disposed) return;
+            const img = new window.Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => {
+                if (disposed) return;
+                drawCardFrontCanvas(frontCanvas, card, img, quantity, false, {
+                    mythicPortalBackdrop: isMythicHolo,
+                });
+                frontTex.needsUpdate = true;
+            };
+            img.onerror = () => {
+                if (!triedBackup && backupUrl && backupUrl !== url) {
+                    loadCardArt(backupUrl, true);
+                }
+            };
+            img.src = url;
+        };
+        loadCardArt(primaryUrl);
+
+        // Chargement du détourage transparent 3D pour les cartes Mythiques
         if (isMythicHolo && cutoutUrl && holoCharCanvas && holoCharTex) {
             const cImg = new window.Image();
             cImg.crossOrigin = 'anonymous';
@@ -219,27 +243,6 @@ export function ThreeCardCanvas({
                 holoCharTex.needsUpdate = true;
             };
             cImg.src = cutoutUrl;
-        } else {
-            const primaryUrl = resolveMarvelCardImage(card.id, card.image_url);
-            const backupUrl = MARVEL_IMAGE_BY_ID.get(card.id) || '';
-
-            const loadCardArt = (url: string, triedBackup = false) => {
-                if (!url || disposed) return;
-                const img = new window.Image();
-                img.crossOrigin = 'anonymous';
-                img.onload = () => {
-                    if (disposed) return;
-                    drawCardFrontCanvas(frontCanvas, card, img, quantity);
-                    frontTex.needsUpdate = true;
-                };
-                img.onerror = () => {
-                    if (!triedBackup && backupUrl && backupUrl !== url) {
-                        loadCardArt(backupUrl, true);
-                    }
-                };
-                img.src = url;
-            };
-            loadCardArt(primaryUrl);
         }
 
         const edgeMat = new THREE.MeshPhysicalMaterial({

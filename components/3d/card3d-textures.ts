@@ -114,71 +114,50 @@ export function drawCardFrontCanvas(
     ctx.rect(ix, iy, iw, ih);
     ctx.clip();
 
+    ctx.fillStyle = '#0e131f';
+    ctx.fillRect(ix, iy, iw, ih);
+
+    if (artImg && artImg.naturalWidth > 0) {
+        const imgRatio = artImg.naturalWidth / artImg.naturalHeight;
+        const boxRatio = iw / ih;
+        let sx = 0;
+        let sy = 0;
+        let sw = artImg.naturalWidth;
+        let sh = artImg.naturalHeight;
+
+        if (imgRatio > boxRatio) {
+            sw = artImg.naturalHeight * boxRatio;
+            sx = (artImg.naturalWidth - sw) / 2;
+        } else {
+            sh = artImg.naturalWidth / boxRatio;
+            sy = 0;
+        }
+
+        ctx.save();
+        if (usePortalBackdrop) {
+            // Garde l'illustration d'origine en arrière-plan avec un léger effet de profondeur
+            // pour accentuer la sortie en 3D du personnage au premier plan
+            ctx.filter = 'blur(2.5px) brightness(0.72) saturate(1.15)';
+        }
+        ctx.drawImage(artImg, sx, sy, sw, sh, ix, iy, iw, ih);
+        ctx.restore();
+    }
+
     if (usePortalBackdrop) {
-        // Fond portail cosmique profond Marvel Comics (le personnage lui-même flotte en 3D devant !)
-        const portalGrad = ctx.createRadialGradient(
+        // Légère trame comics & lueur radiale pour l'effet portail derrière l'hologramme
+        const portalOverlay = ctx.createRadialGradient(
             ix + iw * 0.5,
-            iy + ih * 0.42,
-            20,
+            iy + ih * 0.4,
+            24,
             ix + iw * 0.5,
-            iy + ih * 0.42,
+            iy + ih * 0.4,
             ih * 0.62
         );
-        portalGrad.addColorStop(0, '#7f1d1d');
-        portalGrad.addColorStop(0.35, '#2b0914');
-        portalGrad.addColorStop(0.7, '#0f0c1d');
-        portalGrad.addColorStop(1, '#06070d');
-        ctx.fillStyle = portalGrad;
+        portalOverlay.addColorStop(0, 'rgba(250, 204, 21, 0.14)');
+        portalOverlay.addColorStop(0.55, 'rgba(236, 29, 36, 0.12)');
+        portalOverlay.addColorStop(1, 'rgba(6, 7, 13, 0.52)');
+        ctx.fillStyle = portalOverlay;
         ctx.fillRect(ix, iy, iw, ih);
-
-        // Rayons d'action comics radiaux
-        ctx.save();
-        ctx.translate(ix + iw * 0.5, iy + ih * 0.42);
-        for (let i = 0; i < 24; i++) {
-            ctx.rotate((Math.PI * 2) / 24);
-            ctx.beginPath();
-            ctx.moveTo(0, 0);
-            ctx.lineTo(-14, -ih);
-            ctx.lineTo(14, -ih);
-            ctx.closePath();
-            ctx.fillStyle =
-                i % 2 === 0
-                    ? 'rgba(250, 204, 21, 0.08)'
-                    : 'rgba(236, 29, 36, 0.1)';
-            ctx.fill();
-        }
-        ctx.restore();
-
-        // Trame Ben-Day subtile
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.09)';
-        for (let py = iy + 12; py < iy + ih * 0.72; py += 16) {
-            for (let px = ix + 12; px < ix + iw; px += 16) {
-                ctx.beginPath();
-                ctx.arc(px, py, 2, 0, Math.PI * 2);
-                ctx.fill();
-            }
-        }
-    } else {
-        ctx.fillStyle = '#0e131f';
-        ctx.fillRect(ix, iy, iw, ih);
-
-        if (artImg && artImg.naturalWidth > 0) {
-            const imgRatio = artImg.naturalWidth / artImg.naturalHeight;
-            const boxRatio = iw / ih;
-            let sx = 0;
-            let sy = 0;
-            let sw = artImg.naturalWidth;
-            let sh = artImg.naturalHeight;
-
-            if (imgRatio > boxRatio) {
-                sw = artImg.naturalHeight * boxRatio;
-                sx = (artImg.naturalWidth - sw) / 2;
-            } else {
-                sh = artImg.naturalWidth / boxRatio;
-                sy = 0;
-            }
-            ctx.drawImage(artImg, sx, sy, sw, sh, ix, iy, iw, ih);
-        }
     }
 
     const botGrad = ctx.createLinearGradient(0, iy + ih * 0.48, 0, iy + ih);
