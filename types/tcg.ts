@@ -78,6 +78,23 @@ export interface PublicPlayerInventoryItem {
     quantity: number;
 }
 
+export type ProfileBannerThemeId =
+    | 'marvel'
+    | 'asgard'
+    | 'stark'
+    | 'wakanda'
+    | 'cosmic'
+    | 'spider'
+    | 'xmen'
+    | 'hydra';
+
+export interface ProfileCustomization {
+    avatarCardId: number | null;
+    bio: string;
+    bannerTheme: ProfileBannerThemeId;
+    agentTitle: string | null;
+}
+
 export interface PublicPlayerSummary {
     id: string;
     username: string;
@@ -90,8 +107,13 @@ export interface PublicPlayerSummary {
     showcaseCards: MarvelCard[];
     /** Nombre de cartes que ce joueur possède en doublon (qté >= 2) et que le visiteur ne possède pas */
     usefulDuplicatesForViewer: number;
-    /** Nombre de vitrines d'exposition créées par ce joueur */
+    /** Nombre de vitrines publiques créées par ce joueur */
     showcaseCount?: number;
+    /** Personnalisation publique du profil */
+    avatarCardId?: number | null;
+    bio?: string;
+    bannerTheme?: ProfileBannerThemeId;
+    agentTitle?: string | null;
 }
 
 export interface PublicPlayerDetail extends PublicPlayerSummary {
@@ -290,14 +312,23 @@ export type ShowcaseLayoutId =
     | 'frise'
     | 'equipe'
     | 'duel'
-    | 'grille';
+    | 'grille'
+    | 'trilogie'
+    | 'pyramide'
+    | 'alliance'
+    | 'panoramique';
 
 export type ShowcaseThemeId =
     | 'marvel'
     | 'stark'
     | 'wakanda'
     | 'asgard'
-    | 'cosmic';
+    | 'cosmic'
+    | 'spider'
+    | 'xmen'
+    | 'hydra';
+
+export type ShowcaseFrameStyle = 'comics' | 'neon' | 'gold' | 'minimal';
 
 export interface PlayerShowcase {
     id: string;
@@ -306,6 +337,12 @@ export interface PlayerShowcase {
     subtitle: string;
     layout: ShowcaseLayoutId;
     theme: ShowcaseThemeId;
+    /** Style de cadre visuel de la vitrine */
+    frameStyle?: ShowcaseFrameStyle;
+    /** Afficher la barre de statistiques (OVR moyen, badges) */
+    showStats?: boolean;
+    /** Visible sur le profil public (true par défaut) */
+    isPublic?: boolean;
     /** Liste ordonnée des card_id exposés (1er, 2e, 3e / Leader + escouade / etc.) */
     cardIds: number[];
     orderIndex: number;

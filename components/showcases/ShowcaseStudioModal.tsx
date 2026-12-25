@@ -5,12 +5,14 @@ import {
     CardRarity,
     MarvelCard as MarvelCardType,
     PlayerShowcase,
+    ShowcaseFrameStyle,
     ShowcaseLayoutId,
     ShowcaseThemeId,
 } from '@/types/tcg';
 import {
     MAX_SHOWCASE_SUBTITLE_LENGTH,
     MAX_SHOWCASE_TITLE_LENGTH,
+    SHOWCASE_FRAME_STYLES,
     SHOWCASE_LAYOUTS,
     SHOWCASE_LAYOUT_BY_ID,
     SHOWCASE_THEMES,
@@ -23,6 +25,8 @@ import {
     ArrowLeft,
     ArrowRight,
     Check,
+    Eye,
+    EyeOff,
     Search,
     Sparkles,
     X,
@@ -41,6 +45,9 @@ interface ShowcaseStudioModalProps {
         subtitle: string;
         layout: ShowcaseLayoutId;
         theme: ShowcaseThemeId;
+        frameStyle: ShowcaseFrameStyle;
+        showStats: boolean;
+        isPublic: boolean;
         cardIds: number[];
     }) => void;
 }
@@ -129,6 +136,61 @@ function LayoutWireframeIcon({
         );
     }
 
+    if (layout === 'trilogie') {
+        return (
+            <div className="flex h-10 items-center justify-center gap-1.5">
+                <div className={`h-7 w-4 rounded-[3px] ${mid}`} />
+                <div className={`h-8 w-4 -translate-y-0.5 rounded-[3px] ${hi}`} />
+                <div className={`h-7 w-4 rounded-[3px] ${mid}`} />
+            </div>
+        );
+    }
+
+    if (layout === 'pyramide') {
+        return (
+            <div className="flex h-10 flex-col items-center justify-center gap-1">
+                <div className={`h-2.5 w-3.5 rounded-[2px] ${hi}`} />
+                <div className="flex gap-1">
+                    <div className={`h-2.5 w-3 rounded-[2px] ${mid}`} />
+                    <div className={`h-2.5 w-3 rounded-[2px] ${mid}`} />
+                </div>
+                <div className="flex gap-1">
+                    <div className={`h-2.5 w-2.5 rounded-[2px] ${low}`} />
+                    <div className={`h-2.5 w-2.5 rounded-[2px] ${low}`} />
+                    <div className={`h-2.5 w-2.5 rounded-[2px] ${low}`} />
+                </div>
+            </div>
+        );
+    }
+
+    if (layout === 'alliance') {
+        return (
+            <div className="flex h-10 items-center justify-center gap-1.5">
+                <div className={`h-8 w-5 rounded-[3px] ${hi}`} />
+                <span
+                    className={`font-comic-display text-xs font-black ${
+                        active ? 'text-[#facc15]' : 'text-zinc-400'
+                    }`}
+                >
+                    +
+                </span>
+                <div className={`h-8 w-5 rounded-[3px] ${hi}`} />
+            </div>
+        );
+    }
+
+    if (layout === 'panoramique') {
+        return (
+            <div className="flex h-10 items-center justify-center gap-0.5">
+                <div className={`h-5 w-2.5 rounded-[2px] ${low}`} />
+                <div className={`h-6 w-2.5 rounded-[2px] ${mid}`} />
+                <div className="h-8 w-4 rounded-[3px] bg-gradient-to-b from-[#facc15] to-[#ec1d24]" />
+                <div className={`h-6 w-2.5 rounded-[2px] ${mid}`} />
+                <div className={`h-5 w-2.5 rounded-[2px] ${low}`} />
+            </div>
+        );
+    }
+
     return (
         <div className="grid h-10 grid-cols-3 gap-1 place-content-center w-14 mx-auto">
             <div className={`h-3.5 rounded-[2px] ${hi}`} />
@@ -162,6 +224,15 @@ function ShowcaseStudioModalInner({
     const [layout, setLayout] = useState<ShowcaseLayoutId>(initialLayout);
     const [theme, setTheme] = useState<ShowcaseThemeId>(
         editingShowcase?.theme ?? 'marvel'
+    );
+    const [frameStyle, setFrameStyle] = useState<ShowcaseFrameStyle>(
+        editingShowcase?.frameStyle ?? 'comics'
+    );
+    const [showStats, setShowStats] = useState<boolean>(
+        editingShowcase?.showStats !== false
+    );
+    const [isPublic, setIsPublic] = useState<boolean>(
+        editingShowcase?.isPublic !== false
     );
     const [title, setTitle] = useState<string>(
         editingShowcase?.title ?? SHOWCASE_LAYOUT_BY_ID[initialLayout].defaultTitle
@@ -311,7 +382,7 @@ function ShowcaseStudioModalInner({
                         <label className="block font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-zinc-400">
                             1. FORMAT DE MISE EN SCÈNE
                         </label>
-                        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                             {SHOWCASE_LAYOUTS.map((item) => {
                                 const active = layout === item.id;
                                 return (
@@ -350,13 +421,13 @@ function ShowcaseStudioModalInner({
                         </p>
                     </section>
 
-                    {/* 2. TITRE & AMBIANCE MARVEL */}
-                    <section className="space-y-3">
+                    {/* 2. TITRE, AMBIANCE & OPTIONS */}
+                    <section className="space-y-3.5">
                         <label
                             htmlFor="showcase-title-input"
                             className="block font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-zinc-400"
                         >
-                            2. TITRE & AMBIANCE DE LA VITRINE
+                            2. TITRE, AMBIANCE &amp; OPTIONS
                         </label>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -408,6 +479,78 @@ function ShowcaseStudioModalInner({
                                     </button>
                                 );
                             })}
+                        </div>
+
+                        {/* Style de cadre + Visibilité & Stats */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                            <div className="rounded-xl border border-white/10 bg-black/35 p-3 space-y-2">
+                                <span className="block font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                                    Style de cadre
+                                </span>
+                                <div className="grid grid-cols-2 gap-1.5">
+                                    {SHOWCASE_FRAME_STYLES.map((fs) => {
+                                        const active = frameStyle === fs.id;
+                                        return (
+                                            <button
+                                                key={fs.id}
+                                                type="button"
+                                                onClick={() =>
+                                                    setFrameStyle(fs.id)
+                                                }
+                                                className={`rounded-lg border px-2.5 py-1.5 text-left text-[11px] font-bold transition cursor-pointer ${
+                                                    active
+                                                        ? 'border-[#facc15] bg-[#facc15]/15 text-white'
+                                                        : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-zinc-200'
+                                                }`}
+                                            >
+                                                {fs.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            <div className="rounded-xl border border-white/10 bg-black/35 p-3 flex flex-col justify-between gap-2.5">
+                                <span className="block font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                                    Visibilité &amp; Affichage
+                                </span>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setIsPublic((prev) => !prev)
+                                        }
+                                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                                            isPublic
+                                                ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
+                                                : 'border-amber-400/50 bg-amber-500/15 text-amber-200'
+                                        }`}
+                                    >
+                                        {isPublic ? (
+                                            <Eye className="h-3.5 w-3.5" />
+                                        ) : (
+                                            <EyeOff className="h-3.5 w-3.5" />
+                                        )}
+                                        <span>
+                                            {isPublic
+                                                ? 'Publique (visible par tous)'
+                                                : 'Privée (moi uniquement)'}
+                                        </span>
+                                    </button>
+
+                                    <label className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-zinc-200 cursor-pointer select-none">
+                                        <input
+                                            type="checkbox"
+                                            checked={showStats}
+                                            onChange={(e) =>
+                                                setShowStats(e.target.checked)
+                                            }
+                                            className="accent-[#facc15] rounded"
+                                        />
+                                        <span>Afficher les stats OVR</span>
+                                    </label>
+                                </div>
+                            </div>
                         </div>
                     </section>
 
@@ -711,6 +854,9 @@ function ShowcaseStudioModalInner({
                                     subtitle: subtitle.trim(),
                                     layout,
                                     theme,
+                                    frameStyle,
+                                    showStats,
+                                    isPublic,
                                     cardIds: selectedCardIds,
                                 })
                             }

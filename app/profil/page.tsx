@@ -19,17 +19,30 @@ import {
     MAX_SHOWCASES_PER_USER,
     saveDemoShowcases,
 } from '@/lib/showcases-config';
+import {
+    AGENT_TITLE_PRESETS,
+    DEFAULT_PROFILE_CUSTOMIZATION,
+    extractProfileCustomizationFromMetadata,
+    loadDemoProfileCustomization,
+    MAX_PROFILE_BIO_LENGTH,
+    PROFILE_BANNER_BY_ID,
+    PROFILE_BANNER_THEMES,
+    saveDemoProfileCustomization,
+} from '@/lib/profile-customization';
 import { getPlayerShieldRank } from '@/lib/trade-helpers';
 import { openCookieSettingsModal } from '@/lib/rgpd';
 import { RARITY_METADATA } from '@/services/tcg-config';
 import { Navbar } from '@/components/ui/Navbar';
 import { useDisplayMode } from '@/components/providers/DisplayModeProvider';
+import { PlayerAvatar } from '@/components/profile/PlayerAvatar';
 import { ShowcaseLayoutDisplay } from '@/components/showcases/ShowcaseLayoutDisplay';
 import {
     CardRarity,
     MarvelCard as MarvelCardType,
     PlayerProfile,
     PlayerShowcase,
+    ProfileBannerThemeId,
+    ShowcaseFrameStyle,
     ShowcaseLayoutId,
     ShowcaseThemeId,
 } from '@/types/tcg';
@@ -37,7 +50,9 @@ import {
     AlertCircle,
     ArrowLeftRight,
     ArrowRight,
+    Award,
     Box,
+    Camera,
     CheckCircle2,
     Coins,
     Cookie,
@@ -46,6 +61,7 @@ import {
     EyeOff,
     Layers,
     LogOut,
+    Palette,
     Plus,
     Save,
     Settings,
@@ -54,13 +70,20 @@ import {
     Sparkles,
     Swords,
     Trophy,
-    User,
 } from 'lucide-react';
 
 const ShowcaseStudioModal = dynamic(
     () =>
         import('@/components/showcases/ShowcaseStudioModal').then(
             (m) => m.ShowcaseStudioModal
+        ),
+    { ssr: false }
+);
+
+const AvatarCardPickerModal = dynamic(
+    () =>
+        import('@/components/profile/AvatarCardPickerModal').then(
+            (m) => m.AvatarCardPickerModal
         ),
     { ssr: false }
 );
@@ -73,7 +96,7 @@ const CardDetailModal = dynamic(
     { ssr: false }
 );
 
-type ProfileTab = 'overview' | 'vitrines' | 'compte';
+type ProfileTab = 'overview' | 'personnaliser' | 'vitrines' | 'compte';
 
 const DEMO_OWNED_MAP_ENTRIES: Array<[number, number]> = [
     [5, 4],
@@ -128,28 +151,51 @@ export default function ProfilePage() {
         quantity: number;
     } | null>(null);
 
-    // Paramètres compte
+    // Paramètres compte & Personnalisation
     const [usernameInput, setUsernameInput] = useState('');
     const [savingUsername, setSavingUsername] = useState(false);
     const [savingVisibility, setSavingVisibility] = useState(false);
     const [exporting, setExporting] = useState(false);
+    const [avatarCardId, setAvatarCardId] = useState<number | null>(
+        DEFAULT_PROFILE_CUSTOMIZATION.avatarCardId
+    );
+    const [bioInput, setBioInput] = useState<string>(
+        DEFAULT_PROFILE_CUSTOMIZATION.bio
+    );
+    const [bannerTheme, setBannerTheme] = useState<ProfileBannerThemeId>(
+        DEFAULT_PROFILE_CUSTOMIZATION.bannerTheme
+    );
+    const [agentTitle, setAgentTitle] = useState<string | null>(
+        DEFAULT_PROFILE_CUSTOMIZATION.agentTitle
+    );
+    const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
+    const [savingCustomization, setSavingCustomization] = useState(false);
     const [feedback, setFeedback] = useState<{
         type: 'success' | 'error';
         text: string;
     } | null>(null);
 
-    // Lire ?tab=vitrines ou ?tab=compte + charger vitrines démo hors-ligne
+    // Lire ?tab=... + charger vitrines & personnalisation démo hors-ligne
     useEffect(() => {
         if (typeof window === 'undefined') return;
         const params = new URLSearchParams(window.location.search);
         const tabParam = params.get('tab');
         const timer = window.setTimeout(() => {
-            if (tabParam === 'vitrines' || tabParam === 'compte') {
+            if (
+                tabParam === 'vitrines' ||
+                tabParam === 'compte' ||
+                tabParam === 'personnaliser'
+            ) {
                 setActiveTab(tabParam);
             }
             if (!supabaseReady) {
                 setShowcases(loadDemoShowcases());
                 setUsernameInput('Agent Stark (Aperçu)');
+                const demoCustom = loadDemoProfileCustomization();
+                setAvatarCardId(demoCustom.avatarCardId);
+                setBioInput(demoCustom.bio);
+                setBannerTheme(demoCustom.bannerTheme);
+                setAgentTitle(demoCustom.agentTitle);
             }
         }, 0);
         return () => window.clearTimeout(timer);
@@ -201,6 +247,11 @@ export default function ProfilePage() {
                     unknown
                 >;
                 setHideFromDirectory(Boolean(meta.rgpd_hide_from_directory));
+                const custom = extractProfileCustomizationFromMetadata(meta);
+                setAvatarCardId(custom.avatarCardId);
+                setBioInput(custom.bio);
+                setBannerTheme(custom.bannerTheme);
+                setAgentTitle(custom.agentTitle);
 
                 const [profRes, ownedRes, showcasesRes] = await Promise.all([
                     supabase
@@ -322,6 +373,9 @@ export default function ProfilePage() {
             subtitle: string;
             layout: ShowcaseLayoutId;
             theme: ShowcaseThemeId;
+            frameStyle: ShowcaseFrameStyle;
+            showStats: boolean;
+            isPublic: boolean;
             cardIds: number[];
         }) => {
             setStudioError(null);
@@ -340,6 +394,9 @@ export default function ProfilePage() {
                                       subtitle: payload.subtitle,
                                       layout: payload.layout,
                                       theme: payload.theme,
+                                      frameStyle: payload.frameStyle,
+                                      showStats: payload.showStats,
+                                      isPublic: payload.isPublic,
                                       cardIds: payload.cardIds,
                                       updatedAt: nowIso,
                                   }
@@ -353,6 +410,9 @@ export default function ProfilePage() {
                             subtitle: payload.subtitle,
                             layout: payload.layout,
                             theme: payload.theme,
+                            frameStyle: payload.frameStyle,
+                            showStats: payload.showStats,
+                            isPublic: payload.isPublic,
                             cardIds: payload.cardIds,
                             orderIndex: showcases.length,
                             createdAt: nowIso,
@@ -402,6 +462,100 @@ export default function ProfilePage() {
             }
         },
         [showcases, supabaseReady]
+    );
+
+    const handleSaveProfileCustomization = useCallback(
+        async (overrides?: {
+            avatarCardId?: number | null;
+            bio?: string;
+            bannerTheme?: ProfileBannerThemeId;
+            agentTitle?: string | null;
+        }) => {
+            const nextAvatar =
+                overrides?.avatarCardId !== undefined
+                    ? overrides.avatarCardId
+                    : avatarCardId;
+            const nextBio =
+                overrides?.bio !== undefined ? overrides.bio : bioInput;
+            const nextBanner =
+                overrides?.bannerTheme !== undefined
+                    ? overrides.bannerTheme
+                    : bannerTheme;
+            const nextTitle =
+                overrides?.agentTitle !== undefined
+                    ? overrides.agentTitle
+                    : agentTitle;
+
+            setFeedback(null);
+            setSavingCustomization(true);
+
+            try {
+                if (!supabaseReady) {
+                    const saved = {
+                        avatarCardId: nextAvatar,
+                        bio: nextBio.trim().slice(0, MAX_PROFILE_BIO_LENGTH),
+                        bannerTheme: nextBanner,
+                        agentTitle: nextTitle,
+                    };
+                    setAvatarCardId(saved.avatarCardId);
+                    setBioInput(saved.bio);
+                    setBannerTheme(saved.bannerTheme);
+                    setAgentTitle(saved.agentTitle);
+                    saveDemoProfileCustomization(saved);
+                    setAvatarPickerOpen(false);
+                    setFeedback({
+                        type: 'success',
+                        text: 'Personnalisation du profil enregistrée.',
+                    });
+                    return;
+                }
+
+                const res = await fetch('/api/rgpd/profile', {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        avatarCardId: nextAvatar,
+                        bio: nextBio,
+                        bannerTheme: nextBanner,
+                        agentTitle: nextTitle,
+                    }),
+                });
+                const data = (await res.json()) as {
+                    ok?: boolean;
+                    error?: string;
+                    avatarCardId?: number | null;
+                    bio?: string;
+                    bannerTheme?: ProfileBannerThemeId;
+                    agentTitle?: string | null;
+                };
+                if (!res.ok) {
+                    setFeedback({
+                        type: 'error',
+                        text:
+                            data.error ||
+                            'Impossible d’enregistrer la personnalisation.',
+                    });
+                    return;
+                }
+                setAvatarCardId(data.avatarCardId ?? null);
+                setBioInput(data.bio ?? '');
+                if (data.bannerTheme) setBannerTheme(data.bannerTheme);
+                setAgentTitle(data.agentTitle ?? null);
+                setAvatarPickerOpen(false);
+                setFeedback({
+                    type: 'success',
+                    text: 'Ton profil public a été mis à jour !',
+                });
+            } catch {
+                setFeedback({
+                    type: 'error',
+                    text: 'Erreur réseau lors de la mise à jour du profil.',
+                });
+            } finally {
+                setSavingCustomization(false);
+            }
+        },
+        [agentTitle, avatarCardId, bannerTheme, bioInput, supabaseReady]
     );
 
     const handleDeleteShowcase = useCallback(
@@ -633,6 +787,15 @@ export default function ProfilePage() {
     const displayName = profile?.username || (supabaseReady ? 'Agent' : 'Agent Stark (Aperçu)');
     const displayCredits = profile?.credits ?? (supabaseReady ? 0 : 1250);
     const isAuthenticated = Boolean(profile) || !supabaseReady;
+    const avatarCard =
+        avatarCardId && (ownedMap.get(avatarCardId) ?? 0) > 0
+            ? cardById.get(avatarCardId) ?? null
+            : null;
+    const activeBanner =
+        PROFILE_BANNER_BY_ID[bannerTheme] ?? PROFILE_BANNER_BY_ID.marvel;
+    const publicShowcaseCount = showcases.filter(
+        (sc) => sc.isPublic !== false
+    ).length;
 
     return (
         <div className="min-h-screen bg-[#07090f] text-zinc-100 pb-20 md:pb-10">
@@ -642,18 +805,31 @@ export default function ProfilePage() {
                 credits={profile?.credits}
             />
 
-            {/* En-tête Dossier Agent Marvel Comics */}
+            {/* En-tête Dossier Agent Marvel Comics personnalisé */}
             <section className="relative overflow-hidden border-b-2 border-black bg-[#090d16] shadow-[0_8px_28px_rgba(0,0,0,0.8)]">
-                <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(236,29,36,0.22),transparent_65%)]" />
+                <div
+                    className={`h-[3px] w-full bg-gradient-to-r ${activeBanner.topBarClass}`}
+                />
+                <div
+                    className={`pointer-events-none absolute inset-0 ${activeBanner.gradientClass}`}
+                />
                 <div className="pointer-events-none absolute inset-0 bg-comic-halftone opacity-35" />
 
                 <div className="relative mx-auto max-w-6xl px-4 py-7 sm:py-9">
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-                        <div className="flex items-center gap-4">
-                            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 border-black bg-gradient-to-br from-[#ec1d24] to-[#991b1b] text-white shadow-[4px_4px_0_#000]">
-                                <User className="w-8 h-8" />
-                            </div>
-                            <div className="space-y-1 min-w-0">
+                        <div className="flex items-start sm:items-center gap-4">
+                            <PlayerAvatar
+                                username={displayName}
+                                avatarCard={avatarCard}
+                                size="xl"
+                                editable={isAuthenticated}
+                                onClick={
+                                    isAuthenticated
+                                        ? () => setAvatarPickerOpen(true)
+                                        : undefined
+                                }
+                            />
+                            <div className="space-y-1.5 min-w-0">
                                 <div className="flex flex-wrap items-center gap-2">
                                     <span className="comics-brick rounded-[3px] px-2 py-0.5 text-[10px]">
                                         DOSSIER AGENT
@@ -663,14 +839,30 @@ export default function ProfilePage() {
                                     >
                                         {shieldRank.levelCode} • {shieldRank.title}
                                     </span>
+                                    {agentTitle && (
+                                        <span className="inline-flex items-center gap-1 rounded border border-[#facc15]/45 bg-[#facc15]/15 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#facc15]">
+                                            <Award className="h-3 w-3" />
+                                            {agentTitle}
+                                        </span>
+                                    )}
                                 </div>
                                 <h1 className="font-comic-display italic text-3xl sm:text-4xl font-black text-white comic-text-outline truncate">
                                     {displayName}
                                 </h1>
+                                {bioInput.trim() ? (
+                                    <p className="text-xs sm:text-sm text-zinc-200 max-w-xl leading-relaxed">
+                                        {bioInput}
+                                    </p>
+                                ) : (
+                                    <p className="text-xs text-zinc-500 italic">
+                                        Aucune description — ajoute une bio dans
+                                        l’onglet Personnaliser !
+                                    </p>
+                                )}
                                 <p className="font-mono text-xs text-zinc-400">
                                     {stats.uniqueCount} / {stats.totalCatalog}{' '}
                                     cartes débloquées ({stats.completionPct}%) •{' '}
-                                    {showcases.length} vitrine(s)
+                                    {publicShowcaseCount} vitrine(s) publique(s)
                                 </p>
                             </div>
                         </div>
@@ -684,6 +876,14 @@ export default function ProfilePage() {
                                         CR
                                     </span>
                                 </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setAvatarPickerOpen(true)}
+                                    className="inline-flex items-center gap-1.5 rounded-xl border-2 border-black bg-white/10 hover:bg-white/15 px-3.5 py-2 font-comic-display text-sm font-black tracking-wider text-white shadow-[3px_3px_0_#000] transition cursor-pointer"
+                                >
+                                    <Camera className="w-4 h-4 text-[#facc15]" />
+                                    Changer PP
+                                </button>
                                 <button
                                     type="button"
                                     onClick={() => {
@@ -706,7 +906,7 @@ export default function ProfilePage() {
                         )}
                     </div>
 
-                    {/* Barre d'onglets simplifiée */}
+                    {/* Barre d'onglets */}
                     {isAuthenticated && (
                         <div className="mt-6 flex flex-wrap gap-2">
                             {(
@@ -715,6 +915,11 @@ export default function ProfilePage() {
                                         id: 'overview',
                                         label: 'Vue d’ensemble',
                                         icon: Trophy,
+                                    },
+                                    {
+                                        id: 'personnaliser',
+                                        label: 'Personnaliser',
+                                        icon: Palette,
                                     },
                                     {
                                         id: 'vitrines',
@@ -793,6 +998,207 @@ export default function ProfilePage() {
                     </div>
                 ) : (
                     <>
+                        {/* ONGLET PERSONNALISER MON PROFIL */}
+                        {activeTab === 'personnaliser' && (
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                {/* 1. Photo de Profil (PP) + Description */}
+                                <section className="rounded-2xl surface-comic-panel p-5 sm:p-6 space-y-5">
+                                    <div>
+                                        <span className="comics-brick rounded-[3px] px-2 py-0.5 text-[10px]">
+                                            IDENTITÉ PUBLIQUE
+                                        </span>
+                                        <h2 className="mt-1.5 font-comic-display text-2xl font-black text-white">
+                                            Photo de Profil &amp; Bio
+                                        </h2>
+                                        <p className="text-xs text-zinc-400">
+                                            Personnalise ton apparence dans le
+                                            classement et sur ton profil public.
+                                        </p>
+                                    </div>
+
+                                    {/* Sélecteur PP */}
+                                    <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/10 bg-black/45 p-4">
+                                        <div className="flex items-center gap-3.5 min-w-0">
+                                            <PlayerAvatar
+                                                username={displayName}
+                                                avatarCard={avatarCard}
+                                                size="lg"
+                                                editable
+                                                onClick={() =>
+                                                    setAvatarPickerOpen(true)
+                                                }
+                                            />
+                                            <div className="min-w-0">
+                                                <div className="font-comic-display text-base font-black text-white truncate">
+                                                    {avatarCard
+                                                        ? avatarCard.name
+                                                        : 'Aucune carte sélectionnée'}
+                                                </div>
+                                                <div className="text-xs text-zinc-400">
+                                                    {ownedCards.length} carte(s)
+                                                    débloquée(s) disponible(s)
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setAvatarPickerOpen(true)
+                                            }
+                                            className="inline-flex items-center gap-1.5 rounded-xl border-2 border-black bg-[#facc15] hover:bg-amber-300 px-3.5 py-2 font-comic-display text-xs font-black uppercase tracking-wider text-zinc-950 shadow-[2px_2px_0_#000] transition cursor-pointer"
+                                        >
+                                            <Camera className="w-3.5 h-3.5" />
+                                            Choisir une carte
+                                        </button>
+                                    </div>
+
+                                    {/* Description / Bio */}
+                                    <div className="space-y-2">
+                                        <div className="flex items-center justify-between">
+                                            <label
+                                                htmlFor="profile-bio-input"
+                                                className="font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-300"
+                                            >
+                                                Description / Bio
+                                            </label>
+                                            <span className="font-mono text-[11px] text-zinc-400">
+                                                {bioInput.length} /{' '}
+                                                {MAX_PROFILE_BIO_LENGTH}
+                                            </span>
+                                        </div>
+                                        <textarea
+                                            id="profile-bio-input"
+                                            rows={3}
+                                            value={bioInput}
+                                            maxLength={MAX_PROFILE_BIO_LENGTH}
+                                            onChange={(e) =>
+                                                setBioInput(e.target.value)
+                                            }
+                                            placeholder="Parle de ta collection, des cartes que tu recherches ou de ton héros Marvel préféré…"
+                                            className="w-full rounded-xl border border-white/15 bg-black/60 px-4 py-3 text-sm text-white placeholder-zinc-500 focus:border-[#facc15] focus:outline-none resize-none"
+                                        />
+                                    </div>
+                                </section>
+
+                                {/* 2. Thème de Bannière + Titre d'Agent */}
+                                <section className="rounded-2xl surface-comic-panel p-5 sm:p-6 space-y-5 flex flex-col justify-between">
+                                    <div className="space-y-5">
+                                        <div>
+                                            <span className="comics-brick rounded-[3px] px-2 py-0.5 text-[10px]">
+                                                STYLE &amp; BADGE
+                                            </span>
+                                            <h2 className="mt-1.5 font-comic-display text-2xl font-black text-white">
+                                                Bannière &amp; Titre d’Agent
+                                            </h2>
+                                        </div>
+
+                                        {/* Thèmes de bannière */}
+                                        <div className="space-y-2">
+                                            <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-300">
+                                                Bannière du profil
+                                            </span>
+                                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                                {PROFILE_BANNER_THEMES.map(
+                                                    (bt) => {
+                                                        const active =
+                                                            bannerTheme ===
+                                                            bt.id;
+                                                        return (
+                                                            <button
+                                                                key={bt.id}
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    setBannerTheme(
+                                                                        bt.id
+                                                                    )
+                                                                }
+                                                                className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-xs font-bold transition cursor-pointer ${
+                                                                    active
+                                                                        ? 'border-[#facc15] bg-[#facc15]/15 text-white'
+                                                                        : 'border-white/10 bg-black/45 text-zinc-400 hover:text-zinc-200'
+                                                                }`}
+                                                            >
+                                                                <span
+                                                                    className={`h-3.5 w-3.5 shrink-0 rounded-full border border-black ${bt.swatchClass}`}
+                                                                />
+                                                                <span className="truncate">
+                                                                    {bt.label}
+                                                                </span>
+                                                            </button>
+                                                        );
+                                                    }
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        {/* Titre d'agent */}
+                                        <div className="space-y-2">
+                                            <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-300">
+                                                Titre affiché (optionnel)
+                                            </span>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setAgentTitle(null)
+                                                    }
+                                                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                                                        agentTitle === null
+                                                            ? 'border-[#facc15] bg-[#facc15]/15 text-white'
+                                                            : 'border-white/10 bg-black/40 text-zinc-400 hover:text-zinc-200'
+                                                    }`}
+                                                >
+                                                    Aucun
+                                                </button>
+                                                {AGENT_TITLE_PRESETS.map(
+                                                    (preset) => {
+                                                        const active =
+                                                            agentTitle ===
+                                                            preset;
+                                                        return (
+                                                            <button
+                                                                key={preset}
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    setAgentTitle(
+                                                                        preset
+                                                                    )
+                                                                }
+                                                                className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                                                                    active
+                                                                        ? 'border-[#facc15] bg-[#facc15]/15 text-[#facc15]'
+                                                                        : 'border-white/10 bg-black/40 text-zinc-300 hover:text-white'
+                                                                }`}
+                                                            >
+                                                                {preset}
+                                                            </button>
+                                                        );
+                                                    }
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="pt-3 border-t border-white/10 flex justify-end">
+                                        <button
+                                            type="button"
+                                            disabled={savingCustomization}
+                                            onClick={() =>
+                                                void handleSaveProfileCustomization()
+                                            }
+                                            className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 disabled:opacity-50 px-5 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] transition cursor-pointer"
+                                        >
+                                            <Save className="w-4 h-4" />
+                                            {savingCustomization
+                                                ? 'Enregistrement…'
+                                                : 'Enregistrer mon profil'}
+                                        </button>
+                                    </div>
+                                </section>
+                            </div>
+                        )}
+
                         {/* ONGLET 1 : VUE D'ENSEMBLE */}
                         {activeTab === 'overview' && (
                             <div className="space-y-6">
@@ -1369,6 +1775,22 @@ export default function ProfilePage() {
                     </>
                 )}
             </main>
+
+            {avatarPickerOpen && (
+                <AvatarCardPickerModal
+                    isOpen={avatarPickerOpen}
+                    username={displayName}
+                    currentAvatarCardId={avatarCardId}
+                    ownedCards={ownedCards}
+                    saving={savingCustomization}
+                    onClose={() => setAvatarPickerOpen(false)}
+                    onSelect={(cardId) =>
+                        void handleSaveProfileCustomization({
+                            avatarCardId: cardId,
+                        })
+                    }
+                />
+            )}
 
             {studioOpen && (
                 <ShowcaseStudioModal

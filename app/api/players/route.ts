@@ -22,7 +22,7 @@ import {
     countUserShowcasesBatch,
     listUserShowcases,
 } from '@/lib/showcases-store';
-import { getHiddenDirectoryUserIds } from '@/lib/rgpd-server';
+import { getDirectoryUsersMeta } from '@/lib/rgpd-server';
 import {
     PlayerProfile,
     PublicPlayerDetail,
@@ -249,12 +249,16 @@ export async function GET(request: NextRequest) {
             viewerOwnedMap.set(item.cardId, item.quantity);
         }
 
-        // Helper RGPD Art. 21 : liste des utilisateurs ayant choisi de masquer leur profil dans l'annuaire public (cachée 45 s)
-        const hiddenUserIds = serviceRoleReady
-            ? await getHiddenDirectoryUserIds(db)
-            : new Set<string>();
+        // Helper RGPD Art. 21 + personnalisations publiques (cachées 45 s)
+        const directoryMeta = serviceRoleReady
+            ? await getDirectoryUsersMeta(db)
+            : {
+                  hiddenUserIds: new Set<string>(),
+                  customizationByUserId: new Map(),
+              };
+        const { hiddenUserIds, customizationByUserId } = directoryMeta;
 
-        // 3. Mode inspection de l'album d'un joueur précis
+        // 3. Mode inspection du profil public d'un joueur précis
         if (targetPlayerId) {
             if (
                 hiddenUserIds.has(targetPlayerId) &&
@@ -262,7 +266,7 @@ export async function GET(request: NextRequest) {
             ) {
                 return NextResponse.json(
                     {
-                        error: 'Ce joueur a choisi de masquer son album (préférence RGPD).',
+                        error: 'Ce joueur a choisi de masquer son profil (préférence RGPD).',
                     },
                     { status: 404, headers: NO_STORE_HEADERS }
                 );
@@ -298,6 +302,10 @@ export async function GET(request: NextRequest) {
             const targetOwnedSet = new Set(cleanInventory.map((i) => i.cardId));
 
             const visibleShowcases = rawTargetShowcases
+                .filter(
+                    (sc) =>
+                        targetPlayerId === viewerId || sc.isPublic !== false
+                )
                 .map((sc) => ({
                     ...sc,
                     cardIds: sc.cardIds.filter(
@@ -313,10 +321,19 @@ export async function GET(request: NextRequest) {
                 viewerOwnedMap,
                 cardMap
             );
+            const custom = customizationByUserId.get(targetPlayerId);
 
             const detail: PublicPlayerDetail = {
                 ...summary,
                 showcaseCount: visibleShowcases.length,
+                avatarCardId:
+                    custom?.avatarCardId &&
+                    targetOwnedSet.has(custom.avatarCardId)
+                        ? custom.avatarCardId
+                        : null,
+                bio: custom?.bio ?? '',
+                bannerTheme: custom?.bannerTheme ?? 'marvel',
+                agentTitle: custom?.agentTitle ?? null,
                 inventory: cleanInventory,
                 showcases: visibleShowcases,
             };
@@ -359,16 +376,23 @@ export async function GET(request: NextRequest) {
         }
 
         const summaries = visibleProfiles
-            .map((prof) => ({
-                ...buildPublicPlayerSummary(
-                    prof,
-                    rawCardsByUser.get(prof.id) || [],
-                    viewerId,
-                    viewerOwnedMap,
-                    cardMap
-                ),
-                showcaseCount: showcaseCounts.get(prof.id) || 0,
-            }))
+            .map((prof) => {
+                const custom = customizationByUserId.get(prof.id);
+                return {
+                    ...buildPublicPlayerSummary(
+                        prof,
+                        rawCardsByUser.get(prof.id) || [],
+                        viewerId,
+                        viewerOwnedMap,
+                        cardMap
+                    ),
+                    showcaseCount: showcaseCounts.get(prof.id) || 0,
+                    avatarCardId: custom?.avatarCardId ?? null,
+                    bio: custom?.bio ?? '',
+                    bannerTheme: custom?.bannerTheme ?? 'marvel',
+                    agentTitle: custom?.agentTitle ?? null,
+                };
+            })
             .sort((a, b) => {
                 if (b.uniqueCount !== a.uniqueCount) {
                     return b.uniqueCount - a.uniqueCount;

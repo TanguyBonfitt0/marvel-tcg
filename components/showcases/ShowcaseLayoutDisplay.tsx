@@ -6,6 +6,7 @@ import {
     PlayerShowcase,
 } from '@/types/tcg';
 import {
+    SHOWCASE_FRAME_BY_ID,
     SHOWCASE_LAYOUT_BY_ID,
     SHOWCASE_THEME_BY_ID,
 } from '@/lib/showcases-config';
@@ -15,10 +16,15 @@ import { MarvelCard, computeCardOvr } from '@/components/cards/MarvelCard';
 import {
     ArrowDown,
     ArrowUp,
+    BookOpen,
     Crown,
     Edit3,
+    EyeOff,
     Film,
+    GalleryHorizontalEnd,
+    Handshake,
     LayoutGrid,
+    Pyramid,
     Shield,
     Sparkles,
     Star,
@@ -80,6 +86,14 @@ function ShowcaseLayoutIcon({
             return <Swords className={className} />;
         case 'grille':
             return <LayoutGrid className={className} />;
+        case 'trilogie':
+            return <BookOpen className={className} />;
+        case 'pyramide':
+            return <Pyramid className={className} />;
+        case 'alliance':
+            return <Handshake className={className} />;
+        case 'panoramique':
+            return <GalleryHorizontalEnd className={className} />;
     }
 }
 
@@ -122,6 +136,11 @@ export function ShowcaseLayoutDisplay({
 
     const layoutDef = SHOWCASE_LAYOUT_BY_ID[showcase.layout];
     const theme = SHOWCASE_THEME_BY_ID[showcase.theme] ?? SHOWCASE_THEME_BY_ID.marvel;
+    const frameDef =
+        SHOWCASE_FRAME_BY_ID[showcase.frameStyle ?? 'comics'] ??
+        SHOWCASE_FRAME_BY_ID.comics;
+    const showStats = showcase.showStats !== false;
+    const isPrivate = showcase.isPublic === false;
 
     const cards = useMemo(() => {
         const resolved: MarvelCardType[] = [];
@@ -153,7 +172,11 @@ export function ShowcaseLayoutDisplay({
         <article
             data-showcase-id={showcase.id}
             data-showcase-layout={showcase.layout}
-            className={`surface-vault relative overflow-hidden rounded-2xl border-2 border-black ${theme.borderClass} shadow-[6px_6px_0_#000000]`}
+            className={`surface-vault relative overflow-hidden rounded-2xl ${frameDef.containerClass} ${
+                showcase.frameStyle === 'comics' || !showcase.frameStyle
+                    ? theme.borderClass
+                    : ''
+            }`}
         >
             {/* Ligne lumineuse supérieure aux couleurs du thème Marvel choisi */}
             <div
@@ -184,12 +207,21 @@ export function ShowcaseLayoutDisplay({
                             />
                             <span>{layoutDef.badgeLabel}</span>
                         </span>
-                        <span className="rounded border border-white/10 bg-black/50 px-2 py-0.5 font-mono text-[10px] font-bold text-zinc-300">
-                            {cards.length} carte{cards.length > 1 ? 's' : ''} •{' '}
-                            <strong className="text-white">
-                                {averageOvr} OVR moy.
-                            </strong>
-                        </span>
+                        {showStats && (
+                            <span className="rounded border border-white/10 bg-black/50 px-2 py-0.5 font-mono text-[10px] font-bold text-zinc-300">
+                                {cards.length} carte
+                                {cards.length > 1 ? 's' : ''} •{' '}
+                                <strong className="text-white">
+                                    {averageOvr} OVR moy.
+                                </strong>
+                            </span>
+                        )}
+                        {editable && isPrivate && (
+                            <span className="inline-flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-amber-200">
+                                <EyeOff className="h-3 w-3" />
+                                Privée
+                            </span>
+                        )}
                     </div>
 
                     <h3 className="font-comic-display italic text-xl sm:text-2xl font-black tracking-wide text-white leading-tight break-words">
@@ -728,6 +760,242 @@ export function ShowcaseLayoutDisplay({
                                 </div>
                             </div>
                         ))}
+                    </div>
+                )}
+
+                {/* ============================================================
+                    7. TRILOGIE COMICS (Triptyque numéroté 3 cartes)
+                   ============================================================ */}
+                {showcase.layout === 'trilogie' && (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
+                        {cards.slice(0, 3).map((card, idx) => (
+                            <div
+                                key={`trilogy-${card.id}-${idx}`}
+                                className={`flex flex-col items-center gap-2.5 ${
+                                    idx === 1 ? 'md:-translate-y-2' : ''
+                                }`}
+                            >
+                                <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-black bg-[#facc15] px-3 py-0.5 font-comic-display text-xs font-black uppercase tracking-wider text-zinc-950 shadow-[2px_2px_0_#000]">
+                                    TOME #{idx + 1}
+                                </span>
+                                <div className="w-full max-w-[260px]">
+                                    <MarvelCard
+                                        card={card}
+                                        quantity={getQty(card.id)}
+                                        onSelect={(c) =>
+                                            onInspectCard?.(c, getQty(c.id))
+                                        }
+                                    />
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+
+                {/* ============================================================
+                    8. PYRAMIDE SUPRÊME (1 Sommet / 2 Lieutenants / 3 Gardiens)
+                   ============================================================ */}
+                {showcase.layout === 'pyramide' && (
+                    <div className="space-y-6">
+                        {cards[0] && (
+                            <div className="flex flex-col items-center gap-2">
+                                <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-black bg-gradient-to-r from-[#facc15] to-amber-300 px-3.5 py-1 font-comic-display text-xs font-black uppercase tracking-wider text-zinc-950 shadow-[2px_2px_0_#000]">
+                                    <Crown className="h-3.5 w-3.5" />
+                                    SOMMET SUPRÊME
+                                </span>
+                                <div className="w-full max-w-[265px]">
+                                    <MarvelCard
+                                        card={cards[0]}
+                                        quantity={getQty(cards[0].id)}
+                                        onSelect={(c) =>
+                                            onInspectCard?.(c, getQty(c.id))
+                                        }
+                                    />
+                                </div>
+                            </div>
+                        )}
+
+                        {cards.length > 1 && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 max-w-xl mx-auto">
+                                {cards.slice(1, 3).map((card, idx) => (
+                                    <div
+                                        key={`pyr-mid-${card.id}-${idx}`}
+                                        className="flex flex-col items-center gap-1.5"
+                                    >
+                                        <span className="rounded border border-white/15 bg-black/55 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-sky-300">
+                                            LIEUTENANT {idx + 1}
+                                        </span>
+                                        <div className="w-full max-w-[235px]">
+                                            <MarvelCard
+                                                card={card}
+                                                quantity={getQty(card.id)}
+                                                onSelect={(c) =>
+                                                    onInspectCard?.(
+                                                        c,
+                                                        getQty(c.id)
+                                                    )
+                                                }
+                                            />
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        {cards.length > 3 && (
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 max-w-4xl mx-auto">
+                                {cards.slice(3, 6).map((card, idx) => (
+                                    <div
+                                        key={`pyr-bot-${card.id}-${idx}`}
+                                        className="flex flex-col items-center gap-1.5"
+                                    >
+                                        <span className="rounded border border-white/10 bg-black/55 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-zinc-400">
+                                            GARDIEN {idx + 1}
+                                        </span>
+                                        <div className="w-full max-w-[225px]">
+                                            <MarvelCard
+                                                card={card}
+                                                quantity={getQty(card.id)}
+                                                onSelect={(c) =>
+                                                    onInspectCard?.(
+                                                        c,
+                                                        getQty(c.id)
+                                                    )
+                                                }
+                                            />
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* ============================================================
+                    9. DUO DYNAMIQUE (2 Alliés + Puissance Combinée)
+                   ============================================================ */}
+                {showcase.layout === 'alliance' &&
+                    cards.length >= 2 &&
+                    (() => {
+                        const first = cards[0];
+                        const second = cards[1];
+                        const combinedOvr =
+                            computeCardOvr(first) + computeCardOvr(second);
+                        const sameCamp =
+                            first.alignment === second.alignment;
+                        return (
+                            <div className="space-y-6">
+                                <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-5">
+                                    <div className="flex flex-col items-center gap-2">
+                                        <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-0.5 font-mono text-[10px] font-bold uppercase text-emerald-200">
+                                            PARTENAIRE 1
+                                        </span>
+                                        <div className="w-full max-w-[265px]">
+                                            <MarvelCard
+                                                card={first}
+                                                quantity={getQty(first.id)}
+                                                onSelect={(c) =>
+                                                    onInspectCard?.(
+                                                        c,
+                                                        getQty(c.id)
+                                                    )
+                                                }
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div className="flex flex-col items-center justify-center gap-2 py-2">
+                                        <div className="flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-black bg-gradient-to-br from-[#facc15] to-amber-500 text-zinc-950 shadow-[3px_3px_0_#000]">
+                                            <Handshake className="h-7 w-7" />
+                                        </div>
+                                        <span className="font-comic-display text-xs font-black uppercase tracking-widest text-[#facc15]">
+                                            ALLIANCE
+                                        </span>
+                                    </div>
+
+                                    <div className="flex flex-col items-center gap-2">
+                                        <span className="rounded-full border border-sky-400/40 bg-sky-500/15 px-3 py-0.5 font-mono text-[10px] font-bold uppercase text-sky-200">
+                                            PARTENAIRE 2
+                                        </span>
+                                        <div className="w-full max-w-[265px]">
+                                            <MarvelCard
+                                                card={second}
+                                                quantity={getQty(second.id)}
+                                                onSelect={(c) =>
+                                                    onInspectCard?.(
+                                                        c,
+                                                        getQty(c.id)
+                                                    )
+                                                }
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {showStats && (
+                                    <div className="mx-auto max-w-xl rounded-xl border border-white/10 bg-black/50 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                                        <div className="flex items-center gap-2 text-xs text-zinc-300">
+                                            <Sparkles className="h-4 w-4 text-[#facc15]" />
+                                            <span>
+                                                Puissance combinée du duo :
+                                            </span>
+                                            <strong className="font-comic-display text-base text-[#facc15]">
+                                                {combinedOvr} OVR
+                                            </strong>
+                                        </div>
+                                        {sameCamp && (
+                                            <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-emerald-200">
+                                                Synergie d’alignement active
+                                            </span>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })()}
+
+                {/* ============================================================
+                    10. GALERIE PRESTIGE (1 Pièce Centrale + 4 Gardes)
+                   ============================================================ */}
+                {showcase.layout === 'panoramique' && (
+                    <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 items-center">
+                        {[1, 2, 0, 3, 4].map((cardIdx) => {
+                            const card = cards[cardIdx];
+                            if (!card) return null;
+                            const isCenter = cardIdx === 0;
+                            return (
+                                <div
+                                    key={`pano-${card.id}-${cardIdx}`}
+                                    className={`flex flex-col items-center gap-2 ${
+                                        isCenter
+                                            ? 'order-first lg:order-none lg:scale-105 z-10'
+                                            : 'opacity-95'
+                                    }`}
+                                >
+                                    {isCenter && (
+                                        <span className="inline-flex items-center gap-1 rounded-full border-2 border-black bg-[#facc15] px-3 py-0.5 font-comic-display text-[10px] font-black uppercase tracking-wider text-zinc-950 shadow-[2px_2px_0_#000]">
+                                            <Crown className="h-3 w-3" />
+                                            PIÈCE CENTRALE
+                                        </span>
+                                    )}
+                                    <div
+                                        className={`w-full ${
+                                            isCenter
+                                                ? 'max-w-[260px]'
+                                                : 'max-w-[215px]'
+                                        }`}
+                                    >
+                                        <MarvelCard
+                                            card={card}
+                                            quantity={getQty(card.id)}
+                                            onSelect={(c) =>
+                                                onInspectCard?.(c, getQty(c.id))
+                                            }
+                                        />
+                                    </div>
+                                </div>
+                            );
+                        })}
                     </div>
                 )}
             </div>
