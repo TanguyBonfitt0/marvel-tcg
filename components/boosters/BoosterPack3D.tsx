@@ -4,6 +4,7 @@ import React, { useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { PackType } from '@/types/tcg';
+import { useDisplayMode } from '@/components/providers/DisplayModeProvider';
 import {
     FreePackStackState,
     getFreePackStackState,
@@ -12,7 +13,6 @@ import {
     RARITY_METADATA,
 } from '@/services/tcg-config';
 import {
-    Box,
     Clock,
     Coins,
     Eye,
@@ -435,8 +435,8 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
     onOpenPack,
     onDemoOpen,
 }: BoosterPackCardProps) {
+    const { effectiveMode } = useDisplayMode();
     const [flipped, setFlipped] = useState(false);
-    const [use3D, setUse3D] = useState(true);
     const [webglUnavailable, setWebglUnavailable] = useState(false);
     const [localNowMs, setLocalNowMs] = useState<number>(() => Date.now());
     const def = PACK_DEFINITIONS[packType];
@@ -487,18 +487,17 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
 
     const handleWebglFallback = React.useCallback(() => {
         setWebglUnavailable(true);
-        setUse3D(false);
     }, []);
 
-    const showThreeD = use3D && !webglUnavailable;
+    const showThreeD = effectiveMode === '3d' && !webglUnavailable;
 
     return (
         <article className="group relative flex flex-col justify-between items-center rounded-2xl surface-comic-panel px-5 pb-6 pt-6 transition-transform duration-300 hover:-translate-y-1">
             <div className="flex w-full flex-col items-center">
-                {/* En-tête du présentoir : Nom & Prix / Stack */}
+                {/* En-tête du présentoir : Contenu & Prix / Stack */}
                 <div className="mb-4 flex w-full items-center justify-between gap-2">
                     <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                        {def.cardCount} Cartes • {showThreeD ? '3D Foil' : 'Foil'}
+                        {def.cardCount} Cartes
                     </span>
 
                     {isFree ? (
@@ -527,7 +526,7 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                     )}
                 </div>
 
-                {/* Scène d'exposition du sachet booster 3D Three.js ou Foil CSS */}
+                {/* Scène d'exposition du booster */}
                 <div className="relative my-1 flex w-full flex-col items-center">
                     <div
                         style={{ background: vis.pedestalGlow }}
@@ -551,7 +550,7 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                         )}
                     </div>
 
-                    {/* Socle métallique elliptique sous le sachet */}
+                    {/* Socle sous le sachet */}
                     <div
                         aria-hidden="true"
                         style={{
@@ -562,7 +561,7 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                     />
                 </div>
 
-                {/* Titre & Contrôles 3D / Retourner */}
+                {/* Titre & Retourner */}
                 <div className="mt-3 w-full text-center space-y-1.5">
                     <h2 className="font-comic-display text-2xl font-black tracking-wide text-white">
                         {def.name}
@@ -571,7 +570,7 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                         {def.description}
                     </p>
 
-                    <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
+                    <div className="pt-1 flex items-center justify-center">
                         <button
                             type="button"
                             onClick={() => setFlipped((prev) => !prev)}
@@ -582,24 +581,8 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                                     flipped ? 'rotate-180 text-amber-400' : ''
                                 }`}
                             />
-                            {flipped ? 'Face avant' : 'Taux (Verso)'}
+                            {flipped ? 'Face avant' : 'Voir les taux'}
                         </button>
-
-                        {!webglUnavailable && (
-                            <button
-                                type="button"
-                                onClick={() => setUse3D((v) => !v)}
-                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider transition cursor-pointer ${
-                                    showThreeD
-                                        ? 'border-[#facc15]/50 bg-[#facc15]/15 text-[#facc15]'
-                                        : 'border-white/10 bg-white/[0.04] text-zinc-400 hover:text-white'
-                                }`}
-                                title="Basculer entre le rendu Three.js 3D interactif et le rendu Foil 2D léger"
-                            >
-                                <Box className="w-3 h-3" />
-                                {showThreeD ? '3D Actif' : 'Mode 2D'}
-                            </button>
-                        )}
                     </div>
                 </div>
             </div>

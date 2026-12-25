@@ -1,8 +1,18 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { CardRarity, MarvelCard as MarvelCardType } from '@/types/tcg';
+import { useDisplayMode } from '@/components/providers/DisplayModeProvider';
+
+const ThreeCardGridItem = dynamic(
+    () =>
+        import('@/components/3d/ThreeCardGridItem').then(
+            (m) => m.ThreeCardGridItem
+        ),
+    { ssr: false }
+);
 import {
     MARVEL_IMAGE_BY_ID,
     normalizeCardAlignment,
@@ -882,8 +892,30 @@ const UnlockedMarvelCard = React.memo(function UnlockedMarvelCard({
 export const MarvelCard = React.memo(function MarvelCard(
     props: MarvelCardProps
 ) {
+    const { effectiveMode } = useDisplayMode();
+    const [fallback2D, setFallback2D] = useState(false);
+
+    const handleFallback = useCallback(() => {
+        setFallback2D(true);
+    }, []);
+
     if (props.locked) {
         return <LockedMarvelCard card={props.card} />;
     }
+
+    if (effectiveMode === '3d' && !fallback2D) {
+        return (
+            <ThreeCardGridItem
+                card={props.card}
+                quantity={props.quantity}
+                isNew={props.isNew}
+                onRecycleOne={props.onRecycleOne}
+                recycling={props.recycling}
+                onSelect={props.onSelect}
+                onFallback={handleFallback}
+            />
+        );
+    }
+
     return <UnlockedMarvelCard {...props} />;
 });

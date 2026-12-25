@@ -23,6 +23,7 @@ import { getPlayerShieldRank } from '@/lib/trade-helpers';
 import { openCookieSettingsModal } from '@/lib/rgpd';
 import { RARITY_METADATA } from '@/services/tcg-config';
 import { Navbar } from '@/components/ui/Navbar';
+import { useDisplayMode } from '@/components/providers/DisplayModeProvider';
 import { ShowcaseLayoutDisplay } from '@/components/showcases/ShowcaseLayoutDisplay';
 import {
     CardRarity,
@@ -36,6 +37,7 @@ import {
     AlertCircle,
     ArrowLeftRight,
     ArrowRight,
+    Box,
     CheckCircle2,
     Coins,
     Cookie,
@@ -95,6 +97,7 @@ const DEMO_OWNED_MAP_ENTRIES: Array<[number, number]> = [
 export default function ProfilePage() {
     const router = useRouter();
     const supabaseReady = isSupabaseConfigured();
+    const { renderMode, setRenderMode, webglSupported } = useDisplayMode();
 
     const [activeTab, setActiveTab] = useState<ProfileTab>('overview');
     const [loading, setLoading] = useState<boolean>(supabaseReady);
@@ -891,7 +894,7 @@ export default function ProfilePage() {
                                                     Boosters Spéciaux
                                                 </div>
                                                 <div className="text-xs text-zinc-400">
-                                                    Élite & Cosmique
+                                                    Origins, Élite &amp; Cosmique
                                                 </div>
                                             </div>
                                         </div>
@@ -1095,15 +1098,131 @@ export default function ProfilePage() {
 
                         {/* ONGLET 3 : COMPTE & SÉCURITÉ */}
                         {activeTab === 'compte' && (
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                                {/* Identité & Pseudo */}
+                            <div className="space-y-6">
+                                {/* Préférence globale d'affichage 3D / 2D */}
                                 <section className="rounded-2xl surface-comic-panel p-5 sm:p-6 space-y-4">
-                                    <div className="flex items-center gap-2">
-                                        <ShieldCheck className="w-5 h-5 text-sky-400" />
-                                        <h2 className="font-comic-display text-xl font-black text-white">
-                                            Identité de l&apos;Agent
-                                        </h2>
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2">
+                                            <Box className="w-5 h-5 text-[#facc15]" />
+                                            <div>
+                                                <h2 className="font-comic-display text-xl font-black text-white">
+                                                    Style d&apos;affichage du site
+                                                </h2>
+                                                <p className="text-xs text-zinc-400">
+                                                    Appliqué immédiatement aux
+                                                    boosters, ouvertures,
+                                                    vitrines et à toute ta
+                                                    collection.
+                                                </p>
+                                            </div>
+                                        </div>
+                                        {!webglSupported && (
+                                            <span className="rounded-md border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 font-mono text-[10px] font-bold text-amber-200">
+                                                Appareil limité au mode 2D
+                                            </span>
+                                        )}
                                     </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <button
+                                            id="profile-mode-3d-btn"
+                                            type="button"
+                                            disabled={!webglSupported}
+                                            onClick={() => {
+                                                setRenderMode('3d');
+                                                setFeedback({
+                                                    type: 'success',
+                                                    text: 'Affichage 3D activé sur tout le site.',
+                                                });
+                                            }}
+                                            className={`flex items-start gap-3 rounded-xl border-2 border-black p-4 text-left transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                                                renderMode === '3d'
+                                                    ? 'bg-[#ec1d24]/20 ring-2 ring-[#facc15] shadow-[3px_3px_0_#000]'
+                                                    : 'bg-black/50 hover:bg-white/[0.06]'
+                                            }`}
+                                        >
+                                            <div
+                                                className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-2 border-black ${
+                                                    renderMode === '3d'
+                                                        ? 'bg-[#facc15] text-zinc-950'
+                                                        : 'bg-zinc-900 text-zinc-400'
+                                                }`}
+                                            >
+                                                <Box className="w-5 h-5" />
+                                            </div>
+                                            <div className="space-y-0.5">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="font-comic-display text-lg font-black text-white">
+                                                        Tout en 3D
+                                                    </span>
+                                                    {renderMode === '3d' && (
+                                                        <span className="rounded bg-[#facc15] px-1.5 py-0.5 font-mono text-[9px] font-black uppercase text-zinc-950">
+                                                            Actif
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <p className="text-xs text-zinc-400">
+                                                    Boosters et cartes en volume
+                                                    interactif partout sur le
+                                                    site.
+                                                </p>
+                                            </div>
+                                        </button>
+
+                                        <button
+                                            id="profile-mode-2d-btn"
+                                            type="button"
+                                            onClick={() => {
+                                                setRenderMode('2d');
+                                                setFeedback({
+                                                    type: 'success',
+                                                    text: 'Affichage 2D classique activé sur tout le site.',
+                                                });
+                                            }}
+                                            className={`flex items-start gap-3 rounded-xl border-2 border-black p-4 text-left transition cursor-pointer ${
+                                                renderMode === '2d'
+                                                    ? 'bg-[#ec1d24]/20 ring-2 ring-[#facc15] shadow-[3px_3px_0_#000]'
+                                                    : 'bg-black/50 hover:bg-white/[0.06]'
+                                            }`}
+                                        >
+                                            <div
+                                                className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-2 border-black ${
+                                                    renderMode === '2d'
+                                                        ? 'bg-[#facc15] text-zinc-950'
+                                                        : 'bg-zinc-900 text-zinc-400'
+                                                }`}
+                                            >
+                                                <Layers className="w-5 h-5" />
+                                            </div>
+                                            <div className="space-y-0.5">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="font-comic-display text-lg font-black text-white">
+                                                        Tout en 2D
+                                                    </span>
+                                                    {renderMode === '2d' && (
+                                                        <span className="rounded bg-[#facc15] px-1.5 py-0.5 font-mono text-[9px] font-black uppercase text-zinc-950">
+                                                            Actif
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <p className="text-xs text-zinc-400">
+                                                    Affichage classique léger et
+                                                    rapide pour tous les écrans.
+                                                </p>
+                                            </div>
+                                        </button>
+                                    </div>
+                                </section>
+
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                    {/* Identité & Pseudo */}
+                                    <section className="rounded-2xl surface-comic-panel p-5 sm:p-6 space-y-4">
+                                        <div className="flex items-center gap-2">
+                                            <ShieldCheck className="w-5 h-5 text-sky-400" />
+                                            <h2 className="font-comic-display text-xl font-black text-white">
+                                                Identité de l&apos;Agent
+                                            </h2>
+                                        </div>
 
                                     {email && (
                                         <div className="rounded-xl border border-white/10 bg-black/45 px-3.5 py-2.5 text-xs">
@@ -1244,6 +1363,7 @@ export default function ProfilePage() {
                                         </button>
                                     </div>
                                 </section>
+                                </div>
                             </div>
                         )}
                     </>

@@ -34,8 +34,8 @@ export interface PackVisualTheme {
     secondaryHex: string;
 }
 
-export const CLASSIC_PACK_IDS: PackType[] = ['free', 'standard'];
-export const SPECIAL_PACK_IDS: PackType[] = ['elite', 'cosmic'];
+export const CLASSIC_PACK_IDS: PackType[] = ['free'];
+export const SPECIAL_PACK_IDS: PackType[] = ['standard', 'elite', 'cosmic'];
 
 export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
     free: {
@@ -43,11 +43,11 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
         category: 'classic',
         name: 'Booster Quotidien S.H.I.E.L.D.',
         description:
-            '5 cartes tactiques gratuites • +1 booster toutes les 10 min, cumulable jusqu’à 10.',
+            '5 cartes offertes • +1 booster toutes les 10 min, cumulable jusqu’à 10.',
         cost: 0,
         cardCount: 5,
-        cooldownMinutes: 10, // +1 toutes les 10 minutes
-        maxStack: 10, // Cumulable jusqu'à 10 boosters
+        cooldownMinutes: 10,
+        maxStack: 10,
         weights: {
             common: 69.495,
             rare: 25,
@@ -58,10 +58,10 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
     },
     standard: {
         id: 'standard',
-        category: 'classic',
+        category: 'special',
         name: 'Booster Marvel Origins',
         description:
-            '5 cartes officielles Marvel Comics avec chances équilibrées de tirage.',
+            '5 cartes Marvel Comics avec des taux équilibrés sur toutes les raretés.',
         cost: 250,
         cardCount: 5,
         weights: {
@@ -77,7 +77,7 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
         category: 'special',
         name: 'Booster Élite Avengers',
         description:
-            '5 cartes collector édition Or Asgardien avec taux Épique, Légendaire et Mythique boostés.',
+            '5 cartes édition Or Asgardien avec taux Épique, Légendaire et Mythique augmentés.',
         cost: 500,
         cardCount: 5,
         weights: {
@@ -93,7 +93,7 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
         category: 'special',
         name: 'Booster Cosmique Infinity',
         description:
-            'Édition Prestige Multivers : 0% Commune, 50% Épique, 12% Légendaire et 3% Mythique !',
+            'Édition Prestige Multivers : 0 % Commune, 50 % Épique, 12 % Légendaire et 3 % Mythique.',
         cost: 900,
         cardCount: 5,
         weights: {
@@ -108,7 +108,7 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
 
 export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
     free: {
-        editionTag: 'RAVITAILLEMENT TACTIQUE',
+        editionTag: 'RAVITAILLEMENT QUOTIDIEN',
         shortTitle: 'S.H.I.E.L.D. OPS',
         seriesLabel: 'RECHARGE 10 MIN • STACK ×10',
         lotCode: 'SHD-10M-STK10',
@@ -130,13 +130,13 @@ export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
         secondaryHex: '#0284c7',
     },
     standard: {
-        editionTag: 'ÉDITION COMICS CLASSIQUE',
+        editionTag: 'SÉRIE MARVEL ORIGINS',
         shortTitle: 'MARVEL ORIGINS',
         seriesLabel: 'TRUE BELIEVERS • SÉRIE 01',
         lotCode: 'MVL-STD-1961',
         barcode: '7 59606 01961 8',
         artworkUrl: '/boosters/standard-pack.jpg',
-        guaranteeBadge: 'ÉDITION FOIL #1',
+        guaranteeBadge: 'ÉDITION #1',
         crimpGradient:
             'linear-gradient(90deg, #450a0a 0%, #ec1d24 24%, #fecaca 50%, #b91c1c 76%, #450a0a 100%)',
         foilOverlay:
@@ -152,7 +152,7 @@ export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
         secondaryHex: '#facc15',
     },
     elite: {
-        editionTag: 'SPÉCIAL COLLECTOR OMEGA',
+        editionTag: 'COLLECTOR OMEGA',
         shortTitle: 'AVENGERS ÉLITE',
         seriesLabel: 'ÉDITION OR ASGARDIEN • SÉRIE 01',
         lotCode: 'AVG-ELT-0616',

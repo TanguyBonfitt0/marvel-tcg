@@ -9,6 +9,7 @@ import './globals.css';
 import { CookieConsentBanner } from '@/components/rgpd/CookieConsentBanner';
 import { SiteFooter } from '@/components/rgpd/SiteFooter';
 import { MobilePwaInstallPrompt } from '@/components/pwa/MobilePwaInstallPrompt';
+import { DisplayModeProvider } from '@/components/providers/DisplayModeProvider';
 
 const anton = Anton({
   weight: '400',
@@ -47,9 +48,9 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'MARVEL TCG — Boosters Officiels, Album Comics & Arène Tactique',
+  title: 'MARVEL TCG — Boosters, Collection & Arène Marvel Comics',
   description:
-    'Déchire de véritables boosters métallisés Marvel Comics, collectionne les cartes holographiques de tes héros et vilains, forge tes doublons et affronte les autres joueurs sur 3 Lieux Marvel.',
+    'Ouvre tes boosters Marvel Comics, collectionne tes héros et vilains favoris, échange tes doublons et affronte d’autres joueurs dans l’Arène.',
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,
@@ -95,10 +96,12 @@ export default function RootLayout({
         <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
       </head>
       <body className="bg-[#07090f] text-zinc-100 antialiased min-h-screen flex flex-col selection:bg-[#ec1d24] selection:text-white">
-        <div className="flex-1">{children}</div>
-        <SiteFooter />
-        <MobilePwaInstallPrompt />
-        <CookieConsentBanner />
+        <DisplayModeProvider>
+          <div className="flex-1">{children}</div>
+          <SiteFooter />
+          <MobilePwaInstallPrompt />
+          <CookieConsentBanner />
+        </DisplayModeProvider>
       </body>
     </html>
   );

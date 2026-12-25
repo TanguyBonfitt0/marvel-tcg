@@ -586,20 +586,19 @@ export function ThreeCardCanvas({
             <div
                 ref={mountRef}
                 className="relative h-[360px] w-[250px] sm:h-[410px] sm:w-[285px] cursor-grab active:cursor-grabbing select-none touch-none"
-                title="Glisse pour faire pivoter la carte en 3D"
             />
             <div className="flex items-center gap-2">
                 <button
                     type="button"
                     onClick={() => setFlipped((f) => !f)}
-                    className="inline-flex items-center gap-1.5 rounded-full border-2 border-black bg-[#facc15] hover:bg-amber-300 px-3 py-1 font-comic-display text-xs font-black uppercase tracking-wider text-zinc-950 shadow-[2px_2px_0_#000] transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-full border-2 border-black bg-[#facc15] hover:bg-amber-300 px-3.5 py-1 font-comic-display text-xs font-black uppercase tracking-wider text-zinc-950 shadow-[2px_2px_0_#000] transition cursor-pointer"
                 >
                     <RotateCw
                         className={`w-3.5 h-3.5 transition-transform duration-300 ${
                             flipped ? 'rotate-180' : ''
                         }`}
                     />
-                    {flipped ? 'Voir Face Avant' : 'Retourner (Dos 3D)'}
+                    {flipped ? 'Face avant' : 'Retourner'}
                 </button>
             </div>
         </div>

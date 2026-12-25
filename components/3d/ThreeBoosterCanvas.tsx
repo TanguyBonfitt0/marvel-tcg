@@ -286,7 +286,7 @@ function drawBoosterFrontCanvas(
     ctx.textAlign = 'left';
     ctx.fillText('© MARVEL COMICS', 36, h - 36);
     ctx.textAlign = 'right';
-    ctx.fillText('FOIL 3D COLLECTOR', w - 36, h - 36);
+    ctx.fillText('COLLECTOR EDITION', w - 36, h - 36);
 }
 
 /**
@@ -737,7 +737,6 @@ export function ThreeBoosterCanvas({
         <div
             ref={mountRef}
             className={`relative mx-auto select-none touch-pan-y cursor-grab active:cursor-grabbing ${dimensions}`}
-            title="Glisse pour faire pivoter le booster en 3D ou clique pour ouvrir"
         />
     );
 }

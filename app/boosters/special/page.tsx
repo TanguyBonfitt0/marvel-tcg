@@ -62,12 +62,12 @@ export default function SpecialBoostersPage() {
                 credits={profile?.credits}
             />
 
-            {/* Hero Éditions Spéciales Marvel Comics */}
+            {/* Hero Boutique Boosters Spéciaux */}
             <section className="relative overflow-hidden border-b-2 border-black bg-[#090c14] shadow-[0_8px_28px_rgba(0,0,0,0.8)]">
                 <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(250,204,21,0.22),transparent_65%)]" />
                 <div className="pointer-events-none absolute inset-0 bg-comic-halftone-gold opacity-45" />
 
-                <div className="relative mx-auto max-w-6xl px-4 py-7 sm:py-10">
+                <div className="relative mx-auto max-w-7xl px-4 py-7 sm:py-10">
                     <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-5">
                         <div className="max-w-2xl space-y-2.5">
                             <div className="flex flex-wrap items-center gap-2">
@@ -76,24 +76,24 @@ export default function SpecialBoostersPage() {
                                     className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/[0.05] hover:bg-white/[0.12] px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-300 hover:text-white transition"
                                 >
                                     <ArrowLeft className="w-3 h-3" />
-                                    Boosters Classiques
+                                    Booster Quotidien
                                 </Link>
                                 <span className="comics-brick rounded-[3px] px-2.5 py-1 text-[10px]">
-                                    ★ ÉDITIONS SPÉCIALES ★
+                                    ★ BOUTIQUE OFFICIELLE ★
                                 </span>
                             </div>
 
                             <h1 className="font-comic-display italic text-3xl sm:text-5xl font-black leading-[0.95] text-white comic-text-outline">
                                 BOOSTERS{' '}
                                 <span className="text-[#facc15]">
-                                    SPÉCIAUX & PRESTIGE
+                                    SPÉCIAUX
                                 </span>
                             </h1>
 
                             <p className="text-sm text-zinc-300 max-w-xl leading-relaxed">
-                                Taux Épique, Légendaire et Mythique survoltés.
-                                Fais pivoter chaque sachet en 3D pour inspecter
-                                les probabilités au verso avant de le déchirer.
+                                Utilise tes crédits S.H.I.E.L.D. pour ouvrir les
+                                séries Marvel Origins, Avengers Élite et
+                                Cosmique Infinity.
                             </p>
                         </div>
 
@@ -102,10 +102,10 @@ export default function SpecialBoostersPage() {
                                 <Crown className="w-4 h-4 text-[#facc15]" />
                                 <div className="leading-tight">
                                     <div className="font-mono text-[9px] uppercase tracking-wider text-zinc-400">
-                                        Drop Mythique Max
+                                        Avengers Élite
                                     </div>
                                     <div className="font-comic-display text-base font-black text-[#facc15]">
-                                        JUSQU&apos;À ×600%
+                                        TAUX BOOSTÉS
                                     </div>
                                 </div>
                             </div>
@@ -125,7 +125,7 @@ export default function SpecialBoostersPage() {
                 </div>
             </section>
 
-            <main className="mx-auto max-w-6xl px-3 sm:px-4 py-7 sm:py-10 space-y-8">
+            <main className="mx-auto max-w-7xl px-3 sm:px-4 py-7 sm:py-10 space-y-8">
                 {bannerMsg && (
                     <div
                         className={`rounded-xl border-2 border-black px-4 py-3 text-sm font-semibold shadow-[3px_3px_0_#000] ${
@@ -138,10 +138,10 @@ export default function SpecialBoostersPage() {
                     </div>
                 )}
 
-                {/* Présentoir 2 colonnes spacieux des Boosters Spéciaux */}
+                {/* Présentoir 3 colonnes des Boosters Payants */}
                 <section
                     aria-label="Boosters Spéciaux Marvel"
-                    className="grid grid-cols-1 md:grid-cols-2 gap-7 max-w-4xl mx-auto"
+                    className="grid grid-cols-1 lg:grid-cols-3 gap-7"
                 >
                     {SPECIAL_PACK_IDS.map((packId) => {
                         const def = PACK_DEFINITIONS[packId];
@@ -178,8 +178,8 @@ export default function SpecialBoostersPage() {
                                     <Sparkles className="w-5 h-5 text-[#facc15]" />
                                     <h2 className="font-comic-display text-2xl font-black text-white">
                                         {ceremonyDemo
-                                            ? 'Dernière Simulation Spéciale'
-                                            : 'Dernier Tirage Spécial'}{' '}
+                                            ? 'Dernière Simulation'
+                                            : 'Dernier Tirage'}{' '}
                                         <span className="font-mono text-sm font-bold text-zinc-400">
                                             ({openedCards.length} cartes)
                                         </span>
@@ -200,7 +200,7 @@ export default function SpecialBoostersPage() {
                                         onClick={() => setOpenedCards([])}
                                         className="text-xs text-zinc-400 hover:text-white underline cursor-pointer"
                                     >
-                                        Effacer l&apos;aperçu
+                                        Masquer
                                     </button>
                                 </div>
                             </div>
@@ -248,7 +248,7 @@ export default function SpecialBoostersPage() {
                     }
                     openAnotherLabel={
                         ceremonyPack && !ceremonyDemo
-                            ? `Déchirer un autre (${PACK_DEFINITIONS[ceremonyPack].cost} CR)`
+                            ? `Ouvrir un autre (${PACK_DEFINITIONS[ceremonyPack].cost} CR)`
                             : 'Simuler un autre'
                     }
                     onOpenAnother={
