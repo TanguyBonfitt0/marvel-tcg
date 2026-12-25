@@ -170,9 +170,22 @@ export type ClashSimEvent =
           side: ClashSide;
       }
     | {
+          type: 'unit_melee_swing';
+          x: number;
+          z: number;
+          angle: number;
+          colorHex: string;
+          heavy: boolean;
+      }
+    | {
+          type: 'projectile_fired';
+          isTower: boolean;
+      }
+    | {
           type: 'unit_hit';
           x: number;
           z: number;
+          damage: number;
           colorHex: string;
           splashRadius: number;
       }
@@ -189,6 +202,10 @@ export type ClashSimEvent =
           z: number;
           side: ClashSide;
           kind: ClashTowerKind;
+      }
+    | {
+          type: 'phase_banner';
+          banner: 'double_elixir' | 'sudden_death';
       };
 
 export interface ClashDeckCycleState {
@@ -555,9 +572,14 @@ export class ClashEngine {
         this.timeRemaining = Math.max(0, this.timeRemaining - dt);
         if (
             this.phase === 'playing' &&
+            !this.doubleElixir &&
             this.timeRemaining <= CLASH_RULES.doubleElixirThreshold
         ) {
             this.doubleElixir = true;
+            this.pendingEvents.push({
+                type: 'phase_banner',
+                banner: 'double_elixir',
+            });
         }
 
         if (this.timeRemaining <= 0) {
@@ -575,6 +597,10 @@ export class ClashEngine {
                 this.phase = 'sudden_death';
                 this.doubleElixir = true;
                 this.timeRemaining = CLASH_RULES.suddenDeathSeconds;
+                this.pendingEvents.push({
+                    type: 'phase_banner',
+                    banner: 'sudden_death',
+                });
             } else if (this.phase === 'sudden_death') {
                 // Tiebreaker aux PV de la tour la plus faible restante
                 const minPlayerRatio = this.getLowestAliveTowerRatio('player');
@@ -990,6 +1016,10 @@ export class ClashEngine {
         const tz = targetUnit ? targetUnit.z : targetTower!.z;
 
         if (attacker.stats.projectileSpeed > 0) {
+            this.pendingEvents.push({
+                type: 'projectile_fired',
+                isTower: false,
+            });
             this.projectiles.push({
                 id: this.nextEntityId++,
                 side: attacker.side,
@@ -1015,6 +1045,19 @@ export class ClashEngine {
                 alive: true,
             });
         } else {
+            this.pendingEvents.push({
+                type: 'unit_melee_swing',
+                x: (attacker.x + tx) * 0.5,
+                z: (attacker.z + tz) * 0.5,
+                angle: attacker.facingAngle,
+                colorHex:
+                    attacker.stats.role === 'tank'
+                        ? '#facc15'
+                        : attacker.side === 'player'
+                          ? '#38bdf8'
+                          : '#ec1d24',
+                heavy: attacker.stats.role === 'tank' || attacker.stats.damage >= 115,
+            });
             // Attaque de mêlée instantanée avec recul procédural
             this.applyDamageAtImpact(
                 attacker.side,
@@ -1058,6 +1101,10 @@ export class ClashEngine {
             if (closest) {
                 t.attackCooldown = t.attackInterval;
                 t.fireFlash = 1.0;
+                this.pendingEvents.push({
+                    type: 'projectile_fired',
+                    isTower: true,
+                });
                 this.projectiles.push({
                     id: this.nextEntityId++,
                     side: t.side,
@@ -1157,6 +1204,7 @@ export class ClashEngine {
             type: 'unit_hit',
             x: impactX,
             z: impactZ,
+            damage: Math.round(damage),
             colorHex,
             splashRadius,
         });

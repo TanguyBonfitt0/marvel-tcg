@@ -34,6 +34,8 @@ import {
     ClashEngine,
     ClashHudSnapshot,
 } from '@/services/clash-engine';
+import { clashSound } from '@/services/clash-audio';
+import type { ClashBannerEvent } from '@/components/ClashScene3D';
 import { Navbar } from '@/components/ui/Navbar';
 import { AIDifficulty, MarvelCard, PlayableCamp, PlayerProfile } from '@/types/tcg';
 import {
@@ -52,6 +54,8 @@ import {
     Sparkles,
     Swords,
     Trophy,
+    Volume2,
+    VolumeX,
     Wand2,
     Wrench,
     X,
@@ -109,6 +113,11 @@ export default function Clash3DArenaPage() {
     const [matchKey, setMatchKey] = useState(0);
     const [selectedHandIdx, setSelectedHandIdx] = useState<number | null>(null);
     const [hud, setHud] = useState<ClashHudSnapshot | null>(null);
+    const [soundMuted, setSoundMuted] = useState(false);
+    const [activeBanner, setActiveBanner] = useState<ClashBannerEvent | null>(
+        null
+    );
+    const bannerTimerRef = useRef<number | null>(null);
 
     // Refs partagées avec ClashScene3D (évite tout re-render Three.js)
     const engineRef = useRef<ClashEngine | null>(null);
@@ -232,10 +241,30 @@ export default function Clash3DArenaPage() {
         [deckCards]
     );
 
+    const triggerBanner = useCallback((banner: ClashBannerEvent) => {
+        setActiveBanner(banner);
+        if (bannerTimerRef.current !== null) {
+            window.clearTimeout(bannerTimerRef.current);
+        }
+        bannerTimerRef.current = window.setTimeout(() => {
+            setActiveBanner(null);
+            bannerTimerRef.current = null;
+        }, 2200);
+    }, []);
+
+    useEffect(() => {
+        return () => {
+            if (bannerTimerRef.current !== null) {
+                window.clearTimeout(bannerTimerRef.current);
+            }
+        };
+    }, []);
+
     // Lancer ou relancer une partie Clash 3D
     const startMatch = useCallback(
         (overrideDifficulty?: AIDifficulty) => {
             if (!deckValidation.valid) return;
+            clashSound.unlock();
             const activeDiff = overrideDifficulty ?? difficulty;
             const enemyCamp: PlayableCamp = camp === 'good' ? 'bad' : 'good';
             const enemyDeck = buildAutoClashDeck(
@@ -263,9 +292,32 @@ export default function Clash3DArenaPage() {
             setHud(engine.getHudSnapshot());
             setMatchKey((k) => k + 1);
             setInMatch(true);
+            triggerBanner({
+                id: Date.now(),
+                title: 'COMBAT !',
+                subtitle: `${CLASH_BOT_LEVELS[activeDiff].botName} • 2 min 30`,
+                tone: 'sky',
+            });
         },
-        [camp, catalogCards, deckCards, deckValidation.valid, difficulty, selectHandIndex]
+        [
+            camp,
+            catalogCards,
+            deckCards,
+            deckValidation.valid,
+            difficulty,
+            selectHandIndex,
+            triggerBanner,
+        ]
     );
+
+    const toggleMute = useCallback(() => {
+        setSoundMuted((prev) => {
+            const next = !prev;
+            clashSound.muted = next;
+            if (!next) clashSound.unlock();
+            return next;
+        });
+    }, []);
 
     // Raccourcis clavier 1-4 (sélection carte) & Échap (annuler sélection)
     useEffect(() => {
@@ -385,7 +437,7 @@ export default function Clash3DArenaPage() {
         const elixirPct = (hud.playerElixir / CLASH_RULES.maxElixir) * 100;
 
         return (
-            <div className="relative h-[100dvh] w-full overflow-hidden bg-[#070b14] text-white select-none">
+            <div className="relative h-[100dvh] w-full overflow-hidden bg-[#050812] text-white select-none">
                 {/* Scène 3D Three.js plein écran (0 re-render lié au HUD) */}
                 <div className="absolute inset-0">
                     <ClashScene3D
@@ -394,11 +446,41 @@ export default function Clash3DArenaPage() {
                         matchKey={matchKey}
                         onHudSync={handleHudSync}
                         onCardDeployed={handleCardDeployed}
+                        onBannerEvent={triggerBanner}
                         draggingHandIndexRef={draggingHandIndexRef}
                         dragPointerRef={dragPointerRef}
                         dragDropSignalRef={dragDropSignalRef}
                     />
                 </div>
+
+                {/* BANNIÈRE COMICS D'ÉVÉNEMENT AU CENTRE DE L'ARÈNE */}
+                {activeBanner && hud.phase !== 'finished' && (
+                    <div
+                        key={activeBanner.id}
+                        className="pointer-events-none absolute inset-x-0 top-20 sm:top-24 z-30 flex justify-center px-4 animate-bounce"
+                    >
+                        <div
+                            className={`-skew-x-6 rounded-2xl border-2 border-black px-6 py-2.5 text-center shadow-[6px_6px_0_#000] ${
+                                activeBanner.tone === 'gold'
+                                    ? 'bg-gradient-to-r from-amber-400 via-[#facc15] to-amber-300 text-zinc-950'
+                                    : activeBanner.tone === 'red'
+                                      ? 'bg-gradient-to-r from-[#b91c1c] via-[#ec1d24] to-red-500 text-white'
+                                      : activeBanner.tone === 'purple'
+                                        ? 'bg-gradient-to-r from-purple-700 via-fuchsia-600 to-pink-500 text-white'
+                                        : 'bg-gradient-to-r from-sky-600 via-cyan-500 to-sky-400 text-zinc-950'
+                            }`}
+                        >
+                            <div className="font-comic-display italic text-xl sm:text-3xl font-black uppercase tracking-wider leading-none">
+                                {activeBanner.title}
+                            </div>
+                            {activeBanner.subtitle && (
+                                <div className="mt-0.5 font-mono text-[10px] sm:text-xs font-extrabold uppercase tracking-wider opacity-90">
+                                    {activeBanner.subtitle}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
 
                 {/* HUD SUPÉRIEUR : COURONNES, TIMER, PHASE & CONTRÔLES */}
                 <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-2.5 sm:p-4">
@@ -453,7 +535,7 @@ export default function Clash3DArenaPage() {
                     </div>
 
                     {/* Couronnes Joueur + Boutons rapides */}
-                    <div className="pointer-events-auto flex items-center gap-2">
+                    <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
                         <div className="hidden sm:flex items-center gap-2 rounded-xl border-2 border-black bg-[#090d16]/90 px-3 py-2 shadow-[3px_3px_0_#000]">
                             <div className="text-right leading-tight">
                                 <div className="font-comic-display text-xs font-black text-sky-300">
@@ -474,6 +556,18 @@ export default function Clash3DArenaPage() {
                             </div>
                         </div>
 
+                        <button
+                            type="button"
+                            onClick={toggleMute}
+                            title={soundMuted ? 'Activer les effets sonores' : 'Couper le son'}
+                            className="rounded-xl border-2 border-black bg-[#090d16]/90 hover:bg-zinc-800 p-2 text-zinc-200 shadow-[2px_2px_0_#000] transition cursor-pointer"
+                        >
+                            {soundMuted ? (
+                                <VolumeX className="h-4 w-4 text-zinc-500" />
+                            ) : (
+                                <Volume2 className="h-4 w-4 text-sky-400" />
+                            )}
+                        </button>
                         <button
                             type="button"
                             onClick={togglePause}
@@ -512,7 +606,7 @@ export default function Clash3DArenaPage() {
                 <footer className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-2 p-2.5 sm:p-4">
                     {/* Indication compacte si une carte est sélectionnée */}
                     {selectedHandIdx !== null && hud.phase !== 'finished' && (
-                        <div className="rounded-full border border-emerald-400/50 bg-black/80 px-3 py-1 font-mono text-[11px] font-bold text-emerald-300 shadow-lg">
+                        <div className="rounded-full border border-emerald-400/50 bg-black/85 px-3.5 py-1 font-mono text-[11px] font-bold text-emerald-300 shadow-lg">
                             Clique sur la zone verte du plateau pour déployer{' '}
                             {hud.playerHand[selectedHandIdx]?.card.name}
                         </div>
@@ -521,7 +615,13 @@ export default function Clash3DArenaPage() {
                     <div className="pointer-events-auto w-full max-w-2xl rounded-2xl border-2 border-black bg-[#090d16]/94 p-2.5 sm:p-3 shadow-[6px_6px_0_#000] backdrop-blur-md space-y-2.5">
                         {/* Barre d'Élixir (0–10) */}
                         <div className="flex items-center gap-2.5">
-                            <div className="flex h-8 w-10 shrink-0 items-center justify-center rounded-lg border-2 border-black bg-gradient-to-br from-fuchsia-500 to-purple-700 font-comic-display text-lg font-black text-white shadow-[2px_2px_0_#000]">
+                            <div
+                                className={`flex h-8 w-10 shrink-0 items-center justify-center rounded-lg border-2 border-black font-comic-display text-lg font-black text-white shadow-[2px_2px_0_#000] ${
+                                    hud.doubleElixir
+                                        ? 'bg-gradient-to-br from-[#facc15] via-fuchsia-500 to-purple-700'
+                                        : 'bg-gradient-to-br from-fuchsia-500 to-purple-700'
+                                }`}
+                            >
                                 {elixirWhole}
                             </div>
 
@@ -530,7 +630,7 @@ export default function Clash3DArenaPage() {
                                     style={{ width: `${elixirPct}%` }}
                                     className={`h-full transition-[width] duration-75 ${
                                         hud.doubleElixir
-                                            ? 'bg-gradient-to-r from-fuchsia-500 via-purple-400 to-[#facc15]'
+                                            ? 'bg-gradient-to-r from-fuchsia-500 via-purple-400 to-[#facc15] shadow-[0_0_14px_rgba(250,204,21,0.5)]'
                                             : 'bg-gradient-to-r from-purple-600 via-fuchsia-500 to-pink-400'
                                     }`}
                                 />
@@ -557,6 +657,10 @@ export default function Clash3DArenaPage() {
                                 {hud.playerHand.map((st, idx) => {
                                     const canAfford =
                                         hud.playerElixir >= st.cost;
+                                    const chargeRatio = Math.min(
+                                        1,
+                                        hud.playerElixir / Math.max(1, st.cost)
+                                    );
                                     const isSelected = selectedHandIdx === idx;
                                     const imgUrl = resolveMarvelCardImage(
                                         st.card.id,
@@ -569,6 +673,7 @@ export default function Clash3DArenaPage() {
                                             key={`${st.cardId}-${idx}`}
                                             type="button"
                                             onPointerDown={(e) => {
+                                                clashSound.unlock();
                                                 if (!canAfford || hud.phase === 'finished') {
                                                     return;
                                                 }
@@ -596,10 +701,10 @@ export default function Clash3DArenaPage() {
                                             }}
                                             className={`group relative flex flex-col overflow-hidden rounded-xl border-2 bg-zinc-950 text-left transition-transform touch-none cursor-pointer ${
                                                 isSelected
-                                                    ? '-translate-y-2 shadow-[0_0_20px_rgba(250,204,21,0.55)]'
+                                                    ? '-translate-y-2.5 scale-[1.03] shadow-[0_0_24px_rgba(250,204,21,0.65)]'
                                                     : canAfford
-                                                      ? 'hover:-translate-y-1 shadow-[2px_2px_0_#000]'
-                                                      : 'opacity-45 grayscale-[35%] cursor-not-allowed'
+                                                      ? 'hover:-translate-y-1 shadow-[3px_3px_0_#000]'
+                                                      : 'cursor-not-allowed'
                                             }`}
                                         >
                                             <div className="relative aspect-[4/4] w-full overflow-hidden bg-zinc-900">
@@ -608,12 +713,35 @@ export default function Clash3DArenaPage() {
                                                     src={imgUrl}
                                                     alt={st.card.name}
                                                     draggable={false}
-                                                    className="h-full w-full object-cover object-top"
+                                                    className={`h-full w-full object-cover object-top transition ${
+                                                        canAfford
+                                                            ? ''
+                                                            : 'grayscale-[55%] brightness-75'
+                                                    }`}
                                                 />
                                                 <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black via-black/55 to-transparent" />
 
+                                                {/* Rideau de charge élixir en direct */}
+                                                {!canAfford && (
+                                                    <div
+                                                        style={{
+                                                            height: `${Math.round(
+                                                                (1 - chargeRatio) *
+                                                                    100
+                                                            )}%`,
+                                                        }}
+                                                        className="pointer-events-none absolute inset-x-0 top-0 bg-black/65 transition-[height] duration-75"
+                                                    />
+                                                )}
+
                                                 {/* Coût élixir */}
-                                                <span className="absolute left-1 top-1 flex h-6 w-6 items-center justify-center rounded-full border-2 border-black bg-fuchsia-600 font-comic-display text-xs font-black text-white shadow">
+                                                <span
+                                                    className={`absolute left-1 top-1 flex h-6 w-6 items-center justify-center rounded-full border-2 border-black font-comic-display text-xs font-black text-white shadow ${
+                                                        canAfford
+                                                            ? 'bg-fuchsia-600'
+                                                            : 'bg-zinc-700'
+                                                    }`}
+                                                >
                                                     {st.cost}
                                                 </span>
 
