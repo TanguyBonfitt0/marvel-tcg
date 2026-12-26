@@ -11,7 +11,6 @@ import {
 } from '@/services/clash-engine';
 import {
     ALIGNMENT_PEDESTAL_HEX,
-    CLASH_ROLE_META,
     ClashUnitStats,
     RARITY_FRAME_HEX,
 } from '@/services/clash-stats';
@@ -52,7 +51,6 @@ interface TowerVisual {
     rubbleGroup: THREE.Group;
     shieldDome: THREE.Mesh | null;
     ringUpper: THREE.Mesh;
-    ringMid: THREE.Mesh;
     ringLower: THREE.Mesh;
     coreMesh: THREE.Mesh;
     emberGlowMesh: THREE.Mesh;
@@ -67,20 +65,25 @@ interface TowerVisual {
 
 interface UnitVisual {
     group: THREE.Group;
+    bodyGroup: THREE.Group;
+    shadowMesh: THREE.Mesh;
     pedestalMesh: THREE.Mesh;
     pedestalMat: THREE.MeshStandardMaterial;
     teamRingMesh: THREE.Mesh;
     teamRingMat: THREE.MeshBasicMaterial;
     rarityAuraRing: THREE.Mesh;
     rarityAuraMat: THREE.MeshBasicMaterial;
-    roleTankShield: THREE.Mesh;
-    roleMageOrbs: THREE.Group;
-    roleRushChevron: THREE.Mesh;
+    statusRingMesh: THREE.Mesh;
+    statusRingMat: THREE.MeshBasicMaterial;
+    chargeAuraMesh: THREE.Mesh;
+    chargeAuraMat: THREE.MeshBasicMaterial;
     billboardGroup: THREE.Group;
     portraitMesh: THREE.Mesh;
     portraitMat: THREE.MeshBasicMaterial;
     hpFillMesh: THREE.Mesh;
     hpFillMat: THREE.MeshBasicMaterial;
+    shieldBarBg: THREE.Mesh;
+    shieldFillMesh: THREE.Mesh;
     basePedestalColor: THREE.Color;
     inUse: boolean;
     boundUnitId: number | null;
@@ -89,11 +92,24 @@ interface UnitVisual {
 
 interface PooledProjectileVisual {
     orbGroup: THREE.Group;
-    orbCoreMat: THREE.MeshBasicMaterial;
     orbHaloMat: THREE.MeshBasicMaterial;
     beamGroup: THREE.Group;
-    beamCoreMat: THREE.MeshBasicMaterial;
     beamHaloMat: THREE.MeshBasicMaterial;
+    shieldDiscMesh: THREE.Mesh;
+}
+
+interface PooledContinuousBeam {
+    group: THREE.Group;
+    outerMat: THREE.MeshBasicMaterial;
+}
+
+interface PooledLightningBolt {
+    line: THREE.Line;
+    geom: THREE.BufferGeometry;
+    mat: THREE.LineBasicMaterial;
+    active: boolean;
+    life: number;
+    maxLife: number;
 }
 
 interface PooledParticle {
@@ -136,7 +152,6 @@ interface PooledSlashArc {
     life: number;
     maxLife: number;
     baseAngle: number;
-    heavy: boolean;
 }
 
 interface PooledPopup {
@@ -154,18 +169,20 @@ interface PooledPopup {
 }
 
 const MAX_PROJECTILE_POOL = 48;
-const MAX_PARTICLE_POOL = 280;
-const MAX_UNIT_POOL = 44;
-const MAX_SHOCKWAVE_POOL = 24;
-const MAX_BEAM_POOL = 12;
+const MAX_BEAM_CONTINUOUS_POOL = 8;
+const MAX_LIGHTNING_POOL = 16;
+const MAX_PARTICLE_POOL = 300;
+const MAX_UNIT_POOL = 46;
+const MAX_SHOCKWAVE_POOL = 28;
+const MAX_DROP_BEAM_POOL = 12;
 const MAX_SLASH_POOL = 16;
-const MAX_POPUP_POOL = 18;
+const MAX_POPUP_POOL = 20;
 
 // =============================================================================
-// TEXTURES PROCÉDURALES HAUTE RÉSOLUTION (0 ASSET EXTERNE REQUIS)
+// TEXTURES MARVEL COMICS HAUTE DÉFINITION (STADE, AVENGERS TOWER, SKYLINE, BOUCLIER)
 // =============================================================================
 
-function createArenaFloorTexture(): THREE.CanvasTexture {
+function createMarvelArenaFloorTexture(): THREE.CanvasTexture {
     const canvas = document.createElement('canvas');
     canvas.width = 1024;
     canvas.height = 2048;
@@ -178,117 +195,288 @@ function createArenaFloorTexture(): THREE.CanvasTexture {
         const cw = w / cols;
         const ch = h / rows;
 
-        // 1. Dalles tactiques Battleworld : côté Ennemi (crimson-ardoise) vs Joueur (S.H.I.E.L.D. bleu-acier)
+        // Damier lumineux style Clash Royale × Avengers Compound / Latveria
         for (let r = 0; r < rows; r++) {
             for (let c = 0; c < cols; c++) {
                 const isDark = (r + c) % 2 === 0;
                 const isEnemyHalf = r < rows / 2;
                 if (isEnemyHalf) {
-                    ctx.fillStyle = isDark ? '#1a121d' : '#221726';
+                    // Côté Ennemi : Pierre sombre de Latvérie & reflets rubis chauds
+                    ctx.fillStyle = isDark ? '#3a2431' : '#462c3b';
                 } else {
-                    ctx.fillStyle = isDark ? '#0f1f2e' : '#14293c';
+                    // Côté Joueur : Pelouse émeraude lumineuse du Complexe Avengers (Central Park)
+                    ctx.fillStyle = isDark ? '#256c4c' : '#2d7f5a';
                 }
                 ctx.fillRect(c * cw, r * ch, cw + 1, ch + 1);
-
-                // Micro-biseau de dalle métallique
-                ctx.strokeStyle = isEnemyHalf
-                    ? 'rgba(236, 29, 36, 0.08)'
-                    : 'rgba(56, 189, 248, 0.09)';
-                ctx.lineWidth = 2;
-                ctx.strokeRect(c * cw + 2, r * ch + 2, cw - 4, ch - 4);
             }
         }
 
-        // 2. Halo radial ambiant autour des 2 camps
-        const topGlow = ctx.createRadialGradient(w / 2, h * 0.14, 40, w / 2, h * 0.14, w * 0.65);
-        topGlow.addColorStop(0, 'rgba(236, 29, 36, 0.24)');
-        topGlow.addColorStop(1, 'rgba(236, 29, 36, 0)');
-        ctx.fillStyle = topGlow;
-        ctx.fillRect(0, 0, w, h / 2);
+        // Lumière de soleil chaude au centre du terrain
+        const sunGlow = ctx.createRadialGradient(w / 2, h / 2, 60, w / 2, h / 2, h * 0.52);
+        sunGlow.addColorStop(0, 'rgba(254, 240, 138, 0.14)');
+        sunGlow.addColorStop(1, 'rgba(0, 0, 0, 0.22)');
+        ctx.fillStyle = sunGlow;
+        ctx.fillRect(0, 0, w, h);
 
-        const botGlow = ctx.createRadialGradient(w / 2, h * 0.86, 40, w / 2, h * 0.86, w * 0.65);
-        botGlow.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
-        botGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
-        ctx.fillStyle = botGlow;
-        ctx.fillRect(0, h / 2, w, h / 2);
-
-        // 3. Chaussées blindées des 2 voies + raccords QG
+        // Chaussées dallées en granit clair sur les 2 voies (très lisibles!)
         const laneLeftX =
-            w * ((CLASH_ARENA.leftLaneX + CLASH_ARENA.halfWidth) / (CLASH_ARENA.halfWidth * 2));
+            w *
+            ((CLASH_ARENA.leftLaneX + CLASH_ARENA.halfWidth) /
+                (CLASH_ARENA.halfWidth * 2));
         const laneRightX =
-            w * ((CLASH_ARENA.rightLaneX + CLASH_ARENA.halfWidth) / (CLASH_ARENA.halfWidth * 2));
-        const laneW = 104;
+            w *
+            ((CLASH_ARENA.rightLaneX + CLASH_ARENA.halfWidth) /
+                (CLASH_ARENA.halfWidth * 2));
+        const laneW = 114;
 
-        const drawLaneRoad = (lx: number) => {
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.055)';
+        const drawStoneRoad = (lx: number) => {
+            ctx.fillStyle = '#c8beaa';
             ctx.fillRect(lx - laneW / 2, 130, laneW, h - 260);
-            ctx.strokeStyle = 'rgba(250, 204, 21, 0.28)';
+
+            // Jointures de dalles de pierre
+            ctx.strokeStyle = 'rgba(42, 36, 30, 0.35)';
             ctx.lineWidth = 3;
+            for (let y = 130; y < h - 130; y += 56) {
+                ctx.beginPath();
+                ctx.moveTo(lx - laneW / 2, y);
+                ctx.lineTo(lx + laneW / 2, y);
+                ctx.stroke();
+            }
+            // Bordures sombres comics
+            ctx.strokeStyle = '#1f2937';
+            ctx.lineWidth = 6;
             ctx.strokeRect(lx - laneW / 2, 130, laneW, h - 260);
 
-            // Chevrons lumineux directionnels vers la rivière
-            ctx.strokeStyle = 'rgba(250, 204, 21, 0.22)';
-            ctx.lineWidth = 4;
-            for (let y = 260; y < h - 260; y += 140) {
-                if (Math.abs(y - h / 2) < 120) continue;
+            // Marquages dorés directionnels
+            ctx.strokeStyle = 'rgba(234, 179, 8, 0.55)';
+            ctx.lineWidth = 5;
+            for (let y = 270; y < h - 270; y += 165) {
+                if (Math.abs(y - h / 2) < 130) continue;
                 const dir = y > h / 2 ? -1 : 1;
                 ctx.beginPath();
-                ctx.moveTo(lx - 22, y - dir * 12);
+                ctx.moveTo(lx - 20, y - dir * 10);
                 ctx.lineTo(lx, y + dir * 10);
-                ctx.lineTo(lx + 22, y - dir * 12);
+                ctx.lineTo(lx + 20, y - dir * 10);
                 ctx.stroke();
             }
         };
-        drawLaneRoad(laneLeftX);
-        drawLaneRoad(laneRightX);
+        drawStoneRoad(laneLeftX);
+        drawStoneRoad(laneRightX);
 
-        // Conduits d'énergie reliant QG <-> Tours de Flanc
-        ctx.strokeStyle = 'rgba(236, 29, 36, 0.42)';
-        ctx.lineWidth = 8;
+        // Allées transversales vers les QG
+        ctx.fillStyle = '#c8beaa';
+        ctx.fillRect(laneLeftX - laneW / 2, 170, laneRightX - laneLeftX + laneW, 74);
+        ctx.fillRect(laneLeftX - laneW / 2, h - 244, laneRightX - laneLeftX + laneW, 74);
+        ctx.strokeStyle = '#1f2937';
+        ctx.lineWidth = 5;
+        ctx.strokeRect(laneLeftX - laneW / 2, 170, laneRightX - laneLeftX + laneW, 74);
+        ctx.strokeRect(laneLeftX - laneW / 2, h - 244, laneRightX - laneLeftX + laneW, 74);
+
+        // Grand emblème « A » des Avengers peint au sol côté Joueur
+        ctx.save();
+        ctx.translate(w / 2, h * 0.72);
         ctx.beginPath();
-        ctx.moveTo(laneLeftX, 240);
-        ctx.lineTo(w / 2, 175);
-        ctx.lineTo(laneRightX, 240);
+        ctx.arc(0, 0, 126, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+        ctx.lineWidth = 14;
         ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+        ctx.font = 'italic 900 170px Impact, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('A', 0, 10);
+        ctx.restore();
 
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-        ctx.lineWidth = 8;
+        // Emblème Citadelle côté Ennemi
+        ctx.save();
+        ctx.translate(w / 2, h * 0.28);
         ctx.beginPath();
-        ctx.moveTo(laneLeftX, h - 240);
-        ctx.lineTo(w / 2, h - 175);
-        ctx.lineTo(laneRightX, h - 240);
+        ctx.arc(0, 0, 126, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(236, 29, 36, 0.34)';
+        ctx.lineWidth = 14;
         ctx.stroke();
-
-        // Emblèmes circulaires au sol sous les 6 emplacements de tours
-        const towerMarks: Array<[number, number, string, number]> = [
-            [laneLeftX, h * 0.205, 'rgba(236,29,36,0.4)', 78],
-            [laneRightX, h * 0.205, 'rgba(236,29,36,0.4)', 78],
-            [w / 2, h * 0.095, 'rgba(250,204,21,0.45)', 106],
-            [laneLeftX, h * 0.795, 'rgba(56,189,248,0.4)', 78],
-            [laneRightX, h * 0.795, 'rgba(56,189,248,0.4)', 78],
-            [w / 2, h * 0.905, 'rgba(250,204,21,0.45)', 106],
-        ];
-        for (const [mx, my, col, rad] of towerMarks) {
-            ctx.beginPath();
-            ctx.arc(mx, my, rad, 0, Math.PI * 2);
-            ctx.strokeStyle = col;
-            ctx.lineWidth = 5;
-            ctx.stroke();
-        }
-
-        // Trame comics subtile sur les bordures
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
-        for (let y = 24; y < h; y += 36) {
-            ctx.beginPath();
-            ctx.arc(24, y, 4, 0, Math.PI * 2);
-            ctx.arc(w - 24, y, 4, 0, Math.PI * 2);
-            ctx.fill();
-        }
+        ctx.fillStyle = 'rgba(236, 29, 36, 0.22)';
+        ctx.font = 'italic 900 140px Impact, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('V', 0, 6);
+        ctx.restore();
     }
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
+    return tex;
+}
+
+function createGlassTowerTexture(isAvengers: boolean): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+        const bg = ctx.createLinearGradient(0, 0, 0, 512);
+        if (isAvengers) {
+            bg.addColorStop(0, '#38bdf8');
+            bg.addColorStop(0.45, '#1d4ed8');
+            bg.addColorStop(1, '#0f172a');
+        } else {
+            bg.addColorStop(0, '#7f1d1d');
+            bg.addColorStop(0.5, '#27131d');
+            bg.addColorStop(1, '#09090b');
+        }
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 256, 512);
+
+        // Fenêtres vitrées illuminées
+        for (let y = 18; y < 495; y += 26) {
+            for (let x = 14; x < 242; x += 28) {
+                const lit = ((x * 7 + y * 13) % 5) !== 0;
+                ctx.fillStyle = isAvengers
+                    ? lit
+                        ? 'rgba(186, 230, 253, 0.72)'
+                        : 'rgba(15, 23, 42, 0.55)'
+                    : lit
+                      ? 'rgba(251, 146, 60, 0.65)'
+                      : 'rgba(24, 24, 27, 0.75)';
+                ctx.fillRect(x, y, 20, 14);
+            }
+        }
+        // Reflet diagonal de verre
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(130, 0);
+        ctx.lineTo(0, 260);
+        ctx.closePath();
+        ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+}
+
+function createSkyscraperTexture(): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+        ctx.fillStyle = '#18243b';
+        ctx.fillRect(0, 0, 256, 512);
+        for (let y = 16; y < 496; y += 24) {
+            for (let x = 14; x < 242; x += 26) {
+                const hash = (x * 17 + y * 31) % 11;
+                if (hash < 5) ctx.fillStyle = 'rgba(254, 240, 138, 0.78)';
+                else if (hash < 8) ctx.fillStyle = 'rgba(125, 211, 252, 0.55)';
+                else ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+                ctx.fillRect(x, y, 16, 12);
+            }
+        }
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+}
+
+function createBillboardTexture(
+    text: string,
+    bgHex: string,
+    fgHex: string
+): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 160;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+        ctx.fillStyle = bgHex;
+        ctx.fillRect(0, 0, 512, 160);
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 14;
+        ctx.strokeRect(7, 7, 498, 146);
+        ctx.fillStyle = fgHex;
+        ctx.font = 'italic 900 72px Impact, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, 256, 84, 460);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+}
+
+function createEmblemTexture(
+    letter: string,
+    bgHex: string,
+    ringHex: string
+): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+        ctx.clearRect(0, 0, 256, 256);
+        ctx.beginPath();
+        ctx.arc(128, 128, 112, 0, Math.PI * 2);
+        ctx.fillStyle = bgHex;
+        ctx.fill();
+        ctx.lineWidth = 16;
+        ctx.strokeStyle = ringHex;
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'italic 900 148px Impact, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 10;
+        ctx.strokeStyle = '#000000';
+        ctx.strokeText(letter, 128, 136);
+        ctx.fillText(letter, 128, 136);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+}
+
+function createCapShieldTexture(): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+        const cx = 128;
+        const cy = 128;
+        const rings: Array<[number, string]> = [
+            [124, '#dc2626'],
+            [96, '#f8fafc'],
+            [70, '#dc2626'],
+            [44, '#1d4ed8'],
+        ];
+        for (const [r, col] of rings) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.fillStyle = col;
+            ctx.fill();
+        }
+        // Étoile blanche centrale
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        for (let i = 0; i < 5; i++) {
+            const a1 = (i * 72 - 90) * (Math.PI / 180);
+            const a2 = ((i * 72 + 36) - 90) * (Math.PI / 180);
+            const x1 = cx + Math.cos(a1) * 34;
+            const y1 = cy + Math.sin(a1) * 34;
+            const x2 = cx + Math.cos(a2) * 14;
+            const y2 = cy + Math.sin(a2) * 14;
+            if (i === 0) ctx.moveTo(x1, y1);
+            else ctx.lineTo(x1, y1);
+            ctx.lineTo(x2, y2);
+        }
+        ctx.closePath();
+        ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
 }
 
@@ -299,25 +487,28 @@ function createRiverBaseTexture(): THREE.CanvasTexture {
     const ctx = canvas.getContext('2d');
     if (ctx) {
         const grad = ctx.createLinearGradient(0, 0, 0, 128);
-        grad.addColorStop(0, '#082f49');
-        grad.addColorStop(0.25, '#0369a1');
-        grad.addColorStop(0.5, '#0ea5e9');
-        grad.addColorStop(0.75, '#0369a1');
-        grad.addColorStop(1, '#082f49');
+        grad.addColorStop(0, '#0284c7');
+        grad.addColorStop(0.5, '#38bdf8');
+        grad.addColorStop(1, '#0284c7');
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, 512, 128);
 
-        ctx.fillStyle = 'rgba(125, 211, 252, 0.28)';
-        for (let i = 0; i < 32; i++) {
-            const x = (i * 47) % 512;
-            const y = 12 + ((i * 23) % 104);
-            const rw = 36 + (i % 5) * 16;
+        // Écume blanche sur les berges
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.55)';
+        ctx.fillRect(0, 0, 512, 8);
+        ctx.fillRect(0, 120, 512, 8);
+
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.32)';
+        for (let i = 0; i < 28; i++) {
+            const x = (i * 49) % 512;
+            const y = 18 + ((i * 23) % 92);
+            const rw = 36 + (i % 4) * 18;
             ctx.beginPath();
-            ctx.ellipse(x, y, rw, 3.5, 0, 0, Math.PI * 2);
+            ctx.ellipse(x, y, rw, 4, 0, 0, Math.PI * 2);
             ctx.fill();
             if (x + rw > 512) {
                 ctx.beginPath();
-                ctx.ellipse(x - 512, y, rw, 3.5, 0, 0, Math.PI * 2);
+                ctx.ellipse(x - 512, y, rw, 4, 0, 0, Math.PI * 2);
                 ctx.fill();
             }
         }
@@ -329,28 +520,22 @@ function createRiverBaseTexture(): THREE.CanvasTexture {
     return tex;
 }
 
-function createRiverShimmerTexture(): THREE.CanvasTexture {
+function createSkyBackdropTexture(): THREE.CanvasTexture {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
-    canvas.height = 128;
+    canvas.height = 512;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-        ctx.clearRect(0, 0, 512, 128);
-        for (let i = 0; i < 22; i++) {
-            const x = (i * 71) % 512;
-            const y = 16 + ((i * 37) % 96);
-            const g = ctx.createLinearGradient(x - 36, y, x + 36, y);
-            g.addColorStop(0, 'rgba(224,242,254,0)');
-            g.addColorStop(0.5, 'rgba(224,242,254,0.55)');
-            g.addColorStop(1, 'rgba(224,242,254,0)');
-            ctx.fillStyle = g;
-            ctx.fillRect(x - 36, y - 2, 72, 4);
-        }
+        const g = ctx.createLinearGradient(0, 0, 0, 512);
+        g.addColorStop(0, '#0b1530');
+        g.addColorStop(0.45, '#1d3566');
+        g.addColorStop(0.78, '#4c2c57');
+        g.addColorStop(1, '#7c2d3e');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 512, 512);
     }
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
     return tex;
 }
 
@@ -366,50 +551,32 @@ function drawUnitPortraitCanvas(
     const h = canvas.height;
     const frameHex = RARITY_FRAME_HEX[stats.rarity];
     const alignHex = ALIGNMENT_PEDESTAL_HEX[stats.alignment];
-    const isHighRarity =
-        stats.rarity === 'mythic' || stats.rarity === 'legendary';
 
     ctx.clearRect(0, 0, w, h);
 
-    // Ombre comics + cadre métallique de rareté
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(8, 8, w - 16, h - 16, 28);
-    ctx.fillStyle = '#070a12';
+    ctx.fillStyle = '#090d18';
     ctx.fill();
 
-    // Dégradé métallique du cadre
     const borderGrad = ctx.createLinearGradient(0, 0, w, h);
-    if (stats.rarity === 'mythic') {
-        borderGrad.addColorStop(0, '#ec1d24');
-        borderGrad.addColorStop(0.5, '#facc15');
-        borderGrad.addColorStop(1, '#ec1d24');
-    } else if (stats.rarity === 'legendary') {
-        borderGrad.addColorStop(0, '#fef08a');
-        borderGrad.addColorStop(0.5, '#f59e0b');
-        borderGrad.addColorStop(1, '#fde047');
-    } else {
-        borderGrad.addColorStop(0, frameHex);
-        borderGrad.addColorStop(1, '#ffffff');
-    }
-    ctx.lineWidth = isHighRarity ? 13 : 10;
+    borderGrad.addColorStop(0, frameHex);
+    borderGrad.addColorStop(0.5, '#fef08a');
+    borderGrad.addColorStop(1, frameHex);
+    ctx.lineWidth = 12;
     ctx.strokeStyle = borderGrad;
     ctx.stroke();
 
-    // Liséré noir comics extérieur
     ctx.lineWidth = 3;
     ctx.strokeStyle = '#000000';
     ctx.stroke();
 
-    // Clip intérieur illustration
     ctx.beginPath();
     ctx.roundRect(18, 18, w - 36, h - 36, 20);
     ctx.clip();
 
-    const bg = ctx.createRadialGradient(w / 2, h * 0.35, 16, w / 2, h * 0.45, h * 0.6);
-    bg.addColorStop(0, isHighRarity ? '#3b1525' : '#1e293b');
-    bg.addColorStop(1, '#070a12');
-    ctx.fillStyle = bg;
+    ctx.fillStyle = '#1e293b';
     ctx.fillRect(18, 18, w - 36, h - 36);
 
     if (img && img.naturalWidth > 0) {
@@ -434,56 +601,41 @@ function drawUnitPortraitCanvas(
         ctx.font = '900 84px Impact, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(stats.card.name.slice(0, 2).toUpperCase(), w / 2, h / 2 - 14);
+        ctx.fillText(stats.card.name.slice(0, 2).toUpperCase(), w / 2, h / 2 - 12);
     }
 
-    // Reflet diagonal brillant sur les Légendaires & Mythiques
-    if (isHighRarity) {
-        const sheen = ctx.createLinearGradient(0, 0, w, h);
-        sheen.addColorStop(0, 'rgba(255,255,255,0)');
-        sheen.addColorStop(0.45, 'rgba(250,204,21,0.16)');
-        sheen.addColorStop(0.55, 'rgba(255,255,255,0.22)');
-        sheen.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.fillStyle = sheen;
-        ctx.fillRect(18, 18, w - 36, h - 36);
-    }
-
-    // Dégradé bas + Plaque de nom comics
     const botGrad = ctx.createLinearGradient(0, h * 0.56, 0, h);
     botGrad.addColorStop(0, 'rgba(7,9,15,0)');
-    botGrad.addColorStop(0.55, 'rgba(7,9,15,0.82)');
+    botGrad.addColorStop(0.5, 'rgba(7,9,15,0.82)');
     botGrad.addColorStop(1, 'rgba(7,9,15,0.98)');
     ctx.fillStyle = botGrad;
     ctx.fillRect(18, h * 0.56, w - 36, h * 0.44);
 
-    ctx.fillStyle = isHighRarity ? '#fef08a' : '#ffffff';
+    // Nom Comics
+    ctx.fillStyle = '#ffffff';
     ctx.font = 'italic 900 32px Impact, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     ctx.lineWidth = 5;
     ctx.strokeStyle = '#000000';
-    ctx.strokeText(stats.card.name.toUpperCase(), w / 2, h - 26, w - 48);
-    ctx.fillText(stats.card.name.toUpperCase(), w / 2, h - 26, w - 48);
+    ctx.strokeText(stats.card.name.toUpperCase(), w / 2, h - 46, w - 46);
+    ctx.fillText(stats.card.name.toUpperCase(), w / 2, h - 46, w - 46);
 
-    // Badge Rôle haut-gauche
-    ctx.fillStyle = 'rgba(0,0,0,0.88)';
-    ctx.fillRect(24, 24, 114, 34);
-    ctx.strokeStyle = CLASH_ROLE_META[stats.role].accentHex;
-    ctx.lineWidth = 3;
-    ctx.strokeRect(24, 24, 114, 34);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 17px monospace';
+    // Pastille Pouvoir Signature en bas
+    ctx.fillStyle = stats.power.vfxColor;
+    ctx.fillRect(36, h - 42, w - 72, 24);
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(36, h - 42, w - 72, 24);
+    ctx.fillStyle = '#09090b';
+    ctx.font = '900 14px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(
-        CLASH_ROLE_META[stats.role].shortLabel.toUpperCase(),
-        81,
-        42
-    );
+    ctx.fillText(stats.power.shortTag, w / 2, h - 30, w - 82);
 
-    // Pastille Alignement haut-droite
+    // Pastille alignement haut-droite
     ctx.beginPath();
-    ctx.arc(w - 44, 42, 16, 0, Math.PI * 2);
+    ctx.arc(w - 42, 42, 15, 0, Math.PI * 2);
     ctx.fillStyle = alignHex;
     ctx.fill();
     ctx.lineWidth = 4;
@@ -505,8 +657,8 @@ function drawPopupCanvas(
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = big
-        ? 'italic 900 58px Impact, sans-serif'
-        : 'italic 900 44px Impact, sans-serif';
+        ? 'italic 900 56px Impact, sans-serif'
+        : 'italic 900 42px Impact, sans-serif';
     ctx.lineWidth = 8;
     ctx.strokeStyle = '#000000';
     ctx.strokeText(text, canvas.width / 2, canvas.height / 2);
@@ -564,67 +716,12 @@ export const ClashScene3D = React.memo(function ClashScene3D({
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.18;
+        renderer.toneMappingExposure = 1.24;
         renderer.domElement.style.width = '100%';
         renderer.domElement.style.height = '100%';
         renderer.domElement.style.display = 'block';
         container.innerHTML = '';
         container.appendChild(renderer.domElement);
-
-        const scene = new THREE.Scene();
-        scene.background = new THREE.Color('#050812');
-        scene.fog = new THREE.FogExp2('#050812', 0.0135);
-
-        const camera = new THREE.PerspectiveCamera(40, initW / initH, 0.5, 130);
-        const baseCamPos = new THREE.Vector3(0, 23.2, 22.4);
-        const baseLookAt = new THREE.Vector3(0, 0, 1.3);
-
-        const updateCameraFraming = (w: number, h: number) => {
-            const aspect = Math.max(0.55, w / Math.max(1, h));
-            camera.aspect = aspect;
-            if (aspect < 0.85) {
-                baseCamPos.set(0, 29.8, 27.8);
-                baseLookAt.set(0, 0, 1.0);
-            } else if (aspect < 1.25) {
-                baseCamPos.set(0, 25.8, 24.4);
-                baseLookAt.set(0, 0, 1.2);
-            } else {
-                baseCamPos.set(0, 22.6, 21.6);
-                baseLookAt.set(0, 0, 1.35);
-            }
-            camera.position.copy(baseCamPos);
-            camera.lookAt(baseLookAt);
-            camera.updateProjectionMatrix();
-        };
-        updateCameraFraming(initW, initH);
-
-        // Éclairage cinématique Battleworld
-        const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e112a, 1.15);
-        scene.add(hemi);
-
-        const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.8);
-        dirLight.position.set(13, 28, 16);
-        dirLight.castShadow = true;
-        dirLight.shadow.mapSize.set(1024, 1024);
-        dirLight.shadow.camera.near = 5;
-        dirLight.shadow.camera.far = 70;
-        dirLight.shadow.camera.left = -16;
-        dirLight.shadow.camera.right = 16;
-        dirLight.shadow.camera.top = 20;
-        dirLight.shadow.camera.bottom = -20;
-        scene.add(dirLight);
-
-        const playerRimLight = new THREE.PointLight(0x38bdf8, 2.8, 34);
-        playerRimLight.position.set(0, 6.5, 15.5);
-        scene.add(playerRimLight);
-
-        const enemyRimLight = new THREE.PointLight(0xec1d24, 2.8, 34);
-        enemyRimLight.position.set(0, 6.5, -15.5);
-        scene.add(enemyRimLight);
-
-        const riverGlowLight = new THREE.PointLight(0x0ea5e9, 1.8, 24);
-        riverGlowLight.position.set(0, 2.5, 0);
-        scene.add(riverGlowLight);
 
         const disposableGeoms: THREE.BufferGeometry[] = [];
         const disposableMats: THREE.Material[] = [];
@@ -643,252 +740,286 @@ export const ClashScene3D = React.memo(function ClashScene3D({
             return t;
         };
 
-        // =====================================================================
-        // 0. CHAMP D'ÉTOILES COSMIQUES BATTLEWORLD
-        // =====================================================================
-        const starCount = 260;
-        const starPositions = new Float32Array(starCount * 3);
-        for (let i = 0; i < starCount; i++) {
-            starPositions[i * 3] = (Math.random() - 0.5) * 84;
-            starPositions[i * 3 + 1] = -8 + Math.random() * 24;
-            starPositions[i * 3 + 2] = (Math.random() - 0.5) * 84;
-        }
-        const starGeom = trackGeom(new THREE.BufferGeometry());
-        starGeom.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
-        const starMat = trackMat(
-            new THREE.PointsMaterial({
-                color: '#bae6fd',
-                size: 0.24,
-                transparent: true,
-                opacity: 0.65,
-                blending: THREE.AdditiveBlending,
-                depthWrite: false,
-            })
-        );
-        const starField = new THREE.Points(starGeom, starMat);
-        scene.add(starField);
+        const scene = new THREE.Scene();
+        scene.background = trackTex(createSkyBackdropTexture());
+        scene.fog = new THREE.Fog('#1b2a4d', 44, 105);
+
+        // Cadrage caméra optimisé : TOUTES les tours (y compris la Tour Avengers du joueur)
+        // restent parfaitement visibles AU-DESSUS de la barre de cartes en bas !
+        const camera = new THREE.PerspectiveCamera(39, initW / initH, 0.5, 160);
+        const baseCamPos = new THREE.Vector3(0, 27.5, 29.0);
+        const baseLookAt = new THREE.Vector3(0, 0, 3.0);
+
+        const updateCameraFraming = (w: number, h: number) => {
+            const aspect = Math.max(0.55, w / Math.max(1, h));
+            camera.aspect = aspect;
+            if (aspect < 0.85) {
+                baseCamPos.set(0, 34.0, 34.5);
+                baseLookAt.set(0, 0, 3.4);
+            } else if (aspect < 1.3) {
+                baseCamPos.set(0, 29.5, 30.8);
+                baseLookAt.set(0, 0, 3.2);
+            } else {
+                baseCamPos.set(0, 26.8, 28.2);
+                baseLookAt.set(0, 0, 3.1);
+            }
+            camera.position.copy(baseCamPos);
+            camera.lookAt(baseLookAt);
+            camera.updateProjectionMatrix();
+        };
+        updateCameraFraming(initW, initH);
+
+        // Éclairage lumineux Marvel Golden-Hour (fini la scène trop sombre !)
+        const hemi = new THREE.HemisphereLight(0xf0f9ff, 0x3b2442, 1.45);
+        scene.add(hemi);
+
+        const sunLight = new THREE.DirectionalLight(0xfff5db, 1.95);
+        sunLight.position.set(16, 32, 18);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.set(1024, 1024);
+        sunLight.shadow.camera.near = 5;
+        sunLight.shadow.camera.far = 85;
+        sunLight.shadow.camera.left = -22;
+        sunLight.shadow.camera.right = 22;
+        sunLight.shadow.camera.top = 24;
+        sunLight.shadow.camera.bottom = -24;
+        scene.add(sunLight);
+
+        const playerRimLight = new THREE.PointLight(0x38bdf8, 2.2, 34);
+        playerRimLight.position.set(0, 7, 14);
+        scene.add(playerRimLight);
+
+        const enemyRimLight = new THREE.PointLight(0xec1d24, 2.2, 34);
+        enemyRimLight.position.set(0, 7, -14);
+        scene.add(enemyRimLight);
 
         // =====================================================================
-        // 1. ÎLE FLOTTANTE, PLATEAU TACTIQUE, PYLÔNES, RIVIÈRE & 2 PONTS ARCHÉS
+        // 1. PLATEAU MARVEL COURTYARD + SKYLINE MANHATTAN 3D AUTOUR DE L'ARÈNE
         // =====================================================================
-        const floorTex = trackTex(createArenaFloorTexture());
-        const boardGeom = trackGeom(
-            new THREE.BoxGeometry(
-                CLASH_ARENA.halfWidth * 2,
-                1.0,
-                CLASH_ARENA.halfLength * 2
+        const floorTex = trackTex(createMarvelArenaFloorTexture());
+        const boardMesh = new THREE.Mesh(
+            trackGeom(
+                new THREE.BoxGeometry(
+                    CLASH_ARENA.halfWidth * 2,
+                    1.2,
+                    CLASH_ARENA.halfLength * 2
+                )
+            ),
+            trackMat(
+                new THREE.MeshStandardMaterial({
+                    map: floorTex,
+                    roughness: 0.78,
+                    metalness: 0.1,
+                })
             )
         );
-        const boardMat = trackMat(
-            new THREE.MeshStandardMaterial({
-                map: floorTex,
-                roughness: 0.72,
-                metalness: 0.22,
-            })
-        );
-        const boardMesh = new THREE.Mesh(boardGeom, boardMat);
-        boardMesh.position.set(0, -0.5, 0);
+        boardMesh.position.set(0, -0.6, 0);
         boardMesh.receiveShadow = true;
         scene.add(boardMesh);
 
-        // Socle flottant biseauté sous le plateau
-        const islandUnderGeom = trackGeom(
-            new THREE.BoxGeometry(
-                CLASH_ARENA.halfWidth * 2 - 1.2,
-                2.2,
-                CLASH_ARENA.halfLength * 2 - 1.2
+        // Sol urbain New York autour du terrain (remplit complètement les côtés gauche/droite!)
+        const cityGround = new THREE.Mesh(
+            trackGeom(new THREE.PlaneGeometry(130, 110)),
+            trackMat(
+                new THREE.MeshStandardMaterial({
+                    color: '#121b2e',
+                    roughness: 0.9,
+                    metalness: 0.15,
+                })
             )
         );
-        const islandUnderMat = trackMat(
+        cityGround.rotation.x = -Math.PI / 2;
+        cityGround.position.set(0, -1.25, -4);
+        scene.add(cityGround);
+
+        // Skyline 3D de Manhattan (26 gratte-ciels illuminés + panneaux DAILY BUGLE / STARK / OSCORP / BAXTER)
+        const skyscraperTex = trackTex(createSkyscraperTexture());
+        const skyscraperMat = trackMat(
             new THREE.MeshStandardMaterial({
-                color: '#090d18',
-                roughness: 0.85,
+                map: skyscraperTex,
+                roughness: 0.55,
                 metalness: 0.35,
             })
         );
-        const islandUnder = new THREE.Mesh(islandUnderGeom, islandUnderMat);
-        islandUnder.position.set(0, -2.1, 0);
-        scene.add(islandUnder);
+        const rooftopMat = trackMat(
+            new THREE.MeshStandardMaterial({
+                color: '#1e293b',
+                roughness: 0.7,
+                metalness: 0.4,
+            })
+        );
+
+        const buildingDefs: Array<[number, number, number, number, number, string?]> = [
+            // Côté gauche Manhattan
+            [-13.5, -13, 4.2, 13.5, 4.4, 'OSCORP'],
+            [-14.2, -7.2, 4.5, 9.2, 4.2],
+            [-13.8, -1.5, 4.2, 7.5, 3.8],
+            [-14.0, 4.5, 4.6, 11.5, 4.4, 'DAILY BUGLE'],
+            [-13.6, 10.8, 4.4, 8.6, 4.2],
+            [-19.5, -15, 5.2, 17.0, 5.0],
+            [-20.0, -8.5, 5.0, 14.0, 5.0],
+            [-19.2, -2.0, 4.8, 12.2, 4.8],
+            [-20.2, 5.2, 5.4, 15.8, 5.2],
+            [-19.5, 12.0, 5.0, 11.2, 5.0],
+            [-26.0, -10, 6.0, 20.0, 6.0],
+            [-25.5, 2.0, 5.8, 18.0, 5.8],
+            // Côté droit Manhattan
+            [13.5, -13, 4.4, 14.2, 4.4, 'HYDRA'],
+            [14.2, -7.0, 4.4, 8.8, 4.2],
+            [13.8, -1.2, 4.2, 7.8, 3.8],
+            [14.0, 4.8, 4.6, 12.4, 4.4, 'STARK IND.'],
+            [13.6, 11.0, 4.4, 9.4, 4.2, 'BAXTER'],
+            [19.5, -15, 5.2, 18.0, 5.0],
+            [20.0, -8.2, 5.0, 14.5, 5.0],
+            [19.4, -1.8, 4.8, 12.8, 4.8],
+            [20.2, 5.5, 5.4, 16.5, 5.2],
+            [19.6, 12.2, 5.0, 11.8, 5.0],
+            [26.0, -9, 6.0, 21.0, 6.0],
+            [25.5, 3.0, 5.8, 18.5, 5.8],
+            // Horizon nord derrière Castle Doom
+            [-7.5, -22.5, 5.5, 16.0, 4.8],
+            [7.5, -22.5, 5.5, 16.5, 4.8],
+        ];
+
+        for (const [bx, bz, bw, bh, bd, sign] of buildingDefs) {
+            const bldg = new THREE.Mesh(
+                trackGeom(new THREE.BoxGeometry(bw, bh, bd)),
+                skyscraperMat
+            );
+            bldg.position.set(bx, bh / 2 - 1.25, bz);
+            scene.add(bldg);
+
+            const cap = new THREE.Mesh(
+                trackGeom(new THREE.BoxGeometry(bw * 0.85, 0.35, bd * 0.85)),
+                rooftopMat
+            );
+            cap.position.set(bx, bh - 1.05, bz);
+            scene.add(cap);
+
+            if (sign) {
+                const bg =
+                    sign === 'DAILY BUGLE'
+                        ? '#ec1d24'
+                        : sign === 'STARK IND.'
+                          ? '#0284c7'
+                          : sign === 'OSCORP'
+                            ? '#15803d'
+                            : sign === 'HYDRA'
+                              ? '#991b1b'
+                              : '#1d4ed8';
+                const fg = sign === 'DAILY BUGLE' ? '#ffffff' : '#facc15';
+                const signTex = trackTex(createBillboardTexture(sign, bg, fg));
+                const signMesh = new THREE.Mesh(
+                    trackGeom(new THREE.PlaneGeometry(3.8, 1.2)),
+                    trackMat(new THREE.MeshBasicMaterial({ map: signTex }))
+                );
+                signMesh.position.set(bx, bh - 0.25, bz + bd / 2 + 0.08);
+                signMesh.rotation.y = bx < 0 ? 0.35 : -0.35;
+                scene.add(signMesh);
+            }
+        }
 
         const raycastPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
-        // Murs blindés périmétriques + Néons de camp
-        const borderMat = trackMat(
+        // Bordures granit & acier autour de l'arène
+        const parapetMat = trackMat(
             new THREE.MeshStandardMaterial({
-                color: '#0f172a',
-                roughness: 0.35,
-                metalness: 0.78,
+                color: '#334155',
+                roughness: 0.45,
+                metalness: 0.55,
             })
         );
         const sideWallGeom = trackGeom(
-            new THREE.BoxGeometry(0.85, 1.35, CLASH_ARENA.halfLength * 2 + 1.7)
+            new THREE.BoxGeometry(0.9, 1.15, CLASH_ARENA.halfLength * 2 + 1.8)
         );
-        const leftWall = new THREE.Mesh(sideWallGeom, borderMat);
-        leftWall.position.set(-CLASH_ARENA.halfWidth - 0.42, 0.1, 0);
+        const leftWall = new THREE.Mesh(sideWallGeom, parapetMat);
+        leftWall.position.set(-CLASH_ARENA.halfWidth - 0.45, 0.05, 0);
         scene.add(leftWall);
-        const rightWall = new THREE.Mesh(sideWallGeom, borderMat);
-        rightWall.position.set(CLASH_ARENA.halfWidth + 0.42, 0.1, 0);
+        const rightWall = new THREE.Mesh(sideWallGeom, parapetMat);
+        rightWall.position.set(CLASH_ARENA.halfWidth + 0.45, 0.05, 0);
         scene.add(rightWall);
 
         const endWallGeom = trackGeom(
-            new THREE.BoxGeometry(CLASH_ARENA.halfWidth * 2 + 1.7, 1.35, 0.85)
+            new THREE.BoxGeometry(CLASH_ARENA.halfWidth * 2 + 1.8, 1.15, 0.9)
         );
-        const topWall = new THREE.Mesh(endWallGeom, borderMat);
-        topWall.position.set(0, 0.1, -CLASH_ARENA.halfLength - 0.42);
+        const topWall = new THREE.Mesh(endWallGeom, parapetMat);
+        topWall.position.set(0, 0.05, -CLASH_ARENA.halfLength - 0.45);
         scene.add(topWall);
-        const botWall = new THREE.Mesh(endWallGeom, borderMat);
-        botWall.position.set(0, 0.1, CLASH_ARENA.halfLength + 0.42);
+        const botWall = new THREE.Mesh(endWallGeom, parapetMat);
+        botWall.position.set(0, 0.05, CLASH_ARENA.halfLength + 0.45);
         scene.add(botWall);
 
-        // Bandeaux néon sur les murs (Rouge côté Bot, Cyan côté Joueur)
-        const neonSideGeom = trackGeom(
-            new THREE.BoxGeometry(0.14, 0.18, CLASH_ARENA.halfLength - 0.5)
+        // Lisérés néon subtils de camp
+        const neonBlueMat = trackMat(new THREE.MeshBasicMaterial({ color: '#38bdf8' }));
+        const neonRedMat = trackMat(new THREE.MeshBasicMaterial({ color: '#ec1d24' }));
+        const neonStripGeom = trackGeom(
+            new THREE.BoxGeometry(0.16, 0.14, CLASH_ARENA.halfLength - 0.4)
         );
-        const neonBlueMat = trackMat(
-            new THREE.MeshBasicMaterial({ color: '#38bdf8' })
-        );
-        const neonRedMat = trackMat(
-            new THREE.MeshBasicMaterial({ color: '#ec1d24' })
-        );
-        for (const sx of [-CLASH_ARENA.halfWidth - 0.05, CLASH_ARENA.halfWidth + 0.05]) {
-            const topStrip = new THREE.Mesh(neonSideGeom, neonRedMat);
-            topStrip.position.set(sx, 0.82, -CLASH_ARENA.halfLength / 2 - 0.2);
+        for (const sx of [-CLASH_ARENA.halfWidth - 0.04, CLASH_ARENA.halfWidth + 0.04]) {
+            const topStrip = new THREE.Mesh(neonStripGeom, neonRedMat);
+            topStrip.position.set(sx, 0.68, -CLASH_ARENA.halfLength / 2 - 0.2);
             scene.add(topStrip);
 
-            const botStrip = new THREE.Mesh(neonSideGeom, neonBlueMat);
-            botStrip.position.set(sx, 0.82, CLASH_ARENA.halfLength / 2 + 0.2);
+            const botStrip = new THREE.Mesh(neonStripGeom, neonBlueMat);
+            botStrip.position.set(sx, 0.68, CLASH_ARENA.halfLength / 2 + 0.2);
             scene.add(botStrip);
         }
 
-        // 4 Pylônes d'énergie lumineux aux 4 coins du stade
-        const pylonCrystals: THREE.Mesh[] = [];
-        const pylonBaseGeom = trackGeom(new THREE.CylinderGeometry(0.55, 0.82, 2.2, 6));
-        const pylonCrystalGeom = trackGeom(new THREE.OctahedronGeometry(0.42, 0));
-        const pylonBeamGeom = trackGeom(new THREE.CylinderGeometry(0.08, 0.55, 4.2, 8, 1, true));
-
-        const corners: Array<[number, number, string]> = [
-            [-CLASH_ARENA.halfWidth - 0.55, -CLASH_ARENA.halfLength - 0.55, '#ec1d24'],
-            [CLASH_ARENA.halfWidth + 0.55, -CLASH_ARENA.halfLength - 0.55, '#ec1d24'],
-            [-CLASH_ARENA.halfWidth - 0.55, CLASH_ARENA.halfLength + 0.55, '#38bdf8'],
-            [CLASH_ARENA.halfWidth + 0.55, CLASH_ARENA.halfLength + 0.55, '#38bdf8'],
-        ];
-        for (const [cx, cz, hex] of corners) {
-            const pylon = new THREE.Group();
-            pylon.position.set(cx, 0, cz);
-            const pBase = new THREE.Mesh(pylonBaseGeom, borderMat);
-            pBase.position.y = 1.1;
-            pylon.add(pBase);
-
-            const cMat = trackMat(new THREE.MeshBasicMaterial({ color: hex }));
-            const crystal = new THREE.Mesh(pylonCrystalGeom, cMat);
-            crystal.position.y = 2.8;
-            pylon.add(crystal);
-            pylonCrystals.push(crystal);
-
-            const bMat = trackMat(
-                new THREE.MeshBasicMaterial({
-                    color: hex,
-                    transparent: true,
-                    opacity: 0.14,
-                    blending: THREE.AdditiveBlending,
-                    side: THREE.DoubleSide,
-                    depthWrite: false,
-                })
-            );
-            const beam = new THREE.Mesh(pylonBeamGeom, bMat);
-            beam.position.y = 4.6;
-            pylon.add(beam);
-            scene.add(pylon);
-        }
-
-        // Rivière cosmique double-couche animée
+        // Rivière Hudson brillante & animée
         const riverTex = trackTex(createRiverBaseTexture());
         riverTex.repeat.set(3, 1);
-        const riverShimmerTex = trackTex(createRiverShimmerTexture());
-        riverShimmerTex.repeat.set(3, 1);
-
-        const riverGeom = trackGeom(
-            new THREE.PlaneGeometry(
-                CLASH_ARENA.halfWidth * 2,
-                CLASH_ARENA.riverHalfDepth * 2
+        const riverMesh = new THREE.Mesh(
+            trackGeom(
+                new THREE.PlaneGeometry(
+                    CLASH_ARENA.halfWidth * 2,
+                    CLASH_ARENA.riverHalfDepth * 2
+                )
+            ),
+            trackMat(
+                new THREE.MeshStandardMaterial({
+                    map: riverTex,
+                    roughness: 0.15,
+                    metalness: 0.25,
+                    emissive: new THREE.Color('#0284c7'),
+                    emissiveIntensity: 0.3,
+                })
             )
         );
-        const riverMat = trackMat(
-            new THREE.MeshStandardMaterial({
-                map: riverTex,
-                roughness: 0.14,
-                metalness: 0.4,
-                emissive: new THREE.Color('#0284c7'),
-                emissiveIntensity: 0.42,
-            })
-        );
-        const riverMesh = new THREE.Mesh(riverGeom, riverMat);
         riverMesh.rotation.x = -Math.PI / 2;
-        riverMesh.position.set(0, 0.03, 0);
+        riverMesh.position.set(0, 0.04, 0);
         scene.add(riverMesh);
 
-        const riverShimmerMat = trackMat(
-            new THREE.MeshBasicMaterial({
-                map: riverShimmerTex,
-                transparent: true,
-                opacity: 0.72,
-                blending: THREE.AdditiveBlending,
-                depthWrite: false,
-            })
-        );
-        const riverShimmerMesh = new THREE.Mesh(riverGeom, riverShimmerMat);
-        riverShimmerMesh.rotation.x = -Math.PI / 2;
-        riverShimmerMesh.position.set(0, 0.045, 0);
-        scene.add(riverShimmerMesh);
-
-        // Berges métalliques lumineuses
-        const bankGeom = trackGeom(
-            new THREE.BoxGeometry(CLASH_ARENA.halfWidth * 2, 0.18, 0.28)
-        );
-        const bankMat = trackMat(
-            new THREE.MeshStandardMaterial({
-                color: '#0f172a',
-                roughness: 0.5,
-                metalness: 0.65,
-            })
-        );
-        const bankN = new THREE.Mesh(bankGeom, bankMat);
-        bankN.position.set(0, 0.06, -CLASH_ARENA.riverHalfDepth);
-        scene.add(bankN);
-        const bankS = new THREE.Mesh(bankGeom, bankMat);
-        bankS.position.set(0, 0.06, CLASH_ARENA.riverHalfDepth);
-        scene.add(bankS);
-
-        // 2 Ponts blindés avec arches dorées et bandeaux lumineux
+        // 2 Ponts Suspendus style New York (acier rouge Marvel + câbles dorés)
         const bridgeDeckGeom = trackGeom(
-            new THREE.BoxGeometry(CLASH_ARENA.bridgeHalfWidth * 2, 0.24, 2.95)
+            new THREE.BoxGeometry(CLASH_ARENA.bridgeHalfWidth * 2, 0.24, 3.0)
         );
         const bridgeDeckMat = trackMat(
             new THREE.MeshStandardMaterial({
-                color: '#263244',
-                roughness: 0.45,
-                metalness: 0.65,
+                color: '#475569',
+                roughness: 0.6,
+                metalness: 0.35,
             })
         );
-        const bridgeGuideGeom = trackGeom(new THREE.PlaneGeometry(0.24, 2.85));
-        const bridgeGuideMat = trackMat(
-            new THREE.MeshBasicMaterial({
-                color: '#facc15',
-                transparent: true,
-                opacity: 0.75,
+        const bridgeRedSteelMat = trackMat(
+            new THREE.MeshStandardMaterial({
+                color: '#dc2626',
+                roughness: 0.35,
+                metalness: 0.72,
             })
-        );
-        const bridgeArchGeom = trackGeom(
-            new THREE.TorusGeometry(1.42, 0.08, 8, 20, Math.PI)
         );
         const bridgeGoldMat = trackMat(
             new THREE.MeshStandardMaterial({
                 color: '#facc15',
-                roughness: 0.22,
-                metalness: 0.88,
+                roughness: 0.28,
+                metalness: 0.82,
             })
         );
-        const bollardGeom = trackGeom(new THREE.CylinderGeometry(0.12, 0.15, 0.52, 8));
+        const bridgeArchGeom = trackGeom(
+            new THREE.TorusGeometry(1.42, 0.09, 8, 22, Math.PI)
+        );
+        const bridgePostGeom = trackGeom(new THREE.BoxGeometry(0.22, 1.15, 0.22));
+        const roadLineGeom = trackGeom(new THREE.PlaneGeometry(0.18, 2.85));
+        const roadLineMat = trackMat(new THREE.MeshBasicMaterial({ color: '#facc15' }));
 
         for (const bx of [CLASH_ARENA.leftLaneX, CLASH_ARENA.rightLaneX]) {
             const bridgeGroup = new THREE.Group();
@@ -898,39 +1029,48 @@ export const ClashScene3D = React.memo(function ClashScene3D({
             deck.castShadow = true;
             bridgeGroup.add(deck);
 
-            const guide = new THREE.Mesh(bridgeGuideGeom, bridgeGuideMat);
-            guide.rotation.x = -Math.PI / 2;
-            guide.position.y = 0.29;
-            bridgeGroup.add(guide);
+            const line = new THREE.Mesh(roadLineGeom, roadLineMat);
+            line.rotation.x = -Math.PI / 2;
+            line.position.y = 0.29;
+            bridgeGroup.add(line);
 
-            // Arches latérales dorées
             for (const side of [-1, 1]) {
-                const arch = new THREE.Mesh(bridgeArchGeom, bridgeGoldMat);
+                const arch = new THREE.Mesh(bridgeArchGeom, bridgeRedSteelMat);
                 arch.rotation.y = Math.PI / 2;
                 arch.position.set(
-                    side * (CLASH_ARENA.bridgeHalfWidth - 0.08),
+                    side * (CLASH_ARENA.bridgeHalfWidth - 0.1),
                     0.26,
                     0
                 );
                 bridgeGroup.add(arch);
 
                 for (const bz of [-1.35, 1.35]) {
-                    const post = new THREE.Mesh(bollardGeom, bridgeGoldMat);
+                    const post = new THREE.Mesh(bridgePostGeom, bridgeRedSteelMat);
                     post.position.set(
-                        side * (CLASH_ARENA.bridgeHalfWidth - 0.08),
-                        0.4,
+                        side * (CLASH_ARENA.bridgeHalfWidth - 0.1),
+                        0.6,
                         bz
                     );
                     bridgeGroup.add(post);
+
+                    const lamp = new THREE.Mesh(
+                        trackGeom(new THREE.SphereGeometry(0.14, 8, 8)),
+                        bridgeGoldMat
+                    );
+                    lamp.position.set(
+                        side * (CLASH_ARENA.bridgeHalfWidth - 0.1),
+                        1.25,
+                        bz
+                    );
+                    bridgeGroup.add(lamp);
                 }
             }
-
             bridgeGroup.position.set(bx, 0, 0);
             scene.add(bridgeGroup);
         }
 
         // =====================================================================
-        // 2. ZONES DE POSE SURLIGNÉES + RÉTICULE DE PLACEMENT 3D
+        // 2. ZONES DE POSE + RÉTICULE 3D
         // =====================================================================
         const deployHighlightGroup = new THREE.Group();
         deployHighlightGroup.visible = false;
@@ -938,23 +1078,25 @@ export const ClashScene3D = React.memo(function ClashScene3D({
 
         const zoneMat = trackMat(
             new THREE.MeshBasicMaterial({
-                color: '#22c55e',
+                color: '#4ade80',
                 transparent: true,
-                opacity: 0.2,
+                opacity: 0.22,
                 depthWrite: false,
             })
         );
-        const mainZoneGeom = trackGeom(
-            new THREE.PlaneGeometry(
-                CLASH_ARENA.halfWidth * 2 - 1.4,
-                CLASH_ARENA.deployMaxZ - CLASH_ARENA.deployMinZ
-            )
+        const mainZoneMesh = new THREE.Mesh(
+            trackGeom(
+                new THREE.PlaneGeometry(
+                    CLASH_ARENA.halfWidth * 2 - 1.4,
+                    CLASH_ARENA.deployMaxZ - CLASH_ARENA.deployMinZ
+                )
+            ),
+            zoneMat
         );
-        const mainZoneMesh = new THREE.Mesh(mainZoneGeom, zoneMat);
         mainZoneMesh.rotation.x = -Math.PI / 2;
         mainZoneMesh.position.set(
             0,
-            0.06,
+            0.07,
             (CLASH_ARENA.deployMinZ + CLASH_ARENA.deployMaxZ) / 2
         );
         deployHighlightGroup.add(mainZoneMesh);
@@ -963,7 +1105,7 @@ export const ClashScene3D = React.memo(function ClashScene3D({
             new THREE.MeshBasicMaterial({
                 color: '#facc15',
                 transparent: true,
-                opacity: 0.22,
+                opacity: 0.24,
                 depthWrite: false,
             })
         );
@@ -977,21 +1119,13 @@ export const ClashScene3D = React.memo(function ClashScene3D({
             (CLASH_ARENA.pocketMaxZ - CLASH_ARENA.riverHalfDepth - 0.5) / 2;
         const leftPocketMesh = new THREE.Mesh(pocketGeom, pocketMat);
         leftPocketMesh.rotation.x = -Math.PI / 2;
-        leftPocketMesh.position.set(
-            -CLASH_ARENA.halfWidth / 2 + 0.1,
-            0.06,
-            pocketCenterZ
-        );
+        leftPocketMesh.position.set(-CLASH_ARENA.halfWidth / 2 + 0.1, 0.07, pocketCenterZ);
         leftPocketMesh.visible = false;
         deployHighlightGroup.add(leftPocketMesh);
 
         const rightPocketMesh = new THREE.Mesh(pocketGeom, pocketMat);
         rightPocketMesh.rotation.x = -Math.PI / 2;
-        rightPocketMesh.position.set(
-            CLASH_ARENA.halfWidth / 2 - 0.1,
-            0.06,
-            pocketCenterZ
-        );
+        rightPocketMesh.position.set(CLASH_ARENA.halfWidth / 2 - 0.1, 0.07, pocketCenterZ);
         rightPocketMesh.visible = false;
         deployHighlightGroup.add(rightPocketMesh);
 
@@ -1009,35 +1143,18 @@ export const ClashScene3D = React.memo(function ClashScene3D({
             })
         );
         const reticleRing = new THREE.Mesh(
-            trackGeom(new THREE.RingGeometry(0.62, 0.88, 28)),
+            trackGeom(new THREE.RingGeometry(0.62, 0.9, 28)),
             reticleRingMat
         );
         reticleRing.rotation.x = -Math.PI / 2;
-        reticleRing.position.y = 0.1;
+        reticleRing.position.y = 0.11;
         reticleGroup.add(reticleRing);
-
-        const reticleBeaconMat = trackMat(
-            new THREE.MeshBasicMaterial({
-                color: '#22c55e',
-                transparent: true,
-                opacity: 0.28,
-                blending: THREE.AdditiveBlending,
-                side: THREE.DoubleSide,
-                depthWrite: false,
-            })
-        );
-        const reticleBeacon = new THREE.Mesh(
-            trackGeom(new THREE.CylinderGeometry(0.15, 0.6, 3.2, 12, 1, true)),
-            reticleBeaconMat
-        );
-        reticleBeacon.position.y = 1.6;
-        reticleGroup.add(reticleBeacon);
 
         const rangePreviewMat = trackMat(
             new THREE.MeshBasicMaterial({
                 color: '#38bdf8',
                 transparent: true,
-                opacity: 0.22,
+                opacity: 0.24,
                 side: THREE.DoubleSide,
                 depthWrite: false,
             })
@@ -1047,15 +1164,21 @@ export const ClashScene3D = React.memo(function ClashScene3D({
             rangePreviewMat
         );
         rangePreviewMesh.rotation.x = -Math.PI / 2;
-        rangePreviewMesh.position.y = 0.085;
+        rangePreviewMesh.position.y = 0.095;
         reticleGroup.add(rangePreviewMesh);
 
         // =====================================================================
-        // 3. TOURS 3D SCULPTÉES (ANNEAUX GYROSCOPIQUES, BOUCLIER QG, CRATÈRE)
+        // 3. TOURS ICONIQUES MARVEL : TOUR AVENGERS (STARK) & CITADELLE DOOM/HYDRA
         // =====================================================================
+        const avengersGlassTex = trackTex(createGlassTowerTexture(true));
+        const doomFortressTex = trackTex(createGlassTowerTexture(false));
+        const avengersEmblemTex = trackTex(createEmblemTexture('A', '#1d4ed8', '#38bdf8'));
+        const shieldEmblemTex = trackTex(createEmblemTexture('S', '#0369a1', '#facc15'));
+        const doomEmblemTex = trackTex(createEmblemTexture('V', '#991b1b', '#facc15'));
+
         const towerVisuals = new Map<string, TowerVisual>();
-        const hpBarBgGeom = trackGeom(new THREE.PlaneGeometry(1.85, 0.25));
-        const hpBarFillGeom = trackGeom(new THREE.PlaneGeometry(1.75, 0.17));
+        const hpBarBgGeom = trackGeom(new THREE.PlaneGeometry(1.95, 0.26));
+        const hpBarFillGeom = trackGeom(new THREE.PlaneGeometry(1.85, 0.18));
         const hpBarBgMat = trackMat(
             new THREE.MeshBasicMaterial({ color: '#05070c', side: THREE.DoubleSide })
         );
@@ -1072,182 +1195,282 @@ export const ClashScene3D = React.memo(function ClashScene3D({
             group.add(intactGroup);
             group.add(rubbleGroup);
 
-            const baseBodyColor = new THREE.Color(
-                isPlayer ? '#16355a' : '#4a1019'
-            );
+            const baseBodyColor = new THREE.Color('#ffffff');
             const baseCoreColor = new THREE.Color(
                 isPlayer ? '#38bdf8' : '#ec1d24'
             );
 
             const bodyMat = trackMat(
                 new THREE.MeshStandardMaterial({
+                    map: isPlayer ? avengersGlassTex : doomFortressTex,
                     color: baseBodyColor.clone(),
-                    roughness: 0.3,
-                    metalness: 0.72,
+                    roughness: isPlayer ? 0.2 : 0.45,
+                    metalness: isPlayer ? 0.55 : 0.72,
                 })
             );
-            const trimMat = trackMat(
+            const steelMat = trackMat(
                 new THREE.MeshStandardMaterial({
-                    color: isQg ? '#facc15' : '#cbd5e1',
-                    roughness: 0.22,
-                    metalness: 0.9,
+                    color: isPlayer ? '#e2e8f0' : '#27272a',
+                    roughness: 0.28,
+                    metalness: 0.85,
+                })
+            );
+            const goldAccentMat = trackMat(
+                new THREE.MeshStandardMaterial({
+                    color: '#facc15',
+                    roughness: 0.24,
+                    metalness: 0.88,
                 })
             );
             const coreMat = trackMat(
-                new THREE.MeshBasicMaterial({
-                    color: baseCoreColor.clone(),
-                })
+                new THREE.MeshBasicMaterial({ color: baseCoreColor.clone() })
             );
 
-            const baseRadius = isQg ? 1.6 : 1.22;
-            const towerHeight = isQg ? 3.25 : 2.45;
+            let topY = 4.2;
 
-            // Socle octogonal blindé + 4 contreforts verticaux
-            const plinth = new THREE.Mesh(
-                trackGeom(
-                    new THREE.CylinderGeometry(
-                        baseRadius * 0.95,
-                        baseRadius * 1.18,
-                        0.72,
-                        8
-                    )
-                ),
-                trimMat
-            );
-            plinth.position.y = 0.36;
-            plinth.castShadow = true;
-            plinth.receiveShadow = true;
-            intactGroup.add(plinth);
-
-            const body = new THREE.Mesh(
-                trackGeom(
-                    new THREE.CylinderGeometry(
-                        baseRadius * 0.74,
-                        baseRadius * 0.88,
-                        towerHeight,
-                        8
-                    )
-                ),
-                bodyMat
-            );
-            body.position.y = 0.72 + towerHeight / 2;
-            body.castShadow = true;
-            body.receiveShadow = true;
-            intactGroup.add(body);
-
-            // 4 contreforts architecturaux autour du fût
-            const ribGeom = trackGeom(
-                new THREE.BoxGeometry(0.22, towerHeight * 0.92, 0.36)
-            );
-            for (let r = 0; r < 4; r++) {
-                const ang = (r / 4) * Math.PI * 2 + Math.PI / 4;
-                const rib = new THREE.Mesh(ribGeom, trimMat);
-                rib.position.set(
-                    Math.cos(ang) * baseRadius * 0.78,
-                    0.72 + towerHeight / 2,
-                    Math.sin(ang) * baseRadius * 0.78
+            if (isPlayer && isQg) {
+                // =============================================================
+                // TOUR AVENGERS (STARK TOWER) — QG JOUEUR
+                // =============================================================
+                topY = 5.4;
+                // Base de la tour
+                const plinth = new THREE.Mesh(
+                    trackGeom(new THREE.BoxGeometry(3.2, 0.65, 3.0)),
+                    steelMat
                 );
-                rib.rotation.y = -ang;
-                intactGroup.add(rib);
+                plinth.position.y = 0.32;
+                plinth.castShadow = true;
+                intactGroup.add(plinth);
+
+                // Corps principal gratte-ciel vitré bleu Stark
+                const lowerTower = new THREE.Mesh(
+                    trackGeom(new THREE.BoxGeometry(2.55, 2.35, 2.45)),
+                    bodyMat
+                );
+                lowerTower.position.y = 0.65 + 1.17;
+                lowerTower.castShadow = true;
+                intactGroup.add(lowerTower);
+
+                // Étage supérieur asymétrique iconique Stark Tower
+                const upperTower = new THREE.Mesh(
+                    trackGeom(new THREE.BoxGeometry(1.75, 2.1, 1.8)),
+                    bodyMat
+                );
+                upperTower.position.set(-0.25, 3.0 + 1.05, 0.15);
+                upperTower.castShadow = true;
+                intactGroup.add(upperTower);
+
+                // Plateforme d'atterrissage en porte-à-faux (Stark Helipad)
+                const helipad = new THREE.Mesh(
+                    trackGeom(new THREE.BoxGeometry(1.85, 0.22, 1.75)),
+                    steelMat
+                );
+                helipad.position.set(0.65, 3.05, -0.55);
+                helipad.castShadow = true;
+                intactGroup.add(helipad);
+
+                const helipadGlow = new THREE.Mesh(
+                    trackGeom(new THREE.RingGeometry(0.45, 0.62, 24)),
+                    coreMat
+                );
+                helipadGlow.rotation.x = -Math.PI / 2;
+                helipadGlow.position.set(0.65, 3.18, -0.55);
+                intactGroup.add(helipadGlow);
+
+                // Grand emblème « A » lumineux sur la façade face caméra !
+                const emblemMesh = new THREE.Mesh(
+                    trackGeom(new THREE.PlaneGeometry(1.65, 1.65)),
+                    trackMat(
+                        new THREE.MeshBasicMaterial({
+                            map: avengersEmblemTex,
+                            transparent: true,
+                        })
+                    )
+                );
+                emblemMesh.position.set(-0.25, 3.9, 1.12);
+                intactGroup.add(emblemMesh);
+
+                // Antenne Arc Reactor au sommet
+                const spire = new THREE.Mesh(
+                    trackGeom(new THREE.CylinderGeometry(0.08, 0.22, 1.2, 8)),
+                    steelMat
+                );
+                spire.position.set(-0.25, 5.5, 0.15);
+                intactGroup.add(spire);
+            } else if (!isPlayer && isQg) {
+                // =============================================================
+                // CITADELLE DOOM / HYDRA — QG ENNEMI
+                // =============================================================
+                topY = 5.3;
+                const plinth = new THREE.Mesh(
+                    trackGeom(new THREE.CylinderGeometry(1.75, 2.05, 0.72, 8)),
+                    steelMat
+                );
+                plinth.position.y = 0.36;
+                plinth.castShadow = true;
+                intactGroup.add(plinth);
+
+                const keep = new THREE.Mesh(
+                    trackGeom(new THREE.BoxGeometry(2.7, 3.1, 2.6)),
+                    bodyMat
+                );
+                keep.position.y = 0.72 + 1.55;
+                keep.castShadow = true;
+                intactGroup.add(keep);
+
+                // 2 Flèches gothiques latérales
+                for (const sx of [-1.2, 1.2]) {
+                    const spire = new THREE.Mesh(
+                        trackGeom(new THREE.ConeGeometry(0.52, 2.2, 6)),
+                        steelMat
+                    );
+                    spire.position.set(sx, 4.4, 0);
+                    intactGroup.add(spire);
+                }
+
+                // Couronne dorée Doom + Emblème face caméra
+                const crown = new THREE.Mesh(
+                    trackGeom(new THREE.BoxGeometry(2.9, 0.34, 2.8)),
+                    goldAccentMat
+                );
+                crown.position.y = 3.95;
+                intactGroup.add(crown);
+
+                const emblemMesh = new THREE.Mesh(
+                    trackGeom(new THREE.PlaneGeometry(1.65, 1.65)),
+                    trackMat(
+                        new THREE.MeshBasicMaterial({
+                            map: doomEmblemTex,
+                            transparent: true,
+                        })
+                    )
+                );
+                emblemMesh.position.set(0, 2.55, 1.36);
+                intactGroup.add(emblemMesh);
+            } else {
+                // =============================================================
+                // TOURS DE FLANC (BASTION S.H.I.E.L.D. vs FORTIN HYDRA/ULTRON)
+                // =============================================================
+                topY = 3.9;
+                const plinth = new THREE.Mesh(
+                    trackGeom(new THREE.CylinderGeometry(1.22, 1.48, 0.65, 8)),
+                    steelMat
+                );
+                plinth.position.y = 0.32;
+                plinth.castShadow = true;
+                intactGroup.add(plinth);
+
+                const shaft = new THREE.Mesh(
+                    trackGeom(
+                        isPlayer
+                            ? new THREE.BoxGeometry(1.85, 2.35, 1.85)
+                            : new THREE.CylinderGeometry(0.95, 1.15, 2.35, 6)
+                    ),
+                    bodyMat
+                );
+                shaft.position.y = 0.65 + 1.17;
+                shaft.castShadow = true;
+                intactGroup.add(shaft);
+
+                const deck = new THREE.Mesh(
+                    trackGeom(new THREE.CylinderGeometry(1.15, 0.98, 0.34, 8)),
+                    isPlayer ? steelMat : goldAccentMat
+                );
+                deck.position.y = 3.15;
+                intactGroup.add(deck);
+
+                const emblem = new THREE.Mesh(
+                    trackGeom(new THREE.PlaneGeometry(1.15, 1.15)),
+                    trackMat(
+                        new THREE.MeshBasicMaterial({
+                            map: isPlayer ? shieldEmblemTex : doomEmblemTex,
+                            transparent: true,
+                        })
+                    )
+                );
+                emblem.position.set(0, 2.0, isPlayer ? 0.96 : 1.05);
+                intactGroup.add(emblem);
             }
 
-            // Couronne supérieure
-            const crown = new THREE.Mesh(
-                trackGeom(
-                    new THREE.CylinderGeometry(
-                        baseRadius * 0.92,
-                        baseRadius * 0.75,
-                        0.4,
-                        8
-                    )
-                ),
-                trimMat
-            );
-            crown.position.y = 0.72 + towerHeight + 0.16;
-            crown.castShadow = true;
-            intactGroup.add(crown);
-
-            // Réacteur / Cristal énergétique flottant au sommet
+            // Réacteur / Canon énergétique au sommet
             const coreMesh = new THREE.Mesh(
-                trackGeom(new THREE.OctahedronGeometry(isQg ? 0.6 : 0.45, 0)),
+                trackGeom(new THREE.OctahedronGeometry(isQg ? 0.56 : 0.42, 0)),
                 coreMat
             );
-            coreMesh.position.y = 0.72 + towerHeight + 0.95;
+            coreMesh.position.y = topY;
             intactGroup.add(coreMesh);
 
-            // 3 Anneaux d'énergie gyroscopiques
             const ringMat = trackMat(
                 new THREE.MeshBasicMaterial({
                     color: baseCoreColor.clone(),
                     transparent: true,
-                    opacity: 0.88,
+                    opacity: 0.85,
                     blending: THREE.AdditiveBlending,
                 })
             );
             const ringUpper = new THREE.Mesh(
                 trackGeom(
-                    new THREE.TorusGeometry(isQg ? 1.02 : 0.78, 0.065, 8, 28)
+                    new THREE.TorusGeometry(isQg ? 0.95 : 0.72, 0.06, 8, 26)
                 ),
                 ringMat
             );
-            ringUpper.position.y = 0.72 + towerHeight + 0.92;
+            ringUpper.position.y = topY;
             ringUpper.rotation.x = Math.PI / 2;
             intactGroup.add(ringUpper);
 
-            const ringMid = new THREE.Mesh(
-                trackGeom(
-                    new THREE.TorusGeometry(isQg ? 0.82 : 0.62, 0.045, 8, 24)
-                ),
-                ringMat
-            );
-            ringMid.position.y = 0.72 + towerHeight + 0.92;
-            ringMid.rotation.x = Math.PI / 3;
-            intactGroup.add(ringMid);
-
             const ringLower = new THREE.Mesh(
                 trackGeom(
-                    new THREE.TorusGeometry(baseRadius * 1.12, 0.06, 8, 28)
+                    new THREE.TorusGeometry(isQg ? 1.85 : 1.38, 0.06, 8, 28)
                 ),
                 ringMat
             );
-            ringLower.position.y = 0.76;
+            ringLower.position.y = 0.72;
             ringLower.rotation.x = Math.PI / 2;
             intactGroup.add(ringLower);
 
-            // Dôme de bouclier holographique sur le QG tant qu'il est en veille
+            // Bouclier dôme QG en veille
             let shieldDome: THREE.Mesh | null = null;
             if (isQg) {
-                const domeMat = trackMat(
-                    new THREE.MeshBasicMaterial({
-                        color: baseCoreColor.clone(),
-                        transparent: true,
-                        opacity: 0.14,
-                        wireframe: true,
-                        blending: THREE.AdditiveBlending,
-                        depthWrite: false,
-                    })
-                );
                 shieldDome = new THREE.Mesh(
-                    trackGeom(new THREE.SphereGeometry(2.15, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.65)),
-                    domeMat
+                    trackGeom(
+                        new THREE.SphereGeometry(
+                            2.4,
+                            14,
+                            10,
+                            0,
+                            Math.PI * 2,
+                            0,
+                            Math.PI * 0.65
+                        )
+                    ),
+                    trackMat(
+                        new THREE.MeshBasicMaterial({
+                            color: baseCoreColor.clone(),
+                            transparent: true,
+                            opacity: 0.14,
+                            wireframe: true,
+                            blending: THREE.AdditiveBlending,
+                            depthWrite: false,
+                        })
+                    )
                 );
                 shieldDome.position.y = 0.5;
                 intactGroup.add(shieldDome);
             }
 
-            // Cratère & braises incandescentes après destruction
+            // Ruines fumantes après destruction
             const rubbleMat = trackMat(
                 new THREE.MeshStandardMaterial({
-                    color: '#181c26',
-                    roughness: 0.92,
+                    color: '#1e2430',
+                    roughness: 0.9,
                     metalness: 0.25,
                 })
             );
             const rubbleBase = new THREE.Mesh(
                 trackGeom(
                     new THREE.CylinderGeometry(
-                        baseRadius * 0.9,
-                        baseRadius * 1.12,
+                        isQg ? 1.5 : 1.1,
+                        isQg ? 1.8 : 1.35,
                         0.36,
                         8
                     )
@@ -1258,41 +1481,24 @@ export const ClashScene3D = React.memo(function ClashScene3D({
             rubbleGroup.add(rubbleBase);
 
             const emberGlowMesh = new THREE.Mesh(
-                trackGeom(new THREE.CircleGeometry(baseRadius * 0.72, 16)),
+                trackGeom(new THREE.CircleGeometry(isQg ? 1.1 : 0.85, 16)),
                 trackMat(
                     new THREE.MeshBasicMaterial({
                         color: '#f97316',
                         transparent: true,
-                        opacity: 0.65,
+                        opacity: 0.72,
                         blending: THREE.AdditiveBlending,
                     })
                 )
             );
             emberGlowMesh.rotation.x = -Math.PI / 2;
-            emberGlowMesh.position.y = 0.37;
+            emberGlowMesh.position.y = 0.38;
             rubbleGroup.add(emberGlowMesh);
-
-            for (let k = 0; k < 5; k++) {
-                const chunk = new THREE.Mesh(
-                    trackGeom(
-                        new THREE.DodecahedronGeometry(0.28 + (k % 2) * 0.12, 0)
-                    ),
-                    rubbleMat
-                );
-                const ang = (k / 5) * Math.PI * 2 + 0.3;
-                chunk.position.set(
-                    Math.cos(ang) * 0.65,
-                    0.35,
-                    Math.sin(ang) * 0.65
-                );
-                rubbleGroup.add(chunk);
-            }
 
             // Barre de PV 3D au-dessus de la tour
             const hpBarGroup = new THREE.Group();
-            hpBarGroup.position.set(0, 0.72 + towerHeight + 2.0, 0);
-            const hpBg = new THREE.Mesh(hpBarBgGeom, hpBarBgMat);
-            hpBarGroup.add(hpBg);
+            hpBarGroup.position.set(0, topY + 1.25, 0);
+            hpBarGroup.add(new THREE.Mesh(hpBarBgGeom, hpBarBgMat));
 
             const hpFillMat = trackMat(
                 new THREE.MeshBasicMaterial({
@@ -1313,7 +1519,6 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                 rubbleGroup,
                 shieldDome,
                 ringUpper,
-                ringMid,
                 ringLower,
                 coreMesh,
                 emberGlowMesh,
@@ -1335,7 +1540,7 @@ export const ClashScene3D = React.memo(function ClashScene3D({
         }
 
         // =====================================================================
-        // 4. PORTRAITS 3D HAUTE DÉFINITION + POOL D'UNITÉS AVEC ACCESSOIRES DE RÔLE
+        // 4. POOL D'UNITÉS 3D (OMBRE AU SOL, SOCLE, BARRE BOUCLIER, STATUTS)
         // =====================================================================
         const portraitTexCache = new Map<number, THREE.CanvasTexture>();
         let disposed = false;
@@ -1379,53 +1584,35 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                 img.src = url;
             };
             loadArt(primary);
-
             return tex;
         };
 
-        const unitPedestalGeom = trackGeom(
-            new THREE.CylinderGeometry(0.64, 0.76, 0.28, 20)
-        );
-        const unitTeamRingGeom = trackGeom(
-            new THREE.RingGeometry(0.74, 0.9, 24)
-        );
-        const rarityAuraGeom = trackGeom(
-            new THREE.RingGeometry(0.92, 1.08, 24)
-        );
-        const unitPortraitGeom = trackGeom(new THREE.PlaneGeometry(1.48, 1.84));
-        const unitHpBgGeom = trackGeom(new THREE.PlaneGeometry(1.26, 0.18));
-        const unitHpFillGeom = trackGeom(new THREE.PlaneGeometry(1.18, 0.12));
-
-        // Géométries partagées pour les accessoires de rôle 3D
-        const tankShieldGeom = trackGeom(
-            new THREE.CylinderGeometry(0.86, 0.86, 0.85, 12, 1, true, -0.7, 1.4)
-        );
-        const tankShieldMat = trackMat(
+        const shadowGeom = trackGeom(new THREE.CircleGeometry(0.88, 18));
+        const shadowMat = trackMat(
             new THREE.MeshBasicMaterial({
-                color: '#facc15',
+                color: '#000000',
                 transparent: true,
-                opacity: 0.32,
-                blending: THREE.AdditiveBlending,
-                side: THREE.DoubleSide,
+                opacity: 0.42,
                 depthWrite: false,
             })
         );
-        const mageOrbGeom = trackGeom(new THREE.SphereGeometry(0.14, 8, 8));
-        const mageOrbMat = trackMat(
-            new THREE.MeshBasicMaterial({
-                color: '#c084fc',
-                transparent: true,
-                opacity: 0.9,
-            })
+        const unitPedestalGeom = trackGeom(
+            new THREE.CylinderGeometry(0.66, 0.78, 0.28, 20)
         );
-        const rushChevronGeom = trackGeom(new THREE.TorusGeometry(0.84, 0.045, 6, 18));
-        const rushChevronMat = trackMat(
-            new THREE.MeshBasicMaterial({
-                color: '#38bdf8',
-                transparent: true,
-                opacity: 0.65,
-                blending: THREE.AdditiveBlending,
-            })
+        const unitTeamRingGeom = trackGeom(
+            new THREE.RingGeometry(0.76, 0.94, 24)
+        );
+        const rarityAuraGeom = trackGeom(
+            new THREE.RingGeometry(0.96, 1.12, 24)
+        );
+        const statusRingGeom = trackGeom(
+            new THREE.TorusGeometry(0.88, 0.06, 6, 20)
+        );
+        const unitPortraitGeom = trackGeom(new THREE.PlaneGeometry(1.56, 1.94));
+        const unitHpBgGeom = trackGeom(new THREE.PlaneGeometry(1.32, 0.19));
+        const unitHpFillGeom = trackGeom(new THREE.PlaneGeometry(1.24, 0.13));
+        const shieldFillMat = trackMat(
+            new THREE.MeshBasicMaterial({ color: '#38bdf8', side: THREE.DoubleSide })
         );
 
         const unitPool: UnitVisual[] = [];
@@ -1433,18 +1620,26 @@ export const ClashScene3D = React.memo(function ClashScene3D({
             const group = new THREE.Group();
             group.visible = false;
 
+            // Ombre au sol (reste au sol quand Hulk bondit en l'air !)
+            const shadowMesh = new THREE.Mesh(shadowGeom, shadowMat);
+            shadowMesh.rotation.x = -Math.PI / 2;
+            shadowMesh.position.y = 0.05;
+            group.add(shadowMesh);
+
+            const bodyGroup = new THREE.Group();
+            group.add(bodyGroup);
+
             const pedestalMat = trackMat(
                 new THREE.MeshStandardMaterial({
                     color: '#2563eb',
-                    roughness: 0.25,
+                    roughness: 0.24,
                     metalness: 0.72,
                 })
             );
             const pedestalMesh = new THREE.Mesh(unitPedestalGeom, pedestalMat);
             pedestalMesh.position.y = 0.14;
             pedestalMesh.castShadow = true;
-            pedestalMesh.receiveShadow = true;
-            group.add(pedestalMesh);
+            bodyGroup.add(pedestalMesh);
 
             const teamRingMat = trackMat(
                 new THREE.MeshBasicMaterial({
@@ -1454,8 +1649,8 @@ export const ClashScene3D = React.memo(function ClashScene3D({
             );
             const teamRingMesh = new THREE.Mesh(unitTeamRingGeom, teamRingMat);
             teamRingMesh.rotation.x = -Math.PI / 2;
-            teamRingMesh.position.y = 0.045;
-            group.add(teamRingMesh);
+            teamRingMesh.position.y = 0.055;
+            bodyGroup.add(teamRingMesh);
 
             const rarityAuraMat = trackMat(
                 new THREE.MeshBasicMaterial({
@@ -1469,35 +1664,45 @@ export const ClashScene3D = React.memo(function ClashScene3D({
             );
             const rarityAuraRing = new THREE.Mesh(rarityAuraGeom, rarityAuraMat);
             rarityAuraRing.rotation.x = -Math.PI / 2;
-            rarityAuraRing.position.y = 0.06;
+            rarityAuraRing.position.y = 0.07;
             rarityAuraRing.visible = false;
-            group.add(rarityAuraRing);
+            bodyGroup.add(rarityAuraRing);
 
-            // Accessoires 3D selon le rôle
-            const roleTankShield = new THREE.Mesh(tankShieldGeom, tankShieldMat);
-            roleTankShield.position.y = 0.72;
-            roleTankShield.visible = false;
-            group.add(roleTankShield);
+            const statusRingMat = trackMat(
+                new THREE.MeshBasicMaterial({
+                    color: '#facc15',
+                    transparent: true,
+                    opacity: 0.88,
+                    blending: THREE.AdditiveBlending,
+                })
+            );
+            const statusRingMesh = new THREE.Mesh(statusRingGeom, statusRingMat);
+            statusRingMesh.rotation.x = Math.PI / 2;
+            statusRingMesh.position.y = 1.45;
+            statusRingMesh.visible = false;
+            bodyGroup.add(statusRingMesh);
 
-            const roleMageOrbs = new THREE.Group();
-            roleMageOrbs.position.y = 1.2;
-            const orbA = new THREE.Mesh(mageOrbGeom, mageOrbMat);
-            orbA.position.set(0.85, 0.1, 0);
-            const orbB = new THREE.Mesh(mageOrbGeom, mageOrbMat);
-            orbB.position.set(-0.85, -0.1, 0);
-            roleMageOrbs.add(orbA, orbB);
-            roleMageOrbs.visible = false;
-            group.add(roleMageOrbs);
-
-            const roleRushChevron = new THREE.Mesh(rushChevronGeom, rushChevronMat);
-            roleRushChevron.rotation.x = Math.PI / 2;
-            roleRushChevron.position.y = 0.35;
-            roleRushChevron.visible = false;
-            group.add(roleRushChevron);
+            const chargeAuraMat = trackMat(
+                new THREE.MeshBasicMaterial({
+                    color: '#a855f7',
+                    transparent: true,
+                    opacity: 0.55,
+                    blending: THREE.AdditiveBlending,
+                    side: THREE.DoubleSide,
+                    depthWrite: false,
+                })
+            );
+            const chargeAuraMesh = new THREE.Mesh(
+                trackGeom(new THREE.CylinderGeometry(0.4, 1.05, 1.6, 12, 1, true)),
+                chargeAuraMat
+            );
+            chargeAuraMesh.position.y = 0.9;
+            chargeAuraMesh.visible = false;
+            bodyGroup.add(chargeAuraMesh);
 
             const billboardGroup = new THREE.Group();
-            billboardGroup.position.set(0, 1.24, 0);
-            group.add(billboardGroup);
+            billboardGroup.position.set(0, 1.32, 0);
+            bodyGroup.add(billboardGroup);
 
             const portraitMat = trackMat(
                 new THREE.MeshBasicMaterial({
@@ -1510,7 +1715,7 @@ export const ClashScene3D = React.memo(function ClashScene3D({
             billboardGroup.add(portraitMesh);
 
             const hpBg = new THREE.Mesh(unitHpBgGeom, hpBarBgMat);
-            hpBg.position.set(0, 1.15, 0.02);
+            hpBg.position.set(0, 1.22, 0.02);
             billboardGroup.add(hpBg);
 
             const hpFillMat = trackMat(
@@ -1520,26 +1725,42 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                 })
             );
             const hpFillMesh = new THREE.Mesh(unitHpFillGeom, hpFillMat);
-            hpFillMesh.position.set(0, 1.15, 0.03);
+            hpFillMesh.position.set(0, 1.22, 0.03);
             billboardGroup.add(hpFillMesh);
+
+            // Barre de Bouclier bleu (Captain America / Doctor Doom)
+            const shieldBarBg = new THREE.Mesh(unitHpBgGeom, hpBarBgMat);
+            shieldBarBg.position.set(0, 1.43, 0.02);
+            shieldBarBg.visible = false;
+            billboardGroup.add(shieldBarBg);
+
+            const shieldFillMesh = new THREE.Mesh(unitHpFillGeom, shieldFillMat);
+            shieldFillMesh.position.set(0, 1.43, 0.03);
+            shieldFillMesh.visible = false;
+            billboardGroup.add(shieldFillMesh);
 
             scene.add(group);
             unitPool.push({
                 group,
+                bodyGroup,
+                shadowMesh,
                 pedestalMesh,
                 pedestalMat,
                 teamRingMesh,
                 teamRingMat,
                 rarityAuraRing,
                 rarityAuraMat,
-                roleTankShield,
-                roleMageOrbs,
-                roleRushChevron,
+                statusRingMesh,
+                statusRingMat,
+                chargeAuraMesh,
+                chargeAuraMat,
                 billboardGroup,
                 portraitMesh,
                 portraitMat,
                 hpFillMesh,
                 hpFillMat,
+                shieldBarBg,
+                shieldFillMesh,
                 basePedestalColor: new THREE.Color('#2563eb'),
                 inUse: false,
                 boundUnitId: null,
@@ -1562,91 +1783,196 @@ export const ClashScene3D = React.memo(function ClashScene3D({
             const alignColor = ALIGNMENT_PEDESTAL_HEX[u.stats.alignment];
             free.basePedestalColor.set(alignColor);
             free.pedestalMat.color.copy(free.basePedestalColor);
-
             free.teamRingMat.color.set(
                 u.side === 'player' ? '#38bdf8' : '#ef4444'
             );
 
-            const showAura =
-                u.stats.rarity === 'epic' ||
-                u.stats.rarity === 'legendary' ||
-                u.stats.rarity === 'mythic';
-            free.rarityAuraRing.visible = showAura;
-            if (showAura) {
-                free.rarityAuraMat.color.set(RARITY_FRAME_HEX[u.stats.rarity]);
-            }
-
-            free.roleTankShield.visible = u.stats.role === 'tank';
-            free.roleMageOrbs.visible = u.stats.role === 'mage';
-            free.roleRushChevron.visible = u.stats.role === 'rush';
+            free.rarityAuraRing.visible = true;
+            free.rarityAuraMat.color.set(u.stats.power.vfxColor);
+            free.chargeAuraMat.color.set(u.stats.power.vfxColor);
 
             if (free.boundCardId !== u.stats.cardId) {
                 free.portraitMat.map = getUnitPortraitTexture(u.stats);
                 free.portraitMat.needsUpdate = true;
                 free.boundCardId = u.stats.cardId;
             }
+            free.portraitMat.opacity = u.isClone ? 0.72 : 1.0;
 
             unitVisualById.set(u.id, free);
             return free;
         };
 
         // =====================================================================
-        // 5. POOLS VFX (PROJECTILES, ONDES DE CHOC, FAISCEAUX, SLASH, POPUPS, PARTICULES)
+        // 5. POOLS VFX : PROJECTILES + BOUCLIER CAP + ÉCLAIRS 3D + RAYONS CONTINUS + PARTICULES
         // =====================================================================
-        // 5a. Projectiles double-couche (noyau blanc + halo additif)
-        const projCoreGeom = trackGeom(new THREE.SphereGeometry(0.16, 8, 8));
-        const projHaloGeom = trackGeom(new THREE.SphereGeometry(0.32, 10, 10));
-        const beamCoreGeom = trackGeom(new THREE.CylinderGeometry(0.06, 0.09, 1.45, 6));
+        const capShieldTex = trackTex(createCapShieldTexture());
+        const capShieldGeom = trackGeom(new THREE.CylinderGeometry(0.46, 0.46, 0.08, 20));
+        const capShieldMat = trackMat(
+            new THREE.MeshBasicMaterial({ map: capShieldTex })
+        );
+        const projCoreGeom = trackGeom(new THREE.SphereGeometry(0.18, 8, 8));
+        const projHaloGeom = trackGeom(new THREE.SphereGeometry(0.36, 10, 10));
+        const beamCoreGeom = trackGeom(new THREE.CylinderGeometry(0.06, 0.09, 1.5, 6));
         beamCoreGeom.rotateX(Math.PI / 2);
-        const beamHaloGeom = trackGeom(new THREE.CylinderGeometry(0.15, 0.22, 1.6, 6));
+        const beamHaloGeom = trackGeom(new THREE.CylinderGeometry(0.16, 0.24, 1.65, 6));
         beamHaloGeom.rotateX(Math.PI / 2);
 
         const projectilePool: PooledProjectileVisual[] = [];
         for (let i = 0; i < MAX_PROJECTILE_POOL; i++) {
             const orbGroup = new THREE.Group();
             orbGroup.visible = false;
-            const orbCoreMat = trackMat(new THREE.MeshBasicMaterial({ color: '#ffffff' }));
             const orbHaloMat = trackMat(
                 new THREE.MeshBasicMaterial({
                     color: '#c084fc',
-                    transparent: true,
-                    opacity: 0.65,
-                    blending: THREE.AdditiveBlending,
-                    depthWrite: false,
-                })
-            );
-            orbGroup.add(new THREE.Mesh(projCoreGeom, orbCoreMat));
-            orbGroup.add(new THREE.Mesh(projHaloGeom, orbHaloMat));
-            scene.add(orbGroup);
-
-            const beamGroup = new THREE.Group();
-            beamGroup.visible = false;
-            const beamCoreMat = trackMat(new THREE.MeshBasicMaterial({ color: '#ffffff' }));
-            const beamHaloMat = trackMat(
-                new THREE.MeshBasicMaterial({
-                    color: '#38bdf8',
                     transparent: true,
                     opacity: 0.68,
                     blending: THREE.AdditiveBlending,
                     depthWrite: false,
                 })
             );
-            beamGroup.add(new THREE.Mesh(beamCoreGeom, beamCoreMat));
+            orbGroup.add(
+                new THREE.Mesh(
+                    projCoreGeom,
+                    trackMat(new THREE.MeshBasicMaterial({ color: '#ffffff' }))
+                )
+            );
+            orbGroup.add(new THREE.Mesh(projHaloGeom, orbHaloMat));
+            scene.add(orbGroup);
+
+            const beamGroup = new THREE.Group();
+            beamGroup.visible = false;
+            const beamHaloMat = trackMat(
+                new THREE.MeshBasicMaterial({
+                    color: '#38bdf8',
+                    transparent: true,
+                    opacity: 0.72,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false,
+                })
+            );
+            beamGroup.add(
+                new THREE.Mesh(
+                    beamCoreGeom,
+                    trackMat(new THREE.MeshBasicMaterial({ color: '#ffffff' }))
+                )
+            );
             beamGroup.add(new THREE.Mesh(beamHaloGeom, beamHaloMat));
             scene.add(beamGroup);
 
+            const shieldDiscMesh = new THREE.Mesh(capShieldGeom, capShieldMat);
+            shieldDiscMesh.visible = false;
+            scene.add(shieldDiscMesh);
+
             projectilePool.push({
                 orbGroup,
-                orbCoreMat,
                 orbHaloMat,
                 beamGroup,
-                beamCoreMat,
                 beamHaloMat,
+                shieldDiscMesh,
             });
         }
 
-        // 5b. Ondes de choc au sol (Shockwave Pool)
-        const shockwaveGeom = trackGeom(new THREE.RingGeometry(0.76, 1.0, 28));
+        // Pool Rayons Continus (Iron Man Unibeam / Ultron Encephalo)
+        const contBeamInnerGeom = trackGeom(
+            new THREE.CylinderGeometry(0.07, 0.07, 1, 8)
+        );
+        contBeamInnerGeom.rotateX(Math.PI / 2);
+        contBeamInnerGeom.translate(0, 0, 0.5);
+        const contBeamOuterGeom = trackGeom(
+            new THREE.CylinderGeometry(0.18, 0.18, 1, 8)
+        );
+        contBeamOuterGeom.rotateX(Math.PI / 2);
+        contBeamOuterGeom.translate(0, 0, 0.5);
+
+        const continuousBeamPool: PooledContinuousBeam[] = [];
+        for (let i = 0; i < MAX_BEAM_CONTINUOUS_POOL; i++) {
+            const g = new THREE.Group();
+            g.visible = false;
+            g.add(
+                new THREE.Mesh(
+                    contBeamInnerGeom,
+                    trackMat(new THREE.MeshBasicMaterial({ color: '#ffffff' }))
+                )
+            );
+            const outerMat = trackMat(
+                new THREE.MeshBasicMaterial({
+                    color: '#38bdf8',
+                    transparent: true,
+                    opacity: 0.72,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false,
+                })
+            );
+            g.add(new THREE.Mesh(contBeamOuterGeom, outerMat));
+            scene.add(g);
+            continuousBeamPool.push({ group: g, outerMat });
+        }
+
+        // Pool Éclairs 3D Zigzag (Thor / Electro — style Sorcier Électrique!)
+        const LIGHTNING_SEGMENTS = 9;
+        const lightningPool: PooledLightningBolt[] = [];
+        for (let i = 0; i < MAX_LIGHTNING_POOL; i++) {
+            const pos = new Float32Array((LIGHTNING_SEGMENTS + 1) * 3);
+            const geom = trackGeom(new THREE.BufferGeometry());
+            geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            const mat = trackMat(
+                new THREE.LineBasicMaterial({
+                    color: '#38bdf8',
+                    transparent: true,
+                    opacity: 1,
+                })
+            );
+            const line = new THREE.Line(geom, mat);
+            line.visible = false;
+            scene.add(line);
+            lightningPool.push({
+                line,
+                geom,
+                mat,
+                active: false,
+                life: 0,
+                maxLife: 0.24,
+            });
+        }
+        let lightningCursor = 0;
+        const spawnLightningBolt = (
+            fromX: number,
+            fromZ: number,
+            toX: number,
+            toZ: number,
+            colorHex: string
+        ) => {
+            // Double éclair superposé (blanc + couleur) pour un rendu super vif
+            for (let pass = 0; pass < 2; pass++) {
+                const bolt = lightningPool[lightningCursor];
+                lightningCursor = (lightningCursor + 1) % MAX_LIGHTNING_POOL;
+                const attr = bolt.geom.getAttribute('position') as THREE.BufferAttribute;
+                for (let s = 0; s <= LIGHTNING_SEGMENTS; s++) {
+                    const t = s / LIGHTNING_SEGMENTS;
+                    const jitter =
+                        s === 0 || s === LIGHTNING_SEGMENTS ? 0 : 0.45;
+                    const x =
+                        fromX + (toX - fromX) * t + (Math.random() - 0.5) * jitter;
+                    const y =
+                        1.65 +
+                        Math.sin(t * Math.PI) * 0.9 +
+                        (Math.random() - 0.5) * jitter;
+                    const z =
+                        fromZ + (toZ - fromZ) * t + (Math.random() - 0.5) * jitter;
+                    attr.setXYZ(s, x, y, z);
+                }
+                attr.needsUpdate = true;
+                bolt.active = true;
+                bolt.life = 0.26;
+                bolt.maxLife = 0.26;
+                bolt.mat.color.set(pass === 0 ? '#ffffff' : colorHex);
+                bolt.mat.opacity = 1;
+                bolt.line.visible = true;
+            }
+        };
+
+        // Pool Ondes de choc
+        const shockwaveGeom = trackGeom(new THREE.RingGeometry(0.75, 1.0, 28));
         const shockwavePool: PooledShockwave[] = [];
         for (let i = 0; i < MAX_SHOCKWAVE_POOL; i++) {
             const mat = trackMat(
@@ -1690,23 +2016,23 @@ export const ClashScene3D = React.memo(function ClashScene3D({
             s.startRadius = startRadius;
             s.endRadius = endRadius;
             s.mat.color.set(colorHex);
-            s.mat.opacity = 0.85;
-            s.mesh.position.set(x, 0.11, z);
+            s.mat.opacity = 0.9;
+            s.mesh.position.set(x, 0.12, z);
             s.mesh.scale.setScalar(startRadius);
             s.mesh.visible = true;
         };
 
-        // 5c. Faisceaux de déploiement orbital (Drop Beam Pool)
+        // Pool Faisceaux orbitaux
         const dropBeamGeom = trackGeom(
-            new THREE.CylinderGeometry(0.35, 0.85, 11, 12, 1, true)
+            new THREE.CylinderGeometry(0.35, 0.88, 12, 12, 1, true)
         );
         const dropBeamPool: PooledDropBeam[] = [];
-        for (let i = 0; i < MAX_BEAM_POOL; i++) {
+        for (let i = 0; i < MAX_DROP_BEAM_POOL; i++) {
             const mat = trackMat(
                 new THREE.MeshBasicMaterial({
                     color: '#38bdf8',
                     transparent: true,
-                    opacity: 0.5,
+                    opacity: 0.52,
                     blending: THREE.AdditiveBlending,
                     side: THREE.DoubleSide,
                     depthWrite: false,
@@ -1717,23 +2043,23 @@ export const ClashScene3D = React.memo(function ClashScene3D({
             scene.add(mesh);
             dropBeamPool.push({ mesh, mat, active: false, life: 0, maxLife: 0.35 });
         }
-        let beamCursor = 0;
+        let dropBeamCursor = 0;
         const spawnDropBeam = (x: number, z: number, colorHex: string) => {
-            const b = dropBeamPool[beamCursor];
-            beamCursor = (beamCursor + 1) % MAX_BEAM_POOL;
+            const b = dropBeamPool[dropBeamCursor];
+            dropBeamCursor = (dropBeamCursor + 1) % MAX_DROP_BEAM_POOL;
             b.active = true;
             b.life = 0.36;
             b.maxLife = 0.36;
             b.mat.color.set(colorHex);
-            b.mat.opacity = 0.52;
-            b.mesh.position.set(x, 5.5, z);
+            b.mat.opacity = 0.55;
+            b.mesh.position.set(x, 6.0, z);
             b.mesh.scale.set(1, 1, 1);
             b.mesh.visible = true;
         };
 
-        // 5d. Arcs de frappe mêlée 3D (Slash Arc Pool)
+        // Pool Arcs de frappe mêlée
         const slashGeom = trackGeom(
-            new THREE.RingGeometry(0.55, 1.15, 14, 1, -0.95, 1.9)
+            new THREE.RingGeometry(0.55, 1.2, 14, 1, -0.95, 1.9)
         );
         const slashPool: PooledSlashArc[] = [];
         for (let i = 0; i < MAX_SLASH_POOL; i++) {
@@ -1758,7 +2084,6 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                 life: 0,
                 maxLife: 0.22,
                 baseAngle: 0,
-                heavy: false,
             });
         }
         let slashCursor = 0;
@@ -1775,16 +2100,15 @@ export const ClashScene3D = React.memo(function ClashScene3D({
             sl.life = heavy ? 0.28 : 0.2;
             sl.maxLife = sl.life;
             sl.baseAngle = angle;
-            sl.heavy = heavy;
             sl.mat.color.set(colorHex);
-            sl.mat.opacity = 0.9;
-            sl.mesh.position.set(x, 1.05, z);
-            sl.mesh.scale.setScalar(heavy ? 1.45 : 1.05);
+            sl.mat.opacity = 0.92;
+            sl.mesh.position.set(x, 1.1, z);
+            sl.mesh.scale.setScalar(heavy ? 1.55 : 1.08);
             sl.mesh.visible = true;
         };
 
-        // 5e. Popups flottants Comics (-DMG, KO!, BOOM!)
-        const popupGeom = trackGeom(new THREE.PlaneGeometry(1.65, 0.82));
+        // Pool Popups Comics
+        const popupGeom = trackGeom(new THREE.PlaneGeometry(1.75, 0.88));
         const popupPool: PooledPopup[] = [];
         for (let i = 0; i < MAX_POPUP_POOL; i++) {
             const canvas = document.createElement('canvas');
@@ -1832,25 +2156,22 @@ export const ClashScene3D = React.memo(function ClashScene3D({
             drawPopupCanvas(pop.canvas, text, colorHex, big);
             pop.tex.needsUpdate = true;
             pop.active = true;
-            pop.x = x + (Math.random() - 0.5) * 0.5;
+            pop.x = x + (Math.random() - 0.5) * 0.45;
             pop.y = y;
             pop.z = z;
             pop.maxLife = big ? 0.95 : 0.65;
             pop.life = pop.maxLife;
-            pop.scale = big ? 1.45 : 0.92;
+            pop.scale = big ? 1.48 : 0.92;
             pop.mat.opacity = 1;
             pop.mesh.position.set(pop.x, pop.y, pop.z);
             pop.mesh.visible = true;
         };
 
-        // 5f. Pool de Particules InstancedMesh (280 particules, 0 allocation/frame)
-        const particleGeom = trackGeom(new THREE.OctahedronGeometry(0.19, 0));
-        const particleMat = trackMat(
-            new THREE.MeshBasicMaterial({ color: '#ffffff' })
-        );
+        // Pool Particules InstancedMesh (300)
+        const particleGeom = trackGeom(new THREE.OctahedronGeometry(0.2, 0));
         const particleInstanced = new THREE.InstancedMesh(
             particleGeom,
-            particleMat,
+            trackMat(new THREE.MeshBasicMaterial({ color: '#ffffff' })),
             MAX_PARTICLE_POOL
         );
         particleInstanced.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -1875,7 +2196,6 @@ export const ClashScene3D = React.memo(function ClashScene3D({
         );
         let particleCursor = 0;
 
-        // Objets scratch pré-alloués (0 allocation dans animate())
         const scratchDummy = new THREE.Object3D();
         const scratchColor = new THREE.Color();
         const whiteColor = new THREE.Color('#ffffff');
@@ -1902,13 +2222,13 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                 const p = particles[particleCursor];
                 particleCursor = (particleCursor + 1) % MAX_PARTICLE_POOL;
                 const angle = Math.random() * Math.PI * 2;
-                const horiz = (0.55 + Math.random() * 1.55) * speedScale;
+                const horiz = (0.55 + Math.random() * 1.6) * speedScale;
                 p.active = true;
                 p.x = x;
                 p.y = y;
                 p.z = z;
                 p.vx = Math.cos(angle) * horiz;
-                p.vy = (1.9 + Math.random() * 3.1) * speedScale;
+                p.vy = (2.0 + Math.random() * 3.1) * speedScale;
                 p.vz = Math.sin(angle) * horiz;
                 p.maxLife = 0.4 + Math.random() * 0.42;
                 p.life = p.maxLife;
@@ -1931,7 +2251,7 @@ export const ClashScene3D = React.memo(function ClashScene3D({
         }
 
         // =====================================================================
-        // 6. INTERACTIONS SOURIS / TACTILE
+        // 6. INTERACTIONS PLATEAU (CLIC & DRAG-DROP)
         // =====================================================================
         let hoverWorldX = 0;
         let hoverWorldZ = 6;
@@ -1960,11 +2280,9 @@ export const ClashScene3D = React.memo(function ClashScene3D({
         const onPointerMove = (e: PointerEvent) => {
             hasHoverPoint = raycastClientPoint(e.clientX, e.clientY);
         };
-
         const onPointerLeave = () => {
             hasHoverPoint = false;
         };
-
         const onPointerDown = (e: PointerEvent) => {
             clashSound.unlock();
             const engine = engineRef.current;
@@ -2000,7 +2318,7 @@ export const ClashScene3D = React.memo(function ClashScene3D({
         resizeObserver.observe(container);
 
         // =====================================================================
-        // 7. BOUCLE PRINCIPALE (TICK FIXE + VFX + RENDU 3D)
+        // 7. BOUCLE PRINCIPALE
         // =====================================================================
         let shakeIntensity = 0;
         let lastTimeMs = performance.now();
@@ -2026,7 +2344,6 @@ export const ClashScene3D = React.memo(function ClashScene3D({
             const engine = engineRef.current;
             if (!engine) return;
 
-            // Drag-and-drop depuis le HUD
             const dropSig = dragDropSignalRef.current;
             if (dropSig.seq !== lastDropSeq) {
                 lastDropSeq = dropSig.seq;
@@ -2051,7 +2368,7 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                 clashSound.playMatchEnd(engine.winner === 'player');
             }
 
-            // Consommer les événements simulation -> VFX + SFX + Bannières
+            // Événements VFX + SFX
             const events = engine.consumeEvents();
             let forceHudSync = false;
             for (let i = 0; i < events.length; i++) {
@@ -2061,6 +2378,35 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                     spawnShockwave(ev.x, ev.z, ev.colorHex, 0.35, 2.2, 0.42);
                     spawnParticleBurst(ev.x, 0.35, ev.z, ev.colorHex, 14, 1.2, 0.95);
                     clashSound.playDeploy(ev.side === 'player');
+                } else if (ev.type === 'spawn_slam') {
+                    spawnShockwave(ev.x, ev.z, ev.colorHex, 0.45, ev.radius + 0.8, 0.5);
+                    spawnParticleBurst(ev.x, 0.6, ev.z, ev.colorHex, 24, 1.8, 1.25);
+                    spawnPopup(ev.x, 2.8, ev.z, ev.label, ev.colorHex, true);
+                    if (ev.heavy) shakeIntensity = Math.max(shakeIntensity, 0.32);
+                    clashSound.playMeleeHit(true);
+                } else if (ev.type === 'leap_slam') {
+                    spawnShockwave(ev.x, ev.z, ev.colorHex, 0.5, ev.radius + 1.0, 0.52);
+                    spawnShockwave(ev.x, ev.z, '#facc15', 0.3, ev.radius * 0.8, 0.38);
+                    spawnParticleBurst(ev.x, 0.5, ev.z, ev.colorHex, 26, 2.1, 1.35);
+                    spawnPopup(
+                        ev.x,
+                        2.9,
+                        ev.z,
+                        ev.heavy ? 'SMASH!' : 'POUNCE!',
+                        ev.colorHex,
+                        true
+                    );
+                    if (ev.heavy) shakeIntensity = Math.max(shakeIntensity, 0.45);
+                    clashSound.playMeleeHit(true);
+                } else if (ev.type === 'lightning_arc') {
+                    spawnLightningBolt(
+                        ev.fromX,
+                        ev.fromZ,
+                        ev.toX,
+                        ev.toZ,
+                        ev.colorHex
+                    );
+                    spawnParticleBurst(ev.toX, 1.2, ev.toZ, ev.colorHex, 8, 1.2, 0.85);
                 } else if (ev.type === 'unit_melee_swing') {
                     spawnSlashArc(ev.x, ev.z, ev.angle, ev.colorHex, ev.heavy);
                     clashSound.playMeleeHit(ev.heavy);
@@ -2082,46 +2428,55 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                         1.05,
                         ev.z,
                         ev.colorHex,
-                        ev.splashRadius > 0 ? 16 : 7,
-                        ev.splashRadius > 0 ? 1.6 : 1.0,
-                        ev.splashRadius > 0 ? 1.2 : 0.72
+                        ev.splashRadius > 0 ? 14 : 6,
+                        ev.splashRadius > 0 ? 1.55 : 0.95,
+                        ev.splashRadius > 0 ? 1.15 : 0.7
                     );
-                    if (ev.damage >= 55) {
+                    if (ev.damage >= 60 || ev.isCrit) {
                         spawnPopup(
                             ev.x,
-                            2.1,
+                            2.15,
                             ev.z,
-                            `-${ev.damage}`,
-                            ev.splashRadius > 0 ? '#e879f9' : '#fef08a',
-                            ev.damage >= 135
+                            ev.isCrit ? `CRIT -${ev.damage}` : `-${ev.damage}`,
+                            ev.isCrit ? '#facc15' : '#ffffff',
+                            Boolean(ev.isCrit || ev.damage >= 165)
                         );
                     }
+                } else if (ev.type === 'unit_heal') {
+                    spawnParticleBurst(ev.x, 1.3, ev.z, '#4ade80', 4, 0.65, 0.65, 2.0);
                 } else if (ev.type === 'unit_ko') {
-                    spawnShockwave(ev.x, ev.z, ev.colorHex, 0.4, 2.6, 0.45);
-                    spawnParticleBurst(ev.x, 1.0, ev.z, ev.colorHex, 22, 1.7, 1.15);
-                    spawnParticleBurst(ev.x, 1.1, ev.z, '#facc15', 10, 1.45, 0.95);
-                    spawnPopup(ev.x, 2.4, ev.z, 'K.O.!', '#facc15', true);
+                    spawnShockwave(ev.x, ev.z, ev.colorHex, 0.4, 2.5, 0.45);
+                    spawnParticleBurst(ev.x, 1.0, ev.z, ev.colorHex, 20, 1.65, 1.1);
+                    spawnPopup(ev.x, 2.5, ev.z, 'K.O.!', '#facc15', true);
                     clashSound.playUnitKo();
+                } else if (ev.type === 'death_nova') {
+                    spawnShockwave(ev.x, ev.z, '#f97316', 0.5, ev.radius + 1.0, 0.6);
+                    spawnParticleBurst(ev.x, 1.2, ev.z, '#f97316', 32, 2.3, 1.5);
+                    spawnPopup(ev.x, 3.1, ev.z, 'NOVA!', '#f97316', true);
+                    shakeIntensity = Math.max(shakeIntensity, 0.45);
+                    clashSound.playTowerDestroyed(false);
                 } else if (ev.type === 'tower_destroyed') {
-                    shakeIntensity = ev.kind === 'qg' ? 0.85 : 0.55;
-                    spawnShockwave(ev.x, ev.z, '#facc15', 0.6, 5.4, 0.65);
+                    shakeIntensity = ev.kind === 'qg' ? 0.9 : 0.58;
+                    spawnShockwave(ev.x, ev.z, '#facc15', 0.6, 5.5, 0.65);
                     spawnShockwave(ev.x, ev.z, '#ec1d24', 0.4, 3.8, 0.5);
-                    spawnParticleBurst(ev.x, 1.8, ev.z, '#facc15', 32, 2.5, 1.7, 9.5);
+                    spawnParticleBurst(ev.x, 1.8, ev.z, '#facc15', 34, 2.5, 1.7, 9.5);
                     spawnParticleBurst(ev.x, 1.5, ev.z, '#ec1d24', 28, 2.2, 1.5, 9.5);
-                    spawnPopup(ev.x, 3.5, ev.z, 'BOOM!', '#facc15', true);
+                    spawnPopup(ev.x, 3.8, ev.z, 'BOOM!', '#facc15', true);
                     clashSound.playTowerDestroyed(ev.kind === 'qg');
                     onBannerEventRef.current?.({
                         id: bannerCounter++,
                         title:
                             ev.kind === 'qg'
-                                ? 'QG DÉTRUIT !'
+                                ? ev.side === 'enemy'
+                                    ? 'CITADELLE DÉTRUITE !'
+                                    : 'TOUR AVENGERS DÉTRUITE !'
                                 : ev.side === 'enemy'
                                   ? 'TOUR ENNEMIE DÉTRUITE !'
                                   : 'TOUR PERDUE !',
                         subtitle:
                             ev.side === 'enemy'
                                 ? '+1 Couronne • Zone avancée débloquée'
-                                : 'Défends ton QG !',
+                                : 'Défends la Tour Avengers !',
                         tone: ev.side === 'enemy' ? 'gold' : 'red',
                     });
                     forceHudSync = true;
@@ -2145,18 +2500,9 @@ export const ClashScene3D = React.memo(function ClashScene3D({
             }
 
             const tNow = engine.elapsedTime;
-
-            // Animation ambiance stade (étoiles, rivière double couche, pylônes)
-            starField.rotation.y = tNow * 0.015;
             riverTex.offset.x = (tNow * 0.14) % 1;
-            riverShimmerTex.offset.x = (tNow * 0.28) % 1;
-            riverGlowLight.intensity = 1.6 + Math.sin(tNow * 2.5) * 0.35;
-            for (let i = 0; i < pylonCrystals.length; i++) {
-                pylonCrystals[i].rotation.y = tNow * 1.4 + i;
-                pylonCrystals[i].position.y = 2.8 + Math.sin(tNow * 2.4 + i) * 0.18;
-            }
 
-            // Zones de pose & réticule 3D
+            // Zones de pose
             const activeCardIdx =
                 draggingHandIndexRef.current !== null
                     ? draggingHandIndexRef.current
@@ -2166,7 +2512,7 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                 deployHighlightGroup.visible = true;
                 leftPocketMesh.visible = engine.isEnemyFlankDestroyed('left');
                 rightPocketMesh.visible = engine.isEnemyFlankDestroyed('right');
-                zoneMat.opacity = 0.18 + Math.sin(tNow * 5.5) * 0.06;
+                zoneMat.opacity = 0.2 + Math.sin(tNow * 5.5) * 0.06;
                 pocketMat.opacity = zoneMat.opacity;
 
                 const dragPtr = dragPointerRef.current;
@@ -2183,15 +2529,17 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                     const canAfford =
                         Boolean(cardStats) &&
                         engine.player.elixir >= cardStats.cost;
-                    const validPlacement = canAfford && clamped.valid;
                     reticleGroup.visible = true;
                     reticleGroup.position.set(clamped.x, 0, clamped.z);
                     reticleRing.rotation.z = tNow * 2.8;
-                    const colHex = validPlacement ? '#22c55e' : '#ef4444';
-                    reticleRingMat.color.set(colHex);
-                    reticleBeaconMat.color.set(colHex);
+                    reticleRingMat.color.set(
+                        canAfford && clamped.valid ? '#22c55e' : '#ef4444'
+                    );
                     const previewRadius = cardStats
-                        ? Math.max(1.2, cardStats.range)
+                        ? Math.max(
+                              1.4,
+                              cardStats.power.spawnRadius ?? cardStats.range
+                          )
                         : 1.5;
                     rangePreviewMesh.scale.set(previewRadius, previewRadius, 1);
                 } else {
@@ -2202,7 +2550,7 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                 reticleGroup.visible = false;
             }
 
-            // Mise à jour des 6 Tours 3D
+            // Mise à jour des 6 Tours Marvel
             for (let i = 0; i < engine.towers.length; i++) {
                 const t = engine.towers[i];
                 const vis = towerVisuals.get(t.id);
@@ -2213,9 +2561,8 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                 vis.hpBarGroup.visible = !t.destroyed;
 
                 if (!t.destroyed) {
-                    const spin = t.active ? 1.85 : 0.6;
+                    const spin = t.active ? 1.9 : 0.65;
                     vis.ringUpper.rotation.z = tNow * spin;
-                    vis.ringMid.rotation.y = -tNow * spin * 1.2;
                     vis.ringLower.rotation.z = -tNow * 0.85;
                     vis.coreMesh.rotation.y = tNow * 1.8;
                     vis.coreMesh.scale.setScalar(1 + t.fireFlash * 0.45);
@@ -2236,7 +2583,7 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                     vis.hpBarGroup.quaternion.copy(camera.quaternion);
                     const ratio = Math.max(0.001, t.hp / t.maxHp);
                     vis.hpFillMesh.scale.x = ratio;
-                    vis.hpFillMesh.position.x = -(1 - ratio) * 0.875;
+                    vis.hpFillMesh.position.x = -(1 - ratio) * 0.925;
                 } else {
                     vis.emberGlowMesh.scale.setScalar(
                         0.92 + Math.sin(tNow * 4 + i) * 0.08
@@ -2244,8 +2591,10 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                 }
             }
 
-            // Mise à jour des Unités 3D
+            // Mise à jour des Unités 3D + Rayons Continus (Iron Man / Ultron)
             activeUnitIdsScratch.clear();
+            let beamSlotIdx = 0;
+
             for (let i = 0; i < engine.units.length; i++) {
                 const u = engine.units[i];
                 if (!u.alive) continue;
@@ -2254,51 +2603,64 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                 const vis = acquireUnitVisual(u);
                 if (!vis) continue;
 
+                // Hauteur de bond parabolique (Hulk Méga Chevalier / Venom / Spider-Man)
+                const leapArcY = u.isLeaping
+                    ? Math.sin(u.leapProgress * Math.PI) * u.leapPeakHeight
+                    : 0;
+
                 const lunge = Math.sin(u.attackAnim * Math.PI) * 0.48;
                 const lungeX = Math.sin(u.facingAngle) * lunge;
                 const lungeZ = Math.cos(u.facingAngle) * lunge;
 
-                const bobY = u.isMoving
-                    ? Math.abs(Math.sin(u.walkPhase)) * 0.17
-                    : Math.sin(tNow * 2.8 + u.id) * 0.035;
+                const bobY =
+                    u.isLeaping || u.stunTimer > 0
+                        ? 0
+                        : u.isMoving
+                          ? Math.abs(Math.sin(u.walkPhase)) * 0.17
+                          : Math.sin(tNow * 2.8 + u.id) * 0.035;
                 const spawnDropY = u.spawnAnim * u.spawnAnim * 3.4;
-                const squashY =
-                    u.spawnAnim > 0.01
-                        ? 1 + Math.sin(u.spawnAnim * Math.PI) * 0.18
-                        : 1;
-                const scaleFactor = u.stats.scale;
 
                 vis.group.position.set(
                     u.x + u.knockX + lungeX,
-                    bobY + spawnDropY,
+                    0,
                     u.z + u.knockZ + lungeZ
                 );
-                vis.group.scale.set(
-                    scaleFactor,
-                    scaleFactor * squashY,
-                    scaleFactor
-                );
+                vis.bodyGroup.position.y = bobY + spawnDropY + leapArcY;
+                vis.bodyGroup.scale.setScalar(u.stats.scale);
 
-                // Animations des accessoires de rôle
+                // Ombre au sol rétrécit quand Hulk est haut dans les airs
+                const shadowScale =
+                    u.stats.scale * Math.max(0.45, 1 - leapArcY * 0.11);
+                vis.shadowMesh.scale.setScalar(shadowScale);
+
                 if (vis.rarityAuraRing.visible) {
                     vis.rarityAuraRing.rotation.z = tNow * 1.8;
                 }
-                if (vis.roleTankShield.visible) {
-                    vis.roleTankShield.rotation.y = u.facingAngle;
+
+                // Indicateurs visuels Stun / Slow / Charge
+                if (u.stunTimer > 0) {
+                    vis.statusRingMesh.visible = true;
+                    vis.statusRingMat.color.set('#facc15');
+                    vis.statusRingMesh.rotation.z = tNow * 9;
+                } else if (u.slowTimer > 0) {
+                    vis.statusRingMesh.visible = true;
+                    vis.statusRingMat.color.set('#e0f2fe');
+                    vis.statusRingMesh.rotation.z = tNow * 2.2;
+                } else {
+                    vis.statusRingMesh.visible = false;
                 }
-                if (vis.roleMageOrbs.visible) {
-                    vis.roleMageOrbs.rotation.y = tNow * 3.2 + u.id;
-                }
-                if (vis.roleRushChevron.visible) {
-                    vis.roleRushChevron.scale.setScalar(
-                        0.95 + Math.sin(tNow * 9 + u.id) * 0.1
-                    );
+
+                vis.chargeAuraMesh.visible = u.isCharging;
+                if (u.isCharging) {
+                    vis.chargeAuraMesh.rotation.y = tNow * 6;
                 }
 
                 vis.billboardGroup.quaternion.copy(camera.quaternion);
-                vis.portraitMesh.rotation.z = u.isMoving
-                    ? Math.sin(u.walkPhase) * 0.075
-                    : 0;
+                vis.portraitMesh.rotation.z = u.isLeaping
+                    ? Math.sin(u.leapProgress * Math.PI) * 0.18
+                    : u.isMoving
+                      ? Math.sin(u.walkPhase) * 0.075
+                      : 0;
 
                 vis.pedestalMat.color.copy(vis.basePedestalColor);
                 if (u.hitFlash > 0.02) {
@@ -2312,7 +2674,7 @@ export const ClashScene3D = React.memo(function ClashScene3D({
 
                 const hpRatio = Math.max(0.001, u.hp / u.maxHp);
                 vis.hpFillMesh.scale.x = hpRatio;
-                vis.hpFillMesh.position.x = -(1 - hpRatio) * 0.59;
+                vis.hpFillMesh.position.x = -(1 - hpRatio) * 0.62;
                 if (u.side === 'player') {
                     vis.hpFillMat.color.copy(
                         hpRatio > 0.5 ? hpGreen : hpRatio > 0.25 ? hpAmber : hpRed
@@ -2320,6 +2682,38 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                 } else {
                     vis.hpFillMat.color.copy(hpRed);
                 }
+
+                // Barre de bouclier absorbant (Cap / Doom)
+                if (u.maxShieldHp > 0 && u.shieldHp > 0) {
+                    const shRatio = Math.max(0.01, u.shieldHp / u.maxShieldHp);
+                    vis.shieldBarBg.visible = true;
+                    vis.shieldFillMesh.visible = true;
+                    vis.shieldFillMesh.scale.x = shRatio;
+                    vis.shieldFillMesh.position.x = -(1 - shRatio) * 0.62;
+                } else {
+                    vis.shieldBarBg.visible = false;
+                    vis.shieldFillMesh.visible = false;
+                }
+
+                // Rayon continu Iron Man / Ultron
+                if (u.beamActive && beamSlotIdx < MAX_BEAM_CONTINUOUS_POOL) {
+                    const bSlot = continuousBeamPool[beamSlotIdx++];
+                    const dist = Math.hypot(
+                        u.beamTargetX - u.x,
+                        u.beamTargetZ - u.z
+                    );
+                    const ramp = 1 + Math.min(1, u.beamLockTime / 3.0) * 1.35;
+                    bSlot.group.visible = true;
+                    bSlot.group.position.set(u.x, 1.65, u.z);
+                    bSlot.group.lookAt(u.beamTargetX, 1.35, u.beamTargetZ);
+                    bSlot.group.scale.set(ramp, ramp, Math.max(0.4, dist));
+                    bSlot.outerMat.color.set(u.stats.power.vfxColor);
+                }
+            }
+
+            // Cacher les slots de rayons continus inutilisés
+            for (let k = beamSlotIdx; k < MAX_BEAM_CONTINUOUS_POOL; k++) {
+                continuousBeamPool[k].group.visible = false;
             }
 
             for (const [uid, vis] of unitVisualById.entries()) {
@@ -2331,34 +2725,56 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                 }
             }
 
-            // Pool Projectiles double-couche
+            // Pool Projectiles (dont Bouclier tournoyant de Captain America)
             for (let i = 0; i < MAX_PROJECTILE_POOL; i++) {
                 const slot = projectilePool[i];
                 const proj = engine.projectiles[i];
                 if (proj && proj.alive) {
-                    if (proj.isTowerShot) {
+                    if (proj.isShieldThrow) {
                         slot.orbGroup.visible = false;
+                        slot.beamGroup.visible = false;
+                        slot.shieldDiscMesh.visible = true;
+                        slot.shieldDiscMesh.position.set(proj.x, proj.y, proj.z);
+                        slot.shieldDiscMesh.rotation.y = tNow * 18;
+                    } else if (proj.isTowerShot) {
+                        slot.orbGroup.visible = false;
+                        slot.shieldDiscMesh.visible = false;
                         slot.beamGroup.visible = true;
                         slot.beamGroup.position.set(proj.x, proj.y, proj.z);
-                        slot.beamGroup.lookAt(proj.targetX, 1.0, proj.targetZ);
+                        slot.beamGroup.lookAt(proj.targetX, 1.1, proj.targetZ);
                         slot.beamHaloMat.color.set(proj.colorHex);
                     } else {
                         slot.beamGroup.visible = false;
+                        slot.shieldDiscMesh.visible = false;
                         slot.orbGroup.visible = true;
                         slot.orbGroup.position.set(proj.x, proj.y, proj.z);
                         slot.orbHaloMat.color.set(proj.colorHex);
                         const pulse = 1 + Math.sin(tNow * 22) * 0.18;
                         slot.orbGroup.scale.setScalar(
-                            proj.splashRadius > 0 ? pulse * 1.45 : pulse
+                            proj.splashRadius > 0 ? pulse * 1.4 : pulse
                         );
                     }
                 } else {
                     slot.orbGroup.visible = false;
                     slot.beamGroup.visible = false;
+                    slot.shieldDiscMesh.visible = false;
                 }
             }
 
-            // Pool Ondes de choc au sol
+            // Pool Éclairs 3D (Thor / Electro)
+            for (let i = 0; i < MAX_LIGHTNING_POOL; i++) {
+                const bolt = lightningPool[i];
+                if (!bolt.active) continue;
+                bolt.life -= frameDt;
+                if (bolt.life <= 0) {
+                    bolt.active = false;
+                    bolt.line.visible = false;
+                } else {
+                    bolt.mat.opacity = bolt.life / bolt.maxLife;
+                }
+            }
+
+            // Pool Ondes de choc
             for (let i = 0; i < MAX_SHOCKWAVE_POOL; i++) {
                 const s = shockwavePool[i];
                 if (!s.active) continue;
@@ -2372,11 +2788,11 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                 const radius =
                     s.startRadius + (s.endRadius - s.startRadius) * progress;
                 s.mesh.scale.setScalar(radius);
-                s.mat.opacity = (1 - progress) * 0.82;
+                s.mat.opacity = (1 - progress) * 0.85;
             }
 
             // Pool Faisceaux orbitaux
-            for (let i = 0; i < MAX_BEAM_POOL; i++) {
+            for (let i = 0; i < MAX_DROP_BEAM_POOL; i++) {
                 const b = dropBeamPool[i];
                 if (!b.active) continue;
                 b.life -= frameDt;
@@ -2390,7 +2806,7 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                 b.mat.opacity = ratio * 0.55;
             }
 
-            // Pool Arcs de frappe mêlée
+            // Pool Arcs mêlée
             for (let i = 0; i < MAX_SLASH_POOL; i++) {
                 const sl = slashPool[i];
                 if (!sl.active) continue;
@@ -2405,7 +2821,7 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                 sl.mat.opacity = (1 - p) * 0.92;
             }
 
-            // Pool Popups flottants Comics
+            // Pool Popups Comics
             for (let i = 0; i < MAX_POPUP_POOL; i++) {
                 const pop = popupPool[i];
                 if (!pop.active) continue;
@@ -2416,16 +2832,17 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                     continue;
                 }
                 const p = 1 - pop.life / pop.maxLife;
-                pop.y += frameDt * 2.1;
+                pop.y += frameDt * 2.2;
                 pop.mesh.position.set(pop.x, pop.y, pop.z);
                 pop.mesh.quaternion.copy(camera.quaternion);
                 const popScale =
-                    pop.scale * (p < 0.2 ? 0.7 + (p / 0.2) * 0.45 : 1.15 - p * 0.2);
+                    pop.scale *
+                    (p < 0.2 ? 0.7 + (p / 0.2) * 0.45 : 1.15 - p * 0.2);
                 pop.mesh.scale.setScalar(popScale);
                 pop.mat.opacity = p > 0.6 ? Math.max(0, (1 - p) / 0.4) : 1;
             }
 
-            // Pool Particules InstancedMesh
+            // Pool Particules
             let anyParticleUpdated = false;
             for (let i = 0; i < MAX_PARTICLE_POOL; i++) {
                 const p = particles[i];
@@ -2461,7 +2878,7 @@ export const ClashScene3D = React.memo(function ClashScene3D({
                 }
             }
 
-            // Micro-shake caméra à la chute d'une tour
+            // Micro-shake caméra
             if (shakeIntensity > 0.005) {
                 const sx = (Math.random() - 0.5) * 2 * shakeIntensity;
                 const sy = (Math.random() - 0.5) * 1.6 * shakeIntensity;

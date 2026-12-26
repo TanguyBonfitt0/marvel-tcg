@@ -12,17 +12,16 @@ import dynamic from 'next/dynamic';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import {
     MARVEL_CATALOG,
-    MARVEL_CARD_BY_ID,
     normalizeCardAlignment,
     resolveMarvelCardImage,
 } from '@/lib/marvel-catalog';
-import { DEMO_CONQUEST_OWNED_INVENTORY } from '@/lib/arena-demo';
 import {
     buildAutoClashDeck,
     buildClashUnitStats,
     CLASH_DECK_SIZE,
     CLASH_MAX_NEUTRAL_JOKERS,
     CLASH_ROLE_META,
+    getCuratedClashCards,
     loadSavedClashDeckIds,
     RARITY_FRAME_HEX,
     saveClashDeckIds,
@@ -91,19 +90,15 @@ export default function Clash3DArenaPage() {
     );
     const [catalogCards, setCatalogCards] =
         useState<MarvelCard[]>(MARVEL_CATALOG);
-    const [ownedCards, setOwnedCards] = useState<MarvelCard[]>(() =>
-        supabaseReady
-            ? []
-            : DEMO_CONQUEST_OWNED_INVENTORY.map((i) =>
-                  MARVEL_CARD_BY_ID.get(i.cardId)
-              ).filter((c): c is MarvelCard => Boolean(c))
+    const [ownedCardIds, setOwnedCardIds] = useState<Set<number>>(
+        () => new Set()
     );
 
     // Paramètres pré-match
     const [camp, setCamp] = useState<PlayableCamp>('good');
     const [difficulty, setDifficulty] = useState<AIDifficulty>('veteran');
     const [deckCards, setDeckCards] = useState<MarvelCard[]>(() =>
-        buildAutoClashDeck(MARVEL_CATALOG, 'good', MARVEL_CATALOG)
+        buildAutoClashDeck(MARVEL_CATALOG, 'good')
     );
     const [deckEditorOpen, setDeckEditorOpen] = useState(false);
     const [editorSearch, setEditorSearch] = useState('');
@@ -164,12 +159,15 @@ export default function Clash3DArenaPage() {
                             : MARVEL_CATALOG;
                     setCatalogCards(liveCatalog);
 
-                    const liveOwned = Array.isArray(data.ownedCollection)
-                        ? data.ownedCollection
-                              .map((x) => x.card)
-                              .filter((c): c is MarvelCard => Boolean(c))
-                        : [];
-                    setOwnedCards(liveOwned);
+                    const liveOwnedIds = new Set<number>();
+                    if (Array.isArray(data.ownedCollection)) {
+                        for (const item of data.ownedCollection) {
+                            if (item?.card?.id) {
+                                liveOwnedIds.add(item.card.id);
+                            }
+                        }
+                    }
+                    setOwnedCardIds(liveOwnedIds);
                     setLoading(false);
                 }
             )
@@ -182,38 +180,27 @@ export default function Clash3DArenaPage() {
         };
     }, [supabaseReady]);
 
-    // Pool disponible pour composer le deck (cartes débloquées en priorité, sinon catalogue)
+    // Roster concentré de 24 héros & vilains Marvel aux pouvoirs signatures
+    const curatedCards = useMemo(
+        () => getCuratedClashCards(catalogCards),
+        [catalogCards]
+    );
+
+    // Pool éligible pour le camp choisi (10 personnages du camp + 4 jokers Neutres)
     const eligiblePool = useMemo(() => {
-        const source = ownedCards.length >= 8 ? ownedCards : catalogCards;
-        const map = new Map<number, MarvelCard>();
-        for (const c of source) {
+        return curatedCards.filter((c) => {
             const align = normalizeCardAlignment(c.alignment);
-            if (align === camp || align === 'neutral') {
-                map.set(c.id, c);
-            }
-        }
-        // Si le joueur a trop peu de cartes de ce camp, compléter avec le catalogue
-        const campCount = Array.from(map.values()).filter(
-            (c) => normalizeCardAlignment(c.alignment) === camp
-        ).length;
-        if (campCount < CLASH_DECK_SIZE - CLASH_MAX_NEUTRAL_JOKERS) {
-            for (const c of catalogCards) {
-                const align = normalizeCardAlignment(c.alignment);
-                if ((align === camp || align === 'neutral') && !map.has(c.id)) {
-                    map.set(c.id, c);
-                }
-            }
-        }
-        return Array.from(map.values());
-    }, [camp, catalogCards, ownedCards]);
+            return align === camp || align === 'neutral';
+        });
+    }, [camp, curatedCards]);
 
     const cardById = useMemo(() => {
         const m = new Map<number, MarvelCard>();
-        for (const c of catalogCards) m.set(c.id, c);
+        for (const c of curatedCards) m.set(c.id, c);
         return m;
-    }, [catalogCards]);
+    }, [curatedCards]);
 
-    // Initialiser / restaurer le deck sauvegardé quand le camp ou le pool change
+    // Initialiser / restaurer le deck sauvegardé quand le camp ou le catalogue change
     useEffect(() => {
         const timer = window.setTimeout(() => {
             const savedIds = loadSavedClashDeckIds(camp);
@@ -226,10 +213,10 @@ export default function Clash3DArenaPage() {
                     return;
                 }
             }
-            setDeckCards(buildAutoClashDeck(eligiblePool, camp, catalogCards));
+            setDeckCards(buildAutoClashDeck(catalogCards, camp));
         }, 0);
         return () => window.clearTimeout(timer);
-    }, [camp, cardById, catalogCards, eligiblePool]);
+    }, [camp, cardById, catalogCards]);
 
     const deckValidation = useMemo(
         () => validateClashDeck(deckCards, camp),
@@ -267,11 +254,7 @@ export default function Clash3DArenaPage() {
             clashSound.unlock();
             const activeDiff = overrideDifficulty ?? difficulty;
             const enemyCamp: PlayableCamp = camp === 'good' ? 'bad' : 'good';
-            const enemyDeck = buildAutoClashDeck(
-                catalogCards,
-                enemyCamp,
-                catalogCards
-            );
+            const enemyDeck = buildAutoClashDeck(catalogCards, enemyCamp);
 
             saveClashDeckIds(
                 camp,
@@ -422,7 +405,10 @@ export default function Clash3DArenaPage() {
                 if (!q) return true;
                 return (
                     st.card.name.toLowerCase().includes(q) ||
-                    st.roleLabel.toLowerCase().includes(q)
+                    st.roleLabel.toLowerCase().includes(q) ||
+                    st.power.name.toLowerCase().includes(q) ||
+                    st.power.shortTag.toLowerCase().includes(q) ||
+                    st.power.description.toLowerCase().includes(q)
                 );
             })
             .sort((a, b) => a.cost - b.cost || b.ovr - a.ovr);
@@ -603,20 +589,46 @@ export default function Clash3DArenaPage() {
                 </header>
 
                 {/* HUD INFÉRIEUR : BARRE D'ÉLIXIR + MAIN DE 4 CARTES + SUIVANTE */}
-                <footer className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-2 p-2.5 sm:p-4">
-                    {/* Indication compacte si une carte est sélectionnée */}
-                    {selectedHandIdx !== null && hud.phase !== 'finished' && (
-                        <div className="rounded-full border border-emerald-400/50 bg-black/85 px-3.5 py-1 font-mono text-[11px] font-bold text-emerald-300 shadow-lg">
-                            Clique sur la zone verte du plateau pour déployer{' '}
-                            {hud.playerHand[selectedHandIdx]?.card.name}
-                        </div>
-                    )}
+                <footer className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-1.5 px-2 pb-2 sm:px-4 sm:pb-2.5">
+                    {/* Indication compacte avec pouvoir signature de la carte sélectionnée */}
+                    {selectedHandIdx !== null &&
+                        hud.phase !== 'finished' &&
+                        hud.playerHand[selectedHandIdx] && (
+                            <div className="flex items-center gap-2 rounded-full border border-emerald-400/50 bg-black/88 px-3.5 py-1 text-[11px] font-semibold text-emerald-200 shadow-lg backdrop-blur-sm">
+                                <span
+                                    className="rounded px-1.5 py-0.5 font-mono text-[9px] font-black uppercase text-zinc-950"
+                                    style={{
+                                        backgroundColor:
+                                            hud.playerHand[selectedHandIdx].power
+                                                .vfxColor,
+                                    }}
+                                >
+                                    {
+                                        hud.playerHand[selectedHandIdx].power
+                                            .shortTag
+                                    }
+                                </span>
+                                <span className="truncate max-w-[75vw] sm:max-w-md">
+                                    <strong className="text-white">
+                                        {
+                                            hud.playerHand[selectedHandIdx].card
+                                                .name
+                                        }
+                                    </strong>{' '}
+                                    —{' '}
+                                    {
+                                        hud.playerHand[selectedHandIdx].power
+                                            .name
+                                    }
+                                </span>
+                            </div>
+                        )}
 
-                    <div className="pointer-events-auto w-full max-w-2xl rounded-2xl border-2 border-black bg-[#090d16]/94 p-2.5 sm:p-3 shadow-[6px_6px_0_#000] backdrop-blur-md space-y-2.5">
+                    <div className="pointer-events-auto w-full max-w-xl rounded-2xl border-2 border-black bg-[#090d16]/92 p-2 sm:p-2.5 shadow-[5px_5px_0_#000] backdrop-blur-md space-y-2">
                         {/* Barre d'Élixir (0–10) */}
-                        <div className="flex items-center gap-2.5">
+                        <div className="flex items-center gap-2">
                             <div
-                                className={`flex h-8 w-10 shrink-0 items-center justify-center rounded-lg border-2 border-black font-comic-display text-lg font-black text-white shadow-[2px_2px_0_#000] ${
+                                className={`flex h-7 w-9 shrink-0 items-center justify-center rounded-lg border-2 border-black font-comic-display text-base font-black text-white shadow-[2px_2px_0_#000] ${
                                     hud.doubleElixir
                                         ? 'bg-gradient-to-br from-[#facc15] via-fuchsia-500 to-purple-700'
                                         : 'bg-gradient-to-br from-fuchsia-500 to-purple-700'
@@ -625,7 +637,7 @@ export default function Clash3DArenaPage() {
                                 {elixirWhole}
                             </div>
 
-                            <div className="relative h-5 flex-1 overflow-hidden rounded-lg border-2 border-black bg-zinc-950">
+                            <div className="relative h-4 flex-1 overflow-hidden rounded-lg border-2 border-black bg-zinc-950">
                                 <div
                                     style={{ width: `${elixirPct}%` }}
                                     className={`h-full transition-[width] duration-75 ${
@@ -645,15 +657,15 @@ export default function Clash3DArenaPage() {
                                 </div>
                             </div>
 
-                            <span className="hidden sm:inline-flex items-center gap-1 font-mono text-[11px] font-bold text-fuchsia-300">
-                                <Droplets className="h-3.5 w-3.5" />
+                            <span className="hidden sm:inline-flex items-center gap-1 font-mono text-[10px] font-bold text-fuchsia-300">
+                                <Droplets className="h-3 w-3" />
                                 {hud.doubleElixir ? '×2' : '×1'}
                             </span>
                         </div>
 
                         {/* Main de 4 cartes + Prochaine carte */}
                         <div className="flex items-end justify-between gap-2">
-                            <div className="grid grid-cols-4 gap-1.5 sm:gap-2.5 flex-1">
+                            <div className="grid grid-cols-4 gap-1.5 sm:gap-2 flex-1">
                                 {hud.playerHand.map((st, idx) => {
                                     const canAfford =
                                         hud.playerElixir >= st.cost;
@@ -672,6 +684,7 @@ export default function Clash3DArenaPage() {
                                         <button
                                             key={`${st.cardId}-${idx}`}
                                             type="button"
+                                            title={`${st.card.name} — ${st.power.name} : ${st.power.description}`}
                                             onPointerDown={(e) => {
                                                 clashSound.unlock();
                                                 if (!canAfford || hud.phase === 'finished') {
@@ -701,13 +714,13 @@ export default function Clash3DArenaPage() {
                                             }}
                                             className={`group relative flex flex-col overflow-hidden rounded-xl border-2 bg-zinc-950 text-left transition-transform touch-none cursor-pointer ${
                                                 isSelected
-                                                    ? '-translate-y-2.5 scale-[1.03] shadow-[0_0_24px_rgba(250,204,21,0.65)]'
+                                                    ? '-translate-y-2 scale-[1.03] shadow-[0_0_22px_rgba(250,204,21,0.65)]'
                                                     : canAfford
                                                       ? 'hover:-translate-y-1 shadow-[3px_3px_0_#000]'
                                                       : 'cursor-not-allowed'
                                             }`}
                                         >
-                                            <div className="relative aspect-[4/4] w-full overflow-hidden bg-zinc-900">
+                                            <div className="relative h-[78px] sm:h-[88px] w-full overflow-hidden bg-zinc-900">
                                                 {/* eslint-disable-next-line @next/next/no-img-element */}
                                                 <img
                                                     src={imgUrl}
@@ -719,7 +732,7 @@ export default function Clash3DArenaPage() {
                                                             : 'grayscale-[55%] brightness-75'
                                                     }`}
                                                 />
-                                                <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black via-black/55 to-transparent" />
+                                                <div className="absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-black via-black/70 to-transparent" />
 
                                                 {/* Rideau de charge élixir en direct */}
                                                 {!canAfford && (
@@ -736,7 +749,7 @@ export default function Clash3DArenaPage() {
 
                                                 {/* Coût élixir */}
                                                 <span
-                                                    className={`absolute left-1 top-1 flex h-6 w-6 items-center justify-center rounded-full border-2 border-black font-comic-display text-xs font-black text-white shadow ${
+                                                    className={`absolute left-1 top-1 flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full border-2 border-black font-comic-display text-[11px] sm:text-xs font-black text-white shadow ${
                                                         canAfford
                                                             ? 'bg-fuchsia-600'
                                                             : 'bg-zinc-700'
@@ -750,16 +763,18 @@ export default function Clash3DArenaPage() {
                                                     {idx + 1}
                                                 </span>
 
-                                                <div className="absolute inset-x-1 bottom-1">
+                                                <div className="absolute inset-x-1 bottom-1 space-y-0.5">
                                                     <div className="truncate font-comic-display text-[11px] sm:text-xs font-black text-white leading-tight">
                                                         {st.card.name}
                                                     </div>
-                                                    <div className="font-mono text-[8px] font-bold uppercase text-zinc-300">
-                                                        {
-                                                            CLASH_ROLE_META[
-                                                                st.role
-                                                            ].shortLabel
-                                                        }
+                                                    <div
+                                                        className="inline-block max-w-full truncate rounded px-1 py-[1px] font-mono text-[7.5px] sm:text-[8px] font-black uppercase text-zinc-950"
+                                                        style={{
+                                                            backgroundColor:
+                                                                st.power.vfxColor,
+                                                        }}
+                                                    >
+                                                        {st.power.shortTag}
                                                     </div>
                                                 </div>
                                             </div>
@@ -770,11 +785,11 @@ export default function Clash3DArenaPage() {
 
                             {/* Prochaine carte en file */}
                             {hud.playerNextCard && (
-                                <div className="flex flex-col items-center gap-1 shrink-0 pl-1 border-l border-white/10">
-                                    <span className="font-mono text-[9px] font-bold uppercase text-zinc-400">
+                                <div className="flex flex-col items-center gap-0.5 shrink-0 pl-1.5 border-l border-white/10">
+                                    <span className="font-mono text-[8px] font-bold uppercase text-zinc-400">
                                         Suiv.
                                     </span>
-                                    <div className="relative h-14 w-12 overflow-hidden rounded-lg border border-white/20 bg-zinc-900 opacity-85">
+                                    <div className="relative h-12 w-10 overflow-hidden rounded-lg border border-white/20 bg-zinc-900 opacity-85">
                                         {/* eslint-disable-next-line @next/next/no-img-element */}
                                         <img
                                             src={resolveMarvelCardImage(
@@ -784,7 +799,7 @@ export default function Clash3DArenaPage() {
                                             alt={hud.playerNextCard.card.name}
                                             className="h-full w-full object-cover object-top"
                                         />
-                                        <span className="absolute bottom-0.5 right-0.5 rounded bg-fuchsia-700 px-1 font-mono text-[9px] font-black text-white">
+                                        <span className="absolute bottom-0.5 right-0.5 rounded bg-fuchsia-700 px-1 font-mono text-[8px] font-black text-white">
                                             {hud.playerNextCard.cost}
                                         </span>
                                     </div>
@@ -978,11 +993,13 @@ export default function Clash3DArenaPage() {
                             </h1>
 
                             <p className="text-sm text-zinc-300 leading-relaxed">
-                                Déploie ton deck de <strong>8 cartes</strong> en
-                                temps réel sur 2 voies et 2 ponts, gère ton
-                                élixir (0–10, ×2 dans la dernière minute) et
-                                détruis les tours adverses avant la fin des{' '}
-                                <strong>2 min 30</strong> !
+                                Défends la <strong>Tour des Avengers</strong>{' '}
+                                face au <strong>Château Fatalis</strong> !
+                                Choisis <strong>8 personnages iconiques</strong>{' '}
+                                parmi nos <strong>24 héros &amp; vilains</strong>{' '}
+                                dotés chacun d’un pouvoir signature (Bond Gamma
+                                de Hulk, Éclairs en chaîne de Thor, Rayon
+                                Unibeam d’Iron Man…).
                             </p>
                         </div>
 
@@ -1038,7 +1055,8 @@ export default function Clash3DArenaPage() {
                                     </span>
                                 </div>
                                 <p className="text-xs text-zinc-400">
-                                    Cartes Héros + jusqu’à 2 Neutres en renfort.
+                                    10 Avengers &amp; Héros + jusqu’à 2 Neutres
+                                    en renfort.
                                 </p>
                             </button>
 
@@ -1058,7 +1076,8 @@ export default function Clash3DArenaPage() {
                                     </span>
                                 </div>
                                 <p className="text-xs text-zinc-400">
-                                    Cartes Vilains + jusqu’à 2 Neutres en renfort.
+                                    10 Super-Vilains + jusqu’à 2 Neutres en
+                                    renfort.
                                 </p>
                             </button>
                         </div>
@@ -1112,7 +1131,7 @@ export default function Clash3DArenaPage() {
                     </div>
                 </section>
 
-                {/* Aperçu du Deck 8 Cartes */}
+                {/* Aperçu du Deck 8 Cartes + Pouvoirs Signatures */}
                 <section className="surface-comic-panel rounded-2xl p-5 sm:p-6 space-y-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
@@ -1150,11 +1169,7 @@ export default function Clash3DArenaPage() {
                                 type="button"
                                 onClick={() =>
                                     setDeckCards(
-                                        buildAutoClashDeck(
-                                            eligiblePool,
-                                            camp,
-                                            catalogCards
-                                        )
+                                        buildAutoClashDeck(catalogCards, camp)
                                     )
                                 }
                                 className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] hover:bg-white/[0.12] px-3.5 py-2 text-xs font-bold text-zinc-200 transition cursor-pointer"
@@ -1168,7 +1183,7 @@ export default function Clash3DArenaPage() {
                                 className="inline-flex items-center gap-1.5 rounded-xl border-2 border-black bg-[#facc15] hover:bg-amber-300 px-4 py-2 font-comic-display text-xs font-black uppercase tracking-wider text-zinc-950 shadow-[2px_2px_0_#000] transition cursor-pointer"
                             >
                                 <Wrench className="h-3.5 w-3.5" />
-                                Changer les cartes
+                                Changer les cartes ({eligiblePool.length})
                             </button>
                         </div>
                     </div>
@@ -1179,16 +1194,16 @@ export default function Clash3DArenaPage() {
                         </div>
                     )}
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                         {deckUnitStats.map((st) => (
                             <div
                                 key={st.cardId}
                                 style={{
                                     borderColor: RARITY_FRAME_HEX[st.rarity],
                                 }}
-                                className="group relative overflow-hidden rounded-xl border-2 bg-zinc-950 shadow-[3px_3px_0_#000]"
+                                className="group relative flex flex-col overflow-hidden rounded-2xl border-2 bg-[#0b101b] shadow-[4px_4px_0_#000] transition hover:-translate-y-0.5"
                             >
-                                <div className="relative aspect-[3/4] w-full overflow-hidden">
+                                <div className="relative h-36 w-full overflow-hidden bg-zinc-900">
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                     <img
                                         src={resolveMarvelCardImage(
@@ -1196,28 +1211,61 @@ export default function Clash3DArenaPage() {
                                             st.card.image_url
                                         )}
                                         alt={st.card.name}
-                                        className="h-full w-full object-cover object-top"
+                                        className="h-full w-full object-cover object-top transition duration-300 group-hover:scale-105"
                                         loading="lazy"
                                     />
-                                    <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black via-black/65 to-transparent" />
+                                    <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-[#0b101b] via-[#0b101b]/55 to-transparent" />
 
-                                    <span className="absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-black bg-fuchsia-600 font-comic-display text-xs font-black text-white">
+                                    <span className="absolute left-2 top-2 flex h-7 w-7 items-center justify-center rounded-full border-2 border-black bg-fuchsia-600 font-comic-display text-sm font-black text-white shadow-[2px_2px_0_#000]">
                                         {st.cost}
                                     </span>
 
-                                    <div className="absolute inset-x-1.5 bottom-1.5 space-y-0.5">
-                                        <div className="truncate font-comic-display text-xs font-black text-white">
-                                            {st.card.name}
-                                        </div>
+                                    <div className="absolute right-2 top-2 flex items-center gap-1">
+                                        {st.alignment === 'neutral' && (
+                                            <span className="rounded border border-black bg-[#facc15] px-1.5 py-0.5 font-mono text-[9px] font-black uppercase text-zinc-950">
+                                                JOKER
+                                            </span>
+                                        )}
                                         <span
-                                            className={`inline-block rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase ${CLASH_ROLE_META[st.role].badgeClass}`}
+                                            className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${CLASH_ROLE_META[st.role].badgeClass}`}
                                         >
                                             {CLASH_ROLE_META[st.role].shortLabel}
                                         </span>
-                                        <div className="font-mono text-[9px] text-zinc-300">
+                                    </div>
+
+                                    <div className="absolute inset-x-2.5 bottom-1.5 flex items-end justify-between gap-2">
+                                        <div className="truncate font-comic-display text-base font-black text-white drop-shadow">
+                                            {st.card.name}
+                                        </div>
+                                        <div className="shrink-0 font-mono text-[10px] font-bold text-zinc-300">
                                             {st.maxHp} PV • {st.damage} ATQ
                                         </div>
                                     </div>
+                                </div>
+
+                                <div className="flex flex-1 flex-col gap-1.5 px-3 py-2.5 border-t border-white/10">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span
+                                            className="truncate font-comic-display text-xs font-black uppercase tracking-wide"
+                                            style={{
+                                                color: st.power.vfxColor,
+                                            }}
+                                        >
+                                            {st.power.name}
+                                        </span>
+                                        <span
+                                            className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[8.5px] font-black uppercase text-zinc-950"
+                                            style={{
+                                                backgroundColor:
+                                                    st.power.vfxColor,
+                                            }}
+                                        >
+                                            {st.power.shortTag}
+                                        </span>
+                                    </div>
+                                    <p className="text-[11px] leading-snug text-zinc-300">
+                                        {st.power.description}
+                                    </p>
                                 </div>
                             </div>
                         ))}
@@ -1225,7 +1273,7 @@ export default function Clash3DArenaPage() {
                 </section>
             </main>
 
-            {/* MODALE ÉDITEUR DE DECK 8 CARTES */}
+            {/* MODALE ÉDITEUR DE DECK 8 CARTES (ROSTER CURATÉ 24 MARVEL) */}
             {deckEditorOpen && (
                 <div
                     role="dialog"
@@ -1236,18 +1284,20 @@ export default function Clash3DArenaPage() {
                 >
                     <div
                         onClick={(e) => e.stopPropagation()}
-                        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border-2 border-black bg-[#0b0f19] shadow-[8px_8px_0_#000]"
+                        className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border-2 border-black bg-[#0b0f19] shadow-[8px_8px_0_#000]"
                     >
                         <div className="h-[3px] w-full bg-gradient-to-r from-[#b91c1c] via-[#ec1d24] to-[#facc15]" />
                         <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
                             <div>
                                 <h2 className="font-comic-display italic text-2xl font-black uppercase text-white">
-                                    Deck {camp === 'good' ? 'Héros' : 'Vilains'}{' '}
+                                    Roster {camp === 'good' ? 'Héros' : 'Vilains'}{' '}
                                     ({deckCards.length}/{CLASH_DECK_SIZE})
                                 </h2>
                                 <p className="text-xs text-zinc-400">
-                                    Sélectionne 8 cartes ({deckValidation.neutralCount}
-                                    /{CLASH_MAX_NEUTRAL_JOKERS} jokers Neutres) •
+                                    Choisis 8 champions parmi les{' '}
+                                    {eligiblePool.length} disponibles (
+                                    {deckValidation.neutralCount}/
+                                    {CLASH_MAX_NEUTRAL_JOKERS} jokers Neutres) •
                                     Coût moy. {deckValidation.averageCost} Élixir
                                 </p>
                             </div>
@@ -1261,7 +1311,7 @@ export default function Clash3DArenaPage() {
                         </div>
 
                         <div className="border-b border-white/10 bg-black/35 px-5 py-3">
-                            <div className="relative max-w-sm">
+                            <div className="relative max-w-md">
                                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
                                 <input
                                     type="text"
@@ -1269,17 +1319,20 @@ export default function Clash3DArenaPage() {
                                     onChange={(e) =>
                                         setEditorSearch(e.target.value)
                                     }
-                                    placeholder="Rechercher par nom ou rôle (Tank, Mage, Rush…)"
+                                    placeholder="Rechercher un héros, un rôle ou un pouvoir (Bond, Éclair, Rayon…)"
                                     className="w-full rounded-xl border border-white/15 bg-black/60 py-2 pl-9 pr-3 text-xs text-white placeholder-zinc-500 focus:border-[#facc15] focus:outline-none"
                                 />
                             </div>
                         </div>
 
                         <div className="flex-1 overflow-y-auto p-5">
-                            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
-                                {filteredEditorPool.slice(0, 120).map((st) => {
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                                {filteredEditorPool.map((st) => {
                                     const selected = deckCards.some(
                                         (c) => c.id === st.cardId
+                                    );
+                                    const ownedInAlbum = ownedCardIds.has(
+                                        st.cardId
                                     );
                                     const neutralFull =
                                         !selected &&
@@ -1299,52 +1352,95 @@ export default function Clash3DArenaPage() {
                                             onClick={() =>
                                                 toggleDeckCard(st.card)
                                             }
-                                            className={`relative flex flex-col overflow-hidden rounded-xl border-2 text-left transition cursor-pointer ${
+                                            className={`relative flex flex-col overflow-hidden rounded-2xl border-2 text-left transition cursor-pointer ${
                                                 selected
-                                                    ? 'border-[#facc15] bg-[#facc15]/15 shadow-[3px_3px_0_#000]'
+                                                    ? 'border-[#facc15] bg-[#facc15]/12 shadow-[4px_4px_0_#000]'
                                                     : disabled
-                                                      ? 'border-white/5 bg-black/40 opacity-35 cursor-not-allowed'
+                                                      ? 'border-white/5 bg-black/40 opacity-40 cursor-not-allowed'
                                                       : 'border-white/10 bg-white/[0.03] hover:border-white/30'
                                             }`}
                                         >
-                                            <div className="relative aspect-[4/3] w-full overflow-hidden bg-zinc-900">
-                                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                <img
-                                                    src={resolveMarvelCardImage(
-                                                        st.card.id,
-                                                        st.card.image_url
-                                                    )}
-                                                    alt={st.card.name}
-                                                    className="h-full w-full object-cover object-top"
-                                                    loading="lazy"
-                                                />
-                                                <span className="absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-black bg-fuchsia-600 font-mono text-[10px] font-black text-white">
-                                                    {st.cost}
-                                                </span>
-                                                {selected && (
-                                                    <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-black bg-[#facc15] text-zinc-950">
-                                                        <Check className="h-3 w-3 stroke-[3]" />
+                                            <div className="flex items-stretch gap-3 p-3">
+                                                <div className="relative h-24 w-20 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-zinc-900">
+                                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                    <img
+                                                        src={resolveMarvelCardImage(
+                                                            st.card.id,
+                                                            st.card.image_url
+                                                        )}
+                                                        alt={st.card.name}
+                                                        className="h-full w-full object-cover object-top"
+                                                        loading="lazy"
+                                                    />
+                                                    <span className="absolute left-1 top-1 flex h-6 w-6 items-center justify-center rounded-full border-2 border-black bg-fuchsia-600 font-comic-display text-xs font-black text-white">
+                                                        {st.cost}
                                                     </span>
-                                                )}
-                                            </div>
-                                            <div className="p-2 space-y-0.5">
-                                                <div className="truncate font-comic-display text-xs font-black text-white">
-                                                    {st.card.name}
-                                                </div>
-                                                <div className="flex items-center justify-between gap-1 font-mono text-[9px]">
-                                                    <span className="text-zinc-300">
-                                                        {
-                                                            CLASH_ROLE_META[
-                                                                st.role
-                                                            ].shortLabel
-                                                        }
-                                                    </span>
-                                                    {st.alignment ===
-                                                        'neutral' && (
-                                                        <span className="text-[#facc15] font-bold">
-                                                            JOKER
+                                                    {selected && (
+                                                        <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full border border-black bg-[#facc15] text-zinc-950">
+                                                            <Check className="h-3 w-3 stroke-[3]" />
                                                         </span>
                                                     )}
+                                                </div>
+
+                                                <div className="min-w-0 flex-1 space-y-1">
+                                                    <div className="flex items-center justify-between gap-1.5">
+                                                        <div className="truncate font-comic-display text-base font-black text-white">
+                                                            {st.card.name}
+                                                        </div>
+                                                        {st.alignment ===
+                                                            'neutral' && (
+                                                            <span className="shrink-0 rounded bg-[#facc15] px-1.5 py-0.5 font-mono text-[8.5px] font-black uppercase text-zinc-950">
+                                                                JOKER
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                                                        <span
+                                                            className={`rounded border px-1.5 py-0.5 text-[8.5px] font-bold uppercase ${CLASH_ROLE_META[st.role].badgeClass}`}
+                                                        >
+                                                            {
+                                                                CLASH_ROLE_META[
+                                                                    st.role
+                                                                ].shortLabel
+                                                            }
+                                                        </span>
+                                                        <span className="text-zinc-300">
+                                                            {st.maxHp} PV •{' '}
+                                                            {st.damage} ATQ
+                                                        </span>
+                                                        {ownedInAlbum && (
+                                                            <span className="text-emerald-400">
+                                                                • Album
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="flex items-center gap-1.5 pt-0.5">
+                                                        <span
+                                                            className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[8px] font-black uppercase text-zinc-950"
+                                                            style={{
+                                                                backgroundColor:
+                                                                    st.power
+                                                                        .vfxColor,
+                                                            }}
+                                                        >
+                                                            {st.power.shortTag}
+                                                        </span>
+                                                        <span
+                                                            className="truncate font-comic-display text-xs font-black uppercase"
+                                                            style={{
+                                                                color: st.power
+                                                                    .vfxColor,
+                                                            }}
+                                                        >
+                                                            {st.power.name}
+                                                        </span>
+                                                    </div>
+
+                                                    <p className="text-[11px] leading-snug text-zinc-300">
+                                                        {st.power.description}
+                                                    </p>
                                                 </div>
                                             </div>
                                         </button>
