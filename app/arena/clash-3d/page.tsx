@@ -247,6 +247,16 @@ export default function Clash3DArenaPage() {
         };
     }, []);
 
+    // Bloquer le scroll de page pendant le match plein écran (évite la barre de défilement)
+    useEffect(() => {
+        if (!inMatch) return;
+        const prev = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            document.body.style.overflow = prev;
+        };
+    }, [inMatch]);
+
     // Lancer ou relancer une partie Clash 3D
     const startMatch = useCallback(
         (overrideDifficulty?: AIDifficulty) => {
@@ -423,7 +433,7 @@ export default function Clash3DArenaPage() {
         const elixirPct = (hud.playerElixir / CLASH_RULES.maxElixir) * 100;
 
         return (
-            <div className="relative h-[100dvh] w-full overflow-hidden bg-[#050812] text-white select-none">
+            <div className="fixed inset-0 z-50 h-[100dvh] w-full overflow-hidden bg-[#050812] text-white select-none">
                 {/* Scène 3D Three.js plein écran (0 re-render lié au HUD) */}
                 <div className="absolute inset-0">
                     <ClashScene3D
@@ -471,8 +481,8 @@ export default function Clash3DArenaPage() {
                 {/* HUD SUPÉRIEUR : COURONNES, TIMER, PHASE & CONTRÔLES */}
                 <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-2.5 sm:p-4">
                     {/* Adversaire & Couronnes */}
-                    <div className="pointer-events-auto flex items-center gap-2.5 rounded-xl border-2 border-black bg-[#090d16]/90 px-3 py-2 shadow-[3px_3px_0_#000] backdrop-blur-sm">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-red-500/40 bg-[#ec1d24]/20 text-red-300">
+                    <div className="pointer-events-auto flex items-center gap-2.5 rounded-2xl border border-red-400/25 bg-[#070b15]/78 px-3 py-2 shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-xl ring-1 ring-black/60">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-red-500/40 bg-gradient-to-br from-red-600/35 to-red-950/60 text-red-300">
                             <Bot className="h-4 w-4" />
                         </div>
                         <div className="leading-tight">
@@ -485,7 +495,7 @@ export default function Clash3DArenaPage() {
                                         key={`ec-${i}`}
                                         className={`h-3.5 w-3.5 ${
                                             i < hud.enemyCrowns
-                                                ? 'fill-[#ec1d24] text-[#ec1d24]'
+                                                ? 'fill-[#ef4444] text-[#ef4444] drop-shadow-[0_0_6px_rgba(239,68,68,0.75)]'
                                                 : 'text-zinc-600'
                                         }`}
                                     />
@@ -497,23 +507,23 @@ export default function Clash3DArenaPage() {
                     {/* Timer central + Indicateur ×2 / Mort Subite */}
                     <div className="flex flex-col items-center gap-1">
                         <div
-                            className={`rounded-xl border-2 border-black px-4 py-1.5 font-mono text-base sm:text-xl font-black tracking-widest shadow-[3px_3px_0_#000] ${
+                            className={`rounded-2xl border px-4 py-1.5 font-mono text-base sm:text-xl font-black tracking-widest shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-xl ring-1 ring-black/60 ${
                                 hud.phase === 'sudden_death'
-                                    ? 'bg-[#ec1d24] text-white animate-pulse'
+                                    ? 'border-red-300/60 bg-gradient-to-r from-red-700 to-rose-600 text-white animate-pulse'
                                     : hud.doubleElixir
-                                      ? 'bg-gradient-to-r from-purple-700 to-fuchsia-600 text-white'
-                                      : 'bg-[#090d16]/92 text-white'
+                                      ? 'border-fuchsia-300/50 bg-gradient-to-r from-purple-700/90 to-fuchsia-600/90 text-white'
+                                      : 'border-white/15 bg-[#070b15]/80 text-white'
                             }`}
                         >
                             {formatClock(hud.timeRemaining)}
                         </div>
                         {hud.phase === 'sudden_death' ? (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-black bg-[#facc15] px-2.5 py-0.5 font-comic-display text-[10px] font-black uppercase tracking-wider text-zinc-950 shadow-[2px_2px_0_#000]">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-black bg-[#facc15] px-2.5 py-0.5 font-comic-display text-[10px] font-black uppercase tracking-wider text-zinc-950 shadow-md">
                                 <Flame className="h-3 w-3" />
                                 MORT SUBITE • 1 TOUR = VICTOIRE
                             </span>
                         ) : hud.doubleElixir ? (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-black bg-fuchsia-500 px-2.5 py-0.5 font-comic-display text-[10px] font-black uppercase tracking-wider text-white shadow-[2px_2px_0_#000]">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-fuchsia-300/40 bg-fuchsia-600/90 px-2.5 py-0.5 font-comic-display text-[10px] font-black uppercase tracking-wider text-white shadow-md">
                                 <Zap className="h-3 w-3" />
                                 ×2 ÉLIXIR
                             </span>
@@ -522,7 +532,7 @@ export default function Clash3DArenaPage() {
 
                     {/* Couronnes Joueur + Boutons rapides */}
                     <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
-                        <div className="hidden sm:flex items-center gap-2 rounded-xl border-2 border-black bg-[#090d16]/90 px-3 py-2 shadow-[3px_3px_0_#000]">
+                        <div className="hidden sm:flex items-center gap-2 rounded-2xl border border-sky-400/25 bg-[#070b15]/78 px-3 py-2 shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-xl ring-1 ring-black/60">
                             <div className="text-right leading-tight">
                                 <div className="font-comic-display text-xs font-black text-sky-300">
                                     {viewerProfile?.username || 'TOI'}
@@ -533,7 +543,7 @@ export default function Clash3DArenaPage() {
                                             key={`pc-${i}`}
                                             className={`h-3.5 w-3.5 ${
                                                 i < hud.playerCrowns
-                                                    ? 'fill-[#facc15] text-[#facc15]'
+                                                    ? 'fill-[#facc15] text-[#facc15] drop-shadow-[0_0_6px_rgba(250,204,21,0.75)]'
                                                     : 'text-zinc-600'
                                             }`}
                                         />
@@ -546,7 +556,7 @@ export default function Clash3DArenaPage() {
                             type="button"
                             onClick={toggleMute}
                             title={soundMuted ? 'Activer les effets sonores' : 'Couper le son'}
-                            className="rounded-xl border-2 border-black bg-[#090d16]/90 hover:bg-zinc-800 p-2 text-zinc-200 shadow-[2px_2px_0_#000] transition cursor-pointer"
+                            className="rounded-xl border border-white/15 bg-[#070b15]/78 hover:bg-white/15 p-2 text-zinc-200 shadow-lg backdrop-blur-xl transition cursor-pointer"
                         >
                             {soundMuted ? (
                                 <VolumeX className="h-4 w-4 text-zinc-500" />
@@ -558,7 +568,7 @@ export default function Clash3DArenaPage() {
                             type="button"
                             onClick={togglePause}
                             title={hud.paused ? 'Reprendre' : 'Pause'}
-                            className="rounded-xl border-2 border-black bg-[#090d16]/90 hover:bg-zinc-800 p-2 text-zinc-200 shadow-[2px_2px_0_#000] transition cursor-pointer"
+                            className="rounded-xl border border-white/15 bg-[#070b15]/78 hover:bg-white/15 p-2 text-zinc-200 shadow-lg backdrop-blur-xl transition cursor-pointer"
                         >
                             {hud.paused ? (
                                 <Play className="h-4 w-4 text-[#facc15]" />
@@ -570,7 +580,7 @@ export default function Clash3DArenaPage() {
                             type="button"
                             onClick={() => startMatch()}
                             title="Rejouer"
-                            className="rounded-xl border-2 border-black bg-[#090d16]/90 hover:bg-zinc-800 p-2 text-zinc-200 shadow-[2px_2px_0_#000] transition cursor-pointer"
+                            className="rounded-xl border border-white/15 bg-[#070b15]/78 hover:bg-white/15 p-2 text-zinc-200 shadow-lg backdrop-blur-xl transition cursor-pointer"
                         >
                             <RotateCcw className="h-4 w-4 text-[#facc15]" />
                         </button>
@@ -581,7 +591,7 @@ export default function Clash3DArenaPage() {
                                 selectHandIndex(null);
                             }}
                             title="Quitter le combat"
-                            className="rounded-xl border-2 border-black bg-[#090d16]/90 hover:bg-[#ec1d24] p-2 text-zinc-200 hover:text-white shadow-[2px_2px_0_#000] transition cursor-pointer"
+                            className="rounded-xl border border-white/15 bg-[#070b15]/78 hover:bg-[#ec1d24] p-2 text-zinc-200 hover:text-white shadow-lg backdrop-blur-xl transition cursor-pointer"
                         >
                             <X className="h-4 w-4" />
                         </button>
@@ -594,7 +604,7 @@ export default function Clash3DArenaPage() {
                     {selectedHandIdx !== null &&
                         hud.phase !== 'finished' &&
                         hud.playerHand[selectedHandIdx] && (
-                            <div className="flex items-center gap-2 rounded-full border border-emerald-400/50 bg-black/88 px-3.5 py-1 text-[11px] font-semibold text-emerald-200 shadow-lg backdrop-blur-sm">
+                            <div className="flex items-center gap-2 rounded-full border border-emerald-400/50 bg-[#050811]/88 px-3.5 py-1 text-[11px] font-semibold text-emerald-200 shadow-xl backdrop-blur-xl">
                                 <span
                                     className="rounded px-1.5 py-0.5 font-mono text-[9px] font-black uppercase text-zinc-950"
                                     style={{
@@ -624,11 +634,11 @@ export default function Clash3DArenaPage() {
                             </div>
                         )}
 
-                    <div className="pointer-events-auto w-full max-w-xl rounded-2xl border-2 border-black bg-[#090d16]/92 p-2 sm:p-2.5 shadow-[5px_5px_0_#000] backdrop-blur-md space-y-2">
+                    <div className="pointer-events-auto w-full max-w-xl rounded-2xl border border-white/15 bg-[#070b15]/82 p-2 sm:p-2.5 shadow-[0_14px_40px_rgba(0,0,0,0.7)] backdrop-blur-xl ring-1 ring-black/70 space-y-2">
                         {/* Barre d'Élixir (0–10) */}
                         <div className="flex items-center gap-2">
                             <div
-                                className={`flex h-7 w-9 shrink-0 items-center justify-center rounded-lg border-2 border-black font-comic-display text-base font-black text-white shadow-[2px_2px_0_#000] ${
+                                className={`flex h-7 w-9 shrink-0 items-center justify-center rounded-xl border border-white/25 font-comic-display text-base font-black text-white shadow-[0_0_16px_rgba(217,70,239,0.5)] ${
                                     hud.doubleElixir
                                         ? 'bg-gradient-to-br from-[#facc15] via-fuchsia-500 to-purple-700'
                                         : 'bg-gradient-to-br from-fuchsia-500 to-purple-700'
@@ -637,13 +647,13 @@ export default function Clash3DArenaPage() {
                                 {elixirWhole}
                             </div>
 
-                            <div className="relative h-4 flex-1 overflow-hidden rounded-lg border-2 border-black bg-zinc-950">
+                            <div className="relative h-4 flex-1 overflow-hidden rounded-full border border-white/15 bg-black/70 shadow-inner">
                                 <div
                                     style={{ width: `${elixirPct}%` }}
                                     className={`h-full transition-[width] duration-75 ${
                                         hud.doubleElixir
-                                            ? 'bg-gradient-to-r from-fuchsia-500 via-purple-400 to-[#facc15] shadow-[0_0_14px_rgba(250,204,21,0.5)]'
-                                            : 'bg-gradient-to-r from-purple-600 via-fuchsia-500 to-pink-400'
+                                            ? 'bg-gradient-to-r from-fuchsia-500 via-purple-400 to-[#facc15] shadow-[0_0_18px_rgba(250,204,21,0.75)]'
+                                            : 'bg-gradient-to-r from-purple-600 via-fuchsia-500 to-pink-400 shadow-[0_0_14px_rgba(217,70,239,0.6)]'
                                     }`}
                                 />
                                 {/* Graduations 1..9 */}
@@ -651,7 +661,7 @@ export default function Clash3DArenaPage() {
                                     {Array.from({ length: 10 }).map((_, idx) => (
                                         <div
                                             key={idx}
-                                            className="border-r border-black/55 last:border-r-0"
+                                            className="border-r border-black/50 last:border-r-0"
                                         />
                                     ))}
                                 </div>
