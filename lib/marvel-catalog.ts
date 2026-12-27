@@ -1,7 +1,12 @@
 import catalogData from '@/lib/marvel-catalog.json';
-import { CardRarity, MarvelCard } from '@/types/tcg';
+import { CardRarity, CardType, MarvelCard } from '@/types/tcg';
 
-export const MARVEL_CATALOG: MarvelCard[] = catalogData as MarvelCard[];
+export const MARVEL_CATALOG: MarvelCard[] = (catalogData as MarvelCard[]).map(
+    (c) => ({
+        ...c,
+        card_type: c.card_type === 'building' ? 'building' : 'character',
+    })
+);
 
 export const MARVEL_CATALOG_COUNT = MARVEL_CATALOG.length;
 
@@ -92,6 +97,23 @@ export function normalizeCardAlignment(
 }
 
 /**
+ * Normalise le type de carte (`character` ou `building`) issu de Supabase (`public.cards`).
+ * Toutes les cartes existantes ou sans type explicite restent en `'character'` par défaut.
+ */
+export function normalizeCardType(rawType: unknown): CardType {
+    const key = stripAccentsLower(rawType);
+    if (
+        key === 'building' ||
+        key === 'batiment' ||
+        key === 'location' ||
+        key === 'lieu'
+    ) {
+        return 'building';
+    }
+    return 'character';
+}
+
+/**
  * Résout systématiquement une URL d'image 100% fonctionnelle pour n'importe quelle carte Marvel
  * (cartes 1..390 comme nouvelles cartes ajoutées à la main #391, #392, etc.) :
  * - Priorise toujours l'image renseignée en base Supabase (`rawImageUrl`) lorsqu'elle est valide.
@@ -100,9 +122,11 @@ export function normalizeCardAlignment(
  */
 export function resolveMarvelCardImage(
     cardId: number,
-    rawImageUrl?: string | null
+    rawImageUrl?: string | null,
+    cardType: CardType = 'character'
 ): string {
-    const catalogImg = MARVEL_IMAGE_BY_ID.get(cardId);
+    const catalogImg =
+        cardType === 'building' ? undefined : MARVEL_IMAGE_BY_ID.get(cardId);
 
     if (!rawImageUrl || rawImageUrl.includes('no-portrait')) {
         return catalogImg || '';
@@ -139,13 +163,16 @@ export function resolveMarvelCardImage(
 }
 
 /**
- * Normalise une ligne brute `public.cards` issue de Supabase tout en conservant
- * à 100 % ses vraies données BDD (`id`, `name`, `full_name`, `rarity`, `alignment`, `image_url` et les 6 stats).
+ * Normalise une ligne brute `public.cards` (personnage) ou `public.buildings` (bâtiment)
+ * issue de Supabase tout en conservant à 100 % ses vraies données BDD et sans jamais
+ * mélanger les IDs de `public.buildings` (0, 1, 2...) avec ceux des personnages.
  */
 export function normalizeMarvelCard(
-    raw: Partial<MarvelCard> & { id: number | string }
+    raw: Partial<MarvelCard> & { id: number | string },
+    forcedCardType?: CardType
 ): MarvelCard {
     const id = Number(raw.id);
+    const cardType: CardType = forcedCardType ?? normalizeCardType(raw.card_type);
     const intelligence = normalizeStatValue(raw.intelligence);
     const strength = normalizeStatValue(raw.strength);
     const speed = normalizeStatValue(raw.speed);
@@ -156,7 +183,9 @@ export function normalizeMarvelCard(
     const name =
         typeof raw.name === 'string' && raw.name.trim()
             ? raw.name.trim()
-            : MARVEL_CARD_BY_ID.get(id)?.name || `Carte #${id}`;
+            : cardType === 'building'
+              ? `Bâtiment #${id}`
+              : MARVEL_CARD_BY_ID.get(id)?.name || `Carte #${id}`;
 
     const fullName =
         raw.full_name === null || raw.full_name === undefined
@@ -167,7 +196,7 @@ export function normalizeMarvelCard(
         id,
         name,
         full_name: fullName,
-        image_url: resolveMarvelCardImage(id, raw.image_url),
+        image_url: resolveMarvelCardImage(id, raw.image_url, cardType),
         alignment: normalizeCardAlignment(raw.alignment),
         intelligence,
         strength,
@@ -183,5 +212,12 @@ export function normalizeMarvelCard(
             power,
             combat,
         }),
+        card_type: cardType,
     };
+}
+
+export function normalizeBuildingCard(
+    raw: Partial<MarvelCard> & { id: number | string }
+): MarvelCard {
+    return normalizeMarvelCard(raw, 'building');
 }

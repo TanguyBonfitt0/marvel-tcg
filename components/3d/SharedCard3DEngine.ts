@@ -5,6 +5,7 @@ import { CardRarity, MarvelCard as MarvelCardType } from '@/types/tcg';
 import {
     MARVEL_IMAGE_BY_ID,
     normalizeCardRarity,
+    normalizeCardType,
     resolveMarvelCardImage,
 } from '@/lib/marvel-catalog';
 import {
@@ -244,7 +245,9 @@ class SharedCard3DEngine {
         quantity?: number,
         isNew?: boolean
     ): { frontTex: THREE.CanvasTexture; holoTex?: THREE.CanvasTexture } {
-        const key = `${card.id}:${quantity ?? 0}:${isNew ? 1 : 0}`;
+        const cardType = normalizeCardType(card.card_type);
+        const isBuilding = cardType === 'building';
+        const key = `${cardType}:${card.id}:${quantity ?? 0}:${isNew ? 1 : 0}`;
         const existing = this.frontTexCache.get(key);
         if (existing) {
             this.frontTexCache.delete(key);
@@ -263,7 +266,9 @@ class SharedCard3DEngine {
         }
 
         const cutoutUrl =
-            rarity === 'mythic' ? getMythicHoloCutoutUrl(card.id) : null;
+            !isBuilding && rarity === 'mythic'
+                ? getMythicHoloCutoutUrl(card.id)
+                : null;
         const isMythicHolo = Boolean(cutoutUrl);
 
         const canvas = document.createElement('canvas');
@@ -291,8 +296,14 @@ class SharedCard3DEngine {
         const entry = { tex, holoTex, canvas, holoCanvas, loaded: false };
         this.frontTexCache.set(key, entry);
 
-        const primaryUrl = resolveMarvelCardImage(card.id, card.image_url);
-        const backupUrl = MARVEL_IMAGE_BY_ID.get(card.id) || '';
+        const primaryUrl = resolveMarvelCardImage(
+            card.id,
+            card.image_url,
+            cardType
+        );
+        const backupUrl = isBuilding
+            ? ''
+            : MARVEL_IMAGE_BY_ID.get(card.id) || '';
 
         const loadImg = (url: string, triedBackup = false) => {
             if (!url) return;

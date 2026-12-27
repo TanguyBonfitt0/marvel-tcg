@@ -1,11 +1,13 @@
-import { normalizeMarvelCard } from '@/lib/marvel-catalog';
-import { CardRarity, MarvelCard, PackType } from '@/types/tcg';
+import { normalizeCardType, normalizeMarvelCard } from '@/lib/marvel-catalog';
+import { CardRarity, CardType, MarvelCard, PackType } from '@/types/tcg';
 
 export type PackCategory = 'classic' | 'special';
 
 export interface PackDefinition {
     id: PackType;
     category: PackCategory;
+    /** Type de cartes strictement autorisé au tirage pour ce booster */
+    targetCardType: CardType;
     name: string;
     description: string;
     cost: number;
@@ -35,15 +37,21 @@ export interface PackVisualTheme {
 }
 
 export const CLASSIC_PACK_IDS: PackType[] = ['free'];
-export const SPECIAL_PACK_IDS: PackType[] = ['standard', 'elite', 'cosmic'];
+export const SPECIAL_PACK_IDS: PackType[] = [
+    'standard',
+    'elite',
+    'buildings',
+    'cosmic',
+];
 
 export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
     free: {
         id: 'free',
         category: 'classic',
+        targetCardType: 'character',
         name: 'Booster Quotidien S.H.I.E.L.D.',
         description:
-            '5 cartes offertes • +1 booster toutes les 10 min, cumulable jusqu’à 10.',
+            '5 personnages offerts • +1 booster toutes les 10 min, cumulable jusqu’à 10.',
         cost: 0,
         cardCount: 5,
         cooldownMinutes: 10,
@@ -59,9 +67,10 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
     standard: {
         id: 'standard',
         category: 'special',
+        targetCardType: 'character',
         name: 'Booster Marvel Origins',
         description:
-            '5 cartes Marvel Comics avec des taux équilibrés sur toutes les raretés.',
+            '5 personnages Marvel Comics avec des taux équilibrés sur toutes les raretés.',
         cost: 250,
         cardCount: 5,
         weights: {
@@ -75,9 +84,10 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
     elite: {
         id: 'elite',
         category: 'special',
+        targetCardType: 'character',
         name: 'Booster Élite Avengers',
         description:
-            '5 cartes édition Or Asgardien avec taux Épique, Légendaire et Mythique augmentés.',
+            '5 personnages édition Or Asgardien avec taux Épique, Légendaire et Mythique augmentés.',
         cost: 500,
         cardCount: 5,
         weights: {
@@ -91,17 +101,35 @@ export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
     cosmic: {
         id: 'cosmic',
         category: 'special',
+        targetCardType: 'character',
         name: 'Booster Cosmique Infinity',
         description:
-            'Édition Prestige Multivers : 0 % Commune, 50 % Épique, 12 % Légendaire et 3 % Mythique.',
-        cost: 1250,
+            'Édition Prestige Multivers : 0 % Commune, 32 % Rare, 50 % Épique, 15 % Légendaire et 3 % Mythique.',
+        cost: 1500,
         cardCount: 5,
         weights: {
             common: 0,
-            rare: 35,
+            rare: 32,
             epic: 50,
-            legendary: 12,
+            legendary: 15,
             mythic: 3,
+        },
+    },
+    buildings: {
+        id: 'buildings',
+        category: 'special',
+        targetCardType: 'building',
+        name: 'Booster Lieux & Bâtiments',
+        description:
+            '100 % lieux et bâtiments emblématiques Marvel (Avengers Tower, Baxter Building, Sanctum Sanctorum…).',
+        cost: 750,
+        cardCount: 5,
+        weights: {
+            common: 40,
+            rare: 32,
+            epic: 20,
+            legendary: 7,
+            mythic: 1,
         },
     },
 };
@@ -176,11 +204,11 @@ export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
     cosmic: {
         editionTag: 'ÉDITION PRESTIGE MULTIVERS',
         shortTitle: 'COSMIC INFINITY',
-        seriesLabel: '0% COMMUNE • HAUTE RARETÉ',
+        seriesLabel: '0% COMMUNE • 15% LÉGENDAIRE',
         lotCode: 'CSM-INF-0616',
         barcode: '7 59606 09999 4',
         artworkUrl: '/boosters/cosmic-pack-v2.webp',
-        guaranteeBadge: '0% COMMUNE',
+        guaranteeBadge: '15% LÉGENDAIRE',
         crimpGradient:
             'linear-gradient(90deg, #172554 0%, #facc15 26%, #fef08a 50%, #ec1d24 76%, #0f172a 100%)',
         foilOverlay:
@@ -194,6 +222,28 @@ export const PACK_VISUALS: Record<PackType, PackVisualTheme> = {
         ctaText: 'text-zinc-950',
         accentHex: '#facc15',
         secondaryHex: '#38bdf8',
+    },
+    buildings: {
+        editionTag: 'SPÉCIAL BÂTIMENTS',
+        shortTitle: 'ARCHITECTES',
+        seriesLabel: 'LIEUX & QG MARVEL • 100% BÂTIMENTS',
+        lotCode: 'ARC-BLD-0616',
+        barcode: '7 59606 00750 8',
+        artworkUrl: '/boosters/buildings-pack-v2.webp',
+        guaranteeBadge: 'SPÉCIAL BÂTIMENTS',
+        crimpGradient:
+            'linear-gradient(90deg, #0f172a 0%, #64748b 22%, #e2e8f0 48%, #f59e0b 76%, #1e293b 100%)',
+        foilOverlay:
+            'linear-gradient(135deg, rgba(56, 189, 248, 0.22) 0%, rgba(226, 232, 240, 0.14) 48%, rgba(245, 158, 11, 0.25) 100%)',
+        pedestalGlow:
+            'radial-gradient(ellipse at center, rgba(56, 189, 248, 0.34), rgba(245, 158, 11, 0.2) 45%, transparent 72%)',
+        sealBg: 'linear-gradient(135deg, #f59e0b 0%, #334155 100%)',
+        sealText: 'text-white',
+        ctaGradient:
+            'border-2 border-black bg-gradient-to-r from-slate-200 via-amber-300 to-sky-300 hover:brightness-105 shadow-[3px_3px_0_#000]',
+        ctaText: 'text-zinc-950',
+        accentHex: '#38bdf8',
+        secondaryHex: '#f59e0b',
     },
 };
 
@@ -480,13 +530,31 @@ export function rollRarity(weights: Record<CardRarity, number>): CardRarity {
     return 'common';
 }
 
+/**
+ * Filtre strictement le pool de cartes selon `pack.targetCardType` :
+ * - Les boosters classiques / Origins / Élite / Cosmique ne tirent QUE `card_type = 'character'`.
+ * - Le booster Bâtiments ne tire QUE `card_type = 'building'`.
+ */
+export function getEligibleCardsForPack(
+    allCards: MarvelCard[],
+    pack: PackDefinition
+): MarvelCard[] {
+    return allCards
+        .map((c) => normalizeMarvelCard(c))
+        .filter((c) => normalizeCardType(c.card_type) === pack.targetCardType);
+}
+
 export function drawCardsFromPool(
     allCards: MarvelCard[],
     pack: PackDefinition,
     packCount: number = 1
 ): MarvelCard[] {
     const safePackCount = Math.max(1, Math.floor(packCount));
-    const normalizedAll = allCards.map((c) => normalizeMarvelCard(c));
+    const eligibleCards = getEligibleCardsForPack(allCards, pack);
+
+    if (eligibleCards.length === 0) {
+        return [];
+    }
 
     const byRarity: Record<CardRarity, MarvelCard[]> = {
         common: [],
@@ -496,7 +564,7 @@ export function drawCardsFromPool(
         mythic: [],
     };
 
-    for (const card of normalizedAll) {
+    for (const card of eligibleCards) {
         byRarity[card.rarity]?.push(card);
     }
 
@@ -506,10 +574,10 @@ export function drawCardsFromPool(
         for (let slot = 0; slot < pack.cardCount; slot++) {
             const targetRarity = rollRarity(pack.weights);
 
-            // Sécurité si jamais un pool de rareté est vide
+            // Sécurité si jamais un pool de rareté est vide (reste strictement dans le même card_type)
             let pool = byRarity[targetRarity];
             if (!pool || pool.length === 0) {
-                pool = normalizedAll;
+                pool = eligibleCards;
             }
 
             const chosen = pool[secureRandomInt(pool.length)];

@@ -6,6 +6,7 @@ import { MarvelCard as MarvelCardType } from '@/types/tcg';
 import {
     MARVEL_IMAGE_BY_ID,
     normalizeCardRarity,
+    normalizeCardType,
     resolveMarvelCardImage,
 } from '@/lib/marvel-catalog';
 import {
@@ -56,8 +57,11 @@ export function ThreeCardCanvas({
         }
 
         const rarity = normalizeCardRarity(card.rarity, card);
+        const isBuilding = normalizeCardType(card.card_type) === 'building';
         const cutoutUrl =
-            rarity === 'mythic' ? getMythicHoloCutoutUrl(card.id) : null;
+            !isBuilding && rarity === 'mythic'
+                ? getMythicHoloCutoutUrl(card.id)
+                : null;
         const isMythicHolo = Boolean(cutoutUrl);
         const edgeHex = RARITY_EDGE_COLORS[rarity];
 
@@ -229,8 +233,14 @@ export function ThreeCardCanvas({
 
         // Chargement de l'illustration d'origine pour la carte (y compris fond Mythique)
         let disposed = false;
-        const primaryUrl = resolveMarvelCardImage(card.id, card.image_url);
-        const backupUrl = MARVEL_IMAGE_BY_ID.get(card.id) || '';
+        const primaryUrl = resolveMarvelCardImage(
+            card.id,
+            card.image_url,
+            isBuilding ? 'building' : 'character'
+        );
+        const backupUrl = isBuilding
+            ? ''
+            : MARVEL_IMAGE_BY_ID.get(card.id) || '';
 
         const loadCardArt = (url: string, triedBackup = false) => {
             if (!url || disposed) return;

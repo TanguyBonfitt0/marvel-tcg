@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import {
+    getCatalogBuildingsCached,
+    getCatalogBuildingsMemorySnapshot,
     getCatalogCardsCached,
     getCatalogCardsMemorySnapshot,
     getShopSessionSnapshot,
@@ -13,11 +15,13 @@ import { remapDuplicateCardId } from '@/lib/legacy-card-map';
 import {
     MARVEL_CATALOG,
     MARVEL_CATALOG_COUNT,
+    normalizeBuildingCard,
     normalizeMarvelCard,
 } from '@/lib/marvel-catalog';
 import {
     consumeFreePackCharge,
     drawCardsFromPool,
+    getEligibleCardsForPack,
     getFreePackStackState,
     PACK_DEFINITIONS,
 } from '@/services/tcg-config';
@@ -34,6 +38,9 @@ export function useBoosterShop() {
 
     const initialSession = supabaseReady ? getShopSessionSnapshot() : null;
     const initialCatalog = supabaseReady ? getCatalogCardsMemorySnapshot() : null;
+    const initialBuildings = supabaseReady
+        ? getCatalogBuildingsMemorySnapshot()
+        : null;
 
     const [profile, setProfile] = useState<PlayerProfile | null>(
         () => initialSession?.profile ?? null
@@ -41,6 +48,9 @@ export function useBoosterShop() {
     const [liveCatalogCards, setLiveCatalogCards] = useState<MarvelCardType[]>(
         () => initialCatalog ?? MARVEL_CATALOG
     );
+    const [liveBuildingCards, setLiveBuildingCards] = useState<
+        MarvelCardType[]
+    >(() => initialBuildings ?? []);
     const [totalCatalogCount, setTotalCatalogCount] = useState<number>(() =>
         supabaseReady
             ? initialCatalog?.length ?? 0
@@ -50,7 +60,7 @@ export function useBoosterShop() {
         () => initialSession?.ownedUniqueCount ?? 0
     );
     const [loadingInit, setLoadingInit] = useState<boolean>(
-        supabaseReady && !initialSession
+        supabaseReady && (!initialSession || initialBuildings === null)
     );
 
     const [openingPack, setOpeningPack] = useState<PackType | null>(null);
@@ -79,11 +89,15 @@ export function useBoosterShop() {
         : demoLastFreePack;
     const freeStackState = getFreePackStackState(activeLastFreePack, nowMs);
 
+    const buildingCatalogCount = liveBuildingCards.length;
+    const characterCatalogCount = liveCatalogCards.length;
+
     useEffect(() => {
         if (!supabaseReady) return;
         const cachedSession = getShopSessionSnapshot();
         const cachedCatalogMem = getCatalogCardsMemorySnapshot();
-        if (cachedSession && cachedCatalogMem) {
+        const cachedBuildingsMem = getCatalogBuildingsMemorySnapshot();
+        if (cachedSession && cachedCatalogMem && cachedBuildingsMem !== null) {
             return;
         }
 
@@ -92,12 +106,15 @@ export function useBoosterShop() {
 
         async function fetchInitial() {
             try {
-                const [cachedCatalog, authResult] = await Promise.all([
-                    getCatalogCardsCached(),
-                    supabase.auth.getUser(),
-                ]);
+                const [cachedCatalog, cachedBuildings, authResult] =
+                    await Promise.all([
+                        getCatalogCardsCached(),
+                        getCatalogBuildingsCached(),
+                        supabase.auth.getUser(),
+                    ]);
 
                 let loadedCards: MarvelCardType[] = cachedCatalog ?? [];
+                const loadedBuildings: MarvelCardType[] = cachedBuildings ?? [];
                 const user = authResult.data?.user ?? null;
 
                 const userBundlePromise = user
@@ -125,7 +142,7 @@ export function useBoosterShop() {
 
                     if (directCards && directCards.length > 0) {
                         loadedCards = (directCards as MarvelCardType[]).map(
-                            (c) => normalizeMarvelCard(c)
+                            (c) => normalizeMarvelCard(c, 'character')
                         );
                     } else {
                         await fetch('/api/sync-catalog', {
@@ -136,6 +153,7 @@ export function useBoosterShop() {
 
                 if (cancelled) return;
 
+                setLiveBuildingCards(loadedBuildings);
                 if (loadedCards.length > 0) {
                     setLiveCatalogCards(loadedCards);
                     setTotalCatalogCount(loadedCards.length);
@@ -199,6 +217,15 @@ export function useBoosterShop() {
                 return;
             }
 
+            const def = PACK_DEFINITIONS[packType];
+            if (def.targetCardType === 'building' && buildingCatalogCount === 0) {
+                setBannerMsg({
+                    type: 'info',
+                    text: 'Aucune carte Bâtiment n’est encore disponible dans le catalogue. Les bâtiments Marvel arrivent très bientôt !',
+                });
+                return;
+            }
+
             const safeCount = packType === 'free' ? packCount : 1;
             const latestFreeStack = getFreePackStackState(
                 activeLastFreePack,
@@ -217,10 +244,7 @@ export function useBoosterShop() {
                 return;
             }
 
-            if (
-                packType !== 'free' &&
-                profile.credits < PACK_DEFINITIONS[packType].cost
-            ) {
+            if (packType !== 'free' && profile.credits < def.cost) {
                 setBannerMsg({
                     type: 'error',
                     text: 'Crédits S.H.I.E.L.D. insuffisants.',
@@ -238,12 +262,30 @@ export function useBoosterShop() {
             setOpenedCards([]);
             setIsCeremonyOpen(true);
         },
-        [activeLastFreePack, profile, router]
+        [activeLastFreePack, buildingCatalogCount, profile, router]
     );
 
     const handleDemoOpen = useCallback(
         (packType: PackType, packCount: number = 1) => {
             setBannerMsg(null);
+            const def = PACK_DEFINITIONS[packType];
+            const pool =
+                def.targetCardType === 'building'
+                    ? liveBuildingCards
+                    : liveCatalogCards.length > 0
+                      ? liveCatalogCards
+                      : MARVEL_CATALOG;
+            if (getEligibleCardsForPack(pool, def).length === 0) {
+                setBannerMsg({
+                    type: 'info',
+                    text:
+                        def.targetCardType === 'building'
+                            ? 'Aucune carte Bâtiment n’est encore disponible dans le catalogue pour la simulation.'
+                            : 'Aucune carte disponible pour ce booster.',
+                });
+                return;
+            }
+
             const safeCount = packType === 'free' ? packCount : 1;
             const latestFreeStack = getFreePackStackState(
                 activeLastFreePack,
@@ -265,7 +307,7 @@ export function useBoosterShop() {
             setOpenedCards([]);
             setIsCeremonyOpen(true);
         },
-        [activeLastFreePack]
+        [activeLastFreePack, liveBuildingCards, liveCatalogCards]
     );
 
     const handleConfirmTearPack = useCallback(async () => {
@@ -273,6 +315,7 @@ export function useBoosterShop() {
         const packType = ceremonyPack;
         const safeCount = packType === 'free' ? ceremonyPackCount : 1;
         const sessionId = ceremonySessionRef.current;
+        const def = PACK_DEFINITIONS[packType];
 
         if (ceremonyDemo) {
             if (packType === 'free') {
@@ -290,16 +333,28 @@ export function useBoosterShop() {
                 setDemoLastFreePack(consumed.nextLastFreePackIso);
                 setNowMs(Date.now());
             }
-            const def = PACK_DEFINITIONS[packType];
             const pool =
-                liveCatalogCards.length > 0 ? liveCatalogCards : MARVEL_CATALOG;
-            const simulated = drawCardsFromPool(pool, def, safeCount).map(
-                (card) => ({
-                    card,
-                    quantity: 1,
-                    isNew: true,
-                })
-            );
+                def.targetCardType === 'building'
+                    ? liveBuildingCards
+                    : liveCatalogCards.length > 0
+                      ? liveCatalogCards
+                      : MARVEL_CATALOG;
+            const drawn = drawCardsFromPool(pool, def, safeCount);
+            if (drawn.length === 0) {
+                if (ceremonySessionRef.current === sessionId) {
+                    setIsCeremonyOpen(false);
+                }
+                setBannerMsg({
+                    type: 'info',
+                    text: 'Aucune carte éligible n’est disponible pour ce booster.',
+                });
+                return;
+            }
+            const simulated = drawn.map((card) => ({
+                card,
+                quantity: 1,
+                isNew: true,
+            }));
             if (ceremonySessionRef.current === sessionId) {
                 setOpenedCards(simulated);
             }
@@ -337,13 +392,19 @@ export function useBoosterShop() {
 
             const pulled = (data.cards as OpenedCardResult[]).map((entry) => ({
                 ...entry,
-                card: normalizeMarvelCard(entry.card),
+                card:
+                    def.targetCardType === 'building'
+                        ? normalizeBuildingCard(entry.card)
+                        : normalizeMarvelCard(entry.card, 'character'),
             }));
             if (ceremonySessionRef.current === sessionId) {
                 setOpenedCards(pulled);
             }
 
-            const newlyUnlocked = pulled.filter((c) => c.isNew).length;
+            const newlyUnlockedCharacters =
+                def.targetCardType === 'character'
+                    ? pulled.filter((c) => c.isNew).length
+                    : 0;
             const nextProfile: PlayerProfile | null = profile
                 ? {
                       ...profile,
@@ -351,13 +412,13 @@ export function useBoosterShop() {
                       last_free_pack: data.lastFreePack,
                   }
                 : null;
-            const nextOwnedCount = ownedUniqueCount + newlyUnlocked;
+            const nextOwnedCount = ownedUniqueCount + newlyUnlockedCharacters;
 
             if (nextProfile) {
                 setProfile(nextProfile);
             }
             setNowMs(Date.now());
-            if (newlyUnlocked > 0) {
+            if (newlyUnlockedCharacters > 0) {
                 setOwnedUniqueCount(nextOwnedCount);
             }
             setShopSessionCache(nextProfile, nextOwnedCount);
@@ -377,6 +438,7 @@ export function useBoosterShop() {
         ceremonyPack,
         ceremonyPackCount,
         demoLastFreePack,
+        liveBuildingCards,
         liveCatalogCards,
         ownedUniqueCount,
         profile,
@@ -400,6 +462,8 @@ export function useBoosterShop() {
     return {
         profile,
         totalCatalogCount,
+        buildingCatalogCount,
+        characterCatalogCount,
         ownedUniqueCount,
         completionPct,
         loadingInit,

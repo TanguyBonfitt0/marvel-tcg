@@ -42,7 +42,7 @@ export const ThreeCardGridItem = React.memo(function ThreeCardGridItem({
 
         const engine = getSharedCard3DEngine();
         const reg: Card3DRegistration = {
-            id: `${reactId}-${card.id}`,
+            id: `${reactId}-${card.card_type ?? 'character'}-${card.id}`,
             canvas,
             card,
             quantity,

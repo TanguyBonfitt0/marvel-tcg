@@ -387,7 +387,9 @@ function PackOpeningCeremonyInner({
                 ? 'mythic'
                 : packType === 'elite'
                   ? 'legendary'
-                  : 'rare';
+                  : packType === 'buildings'
+                    ? 'epic'
+                    : 'rare';
         }
         return cards.reduce<CardRarity>((best, item) => {
             return RARITY_METADATA[item.card.rarity].rank >

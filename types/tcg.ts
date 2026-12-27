@@ -1,6 +1,8 @@
 export type CardRarity = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic';
 
-export type PackType = 'free' | 'standard' | 'elite' | 'cosmic';
+export type CardType = 'character' | 'building';
+
+export type PackType = 'free' | 'standard' | 'elite' | 'cosmic' | 'buildings';
 
 export interface MarvelCard {
     id: number;
@@ -15,6 +17,7 @@ export interface MarvelCard {
     power: number;
     combat: number;
     rarity: CardRarity;
+    card_type?: CardType;
 }
 
 export interface UserCardEntry {
