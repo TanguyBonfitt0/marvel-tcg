@@ -3,12 +3,12 @@
 import React, { useCallback, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { AnimatePresence, motion } from 'framer-motion';
-import { normalizeCardRarity } from '@/lib/marvel-catalog';
+import { normalizeCardRarity, normalizeCardType } from '@/lib/marvel-catalog';
 import { MarvelCard as MarvelCardType } from '@/types/tcg';
 import { MarvelCard, CARD_RARITY_THEME, computeCardOvr } from '@/components/cards/MarvelCard';
 import { useDisplayMode } from '@/components/providers/DisplayModeProvider';
 import { RECYCLE_VALUES } from '@/services/tcg-config';
-import { Coins, Recycle, Shield, X } from 'lucide-react';
+import { Building2, Coins, Recycle, Shield, X } from 'lucide-react';
 
 const ThreeCardCanvas = dynamic(
     () =>
@@ -43,6 +43,7 @@ export function CardDetailModal({
     if (!card) return null;
 
     const rarity = normalizeCardRarity(card.rarity, card);
+    const isBuilding = normalizeCardType(card.card_type) === 'building';
     const theme = CARD_RARITY_THEME[rarity];
     const ovr = computeCardOvr(card);
     const recycleValue = RECYCLE_VALUES[rarity];
@@ -112,6 +113,12 @@ export function CardDetailModal({
                                     >
                                         {theme.label}
                                     </span>
+                                    {isBuilding && (
+                                        <span className="inline-flex items-center gap-1 rounded border border-sky-400/50 bg-sky-500/15 px-2 py-0.5 font-mono text-[10px] font-black uppercase tracking-wider text-sky-200">
+                                            <Building2 className="w-3 h-3" />
+                                            BÂTIMENT
+                                        </span>
+                                    )}
                                     <span className="font-mono text-xs text-zinc-400">
                                         DOSSIER #{String(card.id).padStart(3, '0')}
                                     </span>
@@ -121,11 +128,15 @@ export function CardDetailModal({
                                     {card.name}
                                 </h2>
                                 <p className="mt-1 text-sm text-zinc-400">
-                                    Identité civile :{' '}
+                                    {isBuilding
+                                        ? 'Localisation :'
+                                        : 'Identité civile :'}{' '}
                                     <span className="text-zinc-200 font-medium">
                                         {card.full_name && card.full_name !== '-'
                                             ? card.full_name
-                                            : 'Confidentielle / Inconnue'}
+                                            : isBuilding
+                                              ? 'Coordonnées classifiées'
+                                              : 'Confidentielle / Inconnue'}
                                     </span>
                                 </p>
                             </div>

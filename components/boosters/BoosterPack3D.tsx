@@ -418,6 +418,10 @@ interface BoosterPackCardProps {
     notEnoughCredits: boolean;
     isBusy: boolean;
     isOpeningThis: boolean;
+    /** Si renseigné, désactive l'ouverture avec un état propre (ex: aucun bâtiment en base) */
+    unavailableReason?: string | null;
+    /** Libellé d'état personnalisé sur la barre de disponibilité (ex: "115 bâtiments disponibles") */
+    availabilityLabel?: string | null;
     onOpenPack: (packType: PackType, packCount?: number) => void;
     onDemoOpen?: (packType: PackType, packCount?: number) => void;
 }
@@ -432,6 +436,8 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
     notEnoughCredits,
     isBusy,
     isOpeningThis,
+    unavailableReason = null,
+    availabilityLabel = null,
     onOpenPack,
     onDemoOpen,
 }: BoosterPackCardProps) {
@@ -442,6 +448,8 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
     const def = PACK_DEFINITIONS[packType];
     const vis = PACK_VISUALS[packType];
     const isFree = packType === 'free';
+    const isBuildings = packType === 'buildings';
+    const isUnavailable = Boolean(unavailableReason);
 
     const selfManagedFree = isFree && propFreeStack === undefined;
     const computedFreeStack = selfManagedFree
@@ -469,7 +477,7 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
             : '');
 
     const canTriggerPrimary =
-        !isBusy && !isCoolingDown && !notEnoughCredits;
+        !isBusy && !isCoolingDown && !notEnoughCredits && !isUnavailable;
     const canOpenFive = Boolean(
         isFree && freeStack && !isBusy && freeStack.available >= 5
     );
@@ -492,13 +500,26 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
     const showThreeD = effectiveMode === '3d' && !webglUnavailable;
 
     return (
-        <article className="group relative flex flex-col justify-between items-center rounded-2xl surface-comic-panel px-5 pb-6 pt-6 transition-transform duration-300 hover:-translate-y-1">
+        <article
+            className={`group relative flex flex-col justify-between items-center rounded-2xl surface-comic-panel px-5 pb-6 pt-6 transition-transform duration-300 hover:-translate-y-1 ${
+                isBuildings
+                    ? 'ring-1 ring-sky-400/35 shadow-[0_0_32px_rgba(56,189,248,0.12)]'
+                    : ''
+            }`}
+        >
             <div className="flex w-full flex-col items-center">
                 {/* En-tête du présentoir : Contenu & Prix / Stack */}
                 <div className="mb-4 flex w-full items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                        {def.cardCount} Cartes
-                    </span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-400 shrink-0">
+                            {def.cardCount} Cartes
+                        </span>
+                        {isBuildings && (
+                            <span className="rounded border border-sky-400/45 bg-sky-500/15 px-1.5 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider text-sky-200 truncate">
+                                100% Bâtiments
+                            </span>
+                        )}
+                    </div>
 
                     {isFree ? (
                         <div className="flex items-center gap-1.5">
@@ -519,7 +540,7 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                             )}
                         </div>
                     ) : (
-                        <span className="inline-flex items-center gap-1.5 rounded-md border-2 border-black bg-[#facc15] px-2.5 py-1 font-mono text-xs font-black text-zinc-950 shadow-[2px_2px_0_#000]">
+                        <span className="inline-flex items-center gap-1.5 rounded-md border-2 border-black bg-[#facc15] px-2.5 py-1 font-mono text-xs font-black text-zinc-950 shadow-[2px_2px_0_#000] shrink-0">
                             <Coins className="w-3.5 h-3.5 text-amber-800" />
                             {def.cost.toLocaleString('fr-FR')} CR
                         </span>
@@ -640,23 +661,49 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                         </div>
                     </div>
                 ) : (
-                    <div className="rounded-xl border border-white/[0.08] bg-black/45 px-3 py-2.5 space-y-2">
-                        <div className="flex items-center justify-between font-mono text-[10px]">
-                            <span className="font-bold uppercase tracking-wider text-zinc-300">
-                                Disponibilité immédiate
+                    <div
+                        className={`rounded-xl border px-3 py-2.5 space-y-2 ${
+                            isUnavailable
+                                ? 'border-amber-400/25 bg-amber-950/25'
+                                : isBuildings
+                                  ? 'border-sky-400/20 bg-slate-950/60'
+                                  : 'border-white/[0.08] bg-black/45'
+                        }`}
+                    >
+                        <div className="flex items-center justify-between font-mono text-[10px] gap-2">
+                            <span
+                                className={`font-bold uppercase tracking-wider truncate ${
+                                    isUnavailable
+                                        ? 'text-amber-200'
+                                        : isBuildings
+                                          ? 'text-sky-200'
+                                          : 'text-zinc-300'
+                                }`}
+                            >
+                                {isUnavailable
+                                    ? 'Catalogue en préparation'
+                                    : availabilityLabel || 'Disponibilité immédiate'}
                             </span>
-                            <span className="font-bold uppercase tracking-wider text-zinc-400">
-                                Sans délai
+                            <span className="font-bold uppercase tracking-wider text-zinc-400 shrink-0">
+                                {isUnavailable
+                                    ? 'Bientôt'
+                                    : isBuildings
+                                      ? 'Lieux uniquement'
+                                      : 'Sans délai'}
                             </span>
                         </div>
                         <div className="h-2 w-full rounded-sm bg-zinc-800/90 overflow-hidden border border-white/[0.05]">
                             <div
-                                className={`h-full w-full ${
-                                    packType === 'cosmic'
-                                        ? 'bg-gradient-to-r from-[#ec1d24] via-amber-400 to-[#facc15]'
-                                        : packType === 'elite'
-                                          ? 'bg-gradient-to-r from-amber-500 to-[#facc15]'
-                                          : 'bg-gradient-to-r from-[#b91c1c] to-[#ec1d24]'
+                                className={`h-full ${
+                                    isUnavailable
+                                        ? 'w-1/3 bg-gradient-to-r from-slate-500 to-amber-400/70'
+                                        : packType === 'cosmic'
+                                          ? 'w-full bg-gradient-to-r from-[#ec1d24] via-amber-400 to-[#facc15]'
+                                          : packType === 'buildings'
+                                            ? 'w-full bg-gradient-to-r from-sky-400 via-slate-300 to-amber-400'
+                                            : packType === 'elite'
+                                              ? 'w-full bg-gradient-to-r from-amber-500 to-[#facc15]'
+                                              : 'w-full bg-gradient-to-r from-[#b91c1c] to-[#ec1d24]'
                                 }`}
                             />
                         </div>
@@ -666,7 +713,12 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                 <button
                     id={`open-pack-btn-${packType}`}
                     type="button"
-                    disabled={isBusy || isCoolingDown || notEnoughCredits}
+                    disabled={
+                        isBusy ||
+                        isCoolingDown ||
+                        notEnoughCredits ||
+                        isUnavailable
+                    }
                     onClick={() => onOpenPack(packType, 1)}
                     className={`w-full flex items-center justify-center gap-2 rounded-xl py-3.5 px-4 font-comic-display text-base font-black tracking-wider transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${vis.ctaGradient} ${vis.ctaText}`}
                 >
@@ -675,6 +727,8 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                             <Sparkles className="w-4 h-4 animate-spin" />
                             <span>Préparation du sachet...</span>
                         </>
+                    ) : isUnavailable ? (
+                        <span className="text-sm">{unavailableReason}</span>
                     ) : isCoolingDown ? (
                         <>
                             <Clock className="w-4 h-4" />
@@ -781,12 +835,20 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                         <button
                             id={`demo-pack-btn-${packType}`}
                             type="button"
-                            disabled={isBusy || (isFree && isCoolingDown)}
+                            disabled={
+                                isBusy ||
+                                (isFree && isCoolingDown) ||
+                                isUnavailable
+                            }
                             onClick={() => onDemoOpen(packType, 1)}
-                            className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] disabled:opacity-45 py-2 text-xs font-semibold text-zinc-300 hover:text-white transition cursor-pointer"
+                            className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] disabled:opacity-45 py-2 text-xs font-semibold text-zinc-300 hover:text-white transition cursor-pointer disabled:cursor-not-allowed"
                         >
                             <Eye className="w-3.5 h-3.5 text-amber-400" />
-                            <span>Simuler l&apos;ouverture (Aperçu gratuit)</span>
+                            <span>
+                                {isUnavailable
+                                    ? 'Aperçu disponible dès l’ajout des bâtiments'
+                                    : 'Simuler l’ouverture (Aperçu gratuit)'}
+                            </span>
                         </button>
                     )
                 )}

@@ -11,6 +11,7 @@ import { useBoosterShop } from '@/hooks/useBoosterShop';
 import { PACK_DEFINITIONS, SPECIAL_PACK_IDS } from '@/services/tcg-config';
 import {
     ArrowLeft,
+    Building2,
     Crown,
     Layers,
     Sparkles,
@@ -36,6 +37,7 @@ const CardDetailModal = dynamic(
 export default function SpecialBoostersPage() {
     const {
         profile,
+        buildingCatalogCount,
         loadingInit,
         openingPack,
         ceremonyPack,
@@ -68,7 +70,7 @@ export default function SpecialBoostersPage() {
                 <div className="pointer-events-none absolute inset-0 bg-comic-halftone-gold opacity-45" />
 
                 <div className="relative mx-auto max-w-7xl px-4 py-7 sm:py-10">
-                    <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-5">
+                    <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-5">
                         <div className="max-w-2xl space-y-2.5">
                             <div className="flex flex-wrap items-center gap-2">
                                 <Link
@@ -92,8 +94,9 @@ export default function SpecialBoostersPage() {
 
                             <p className="text-sm text-zinc-300 max-w-xl leading-relaxed">
                                 Utilise tes crédits S.H.I.E.L.D. pour ouvrir les
-                                séries Marvel Origins, Avengers Élite et
-                                Cosmique Infinity.
+                                séries Marvel Origins, Avengers Élite, Cosmique
+                                Infinity et le nouveau Booster Lieux &amp;
+                                Bâtiments.
                             </p>
                         </div>
 
@@ -116,7 +119,18 @@ export default function SpecialBoostersPage() {
                                         Cosmique Infinity
                                     </div>
                                     <div className="font-comic-display text-base font-black text-white">
-                                        0% COMMUNE
+                                        15% LÉGENDAIRE
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="rounded-xl border-2 border-sky-400/40 bg-slate-950/85 px-3.5 py-2.5 shadow-[3px_3px_0_#000] flex items-center gap-2">
+                                <Building2 className="w-4 h-4 text-sky-400" />
+                                <div className="leading-tight">
+                                    <div className="font-mono text-[9px] uppercase tracking-wider text-sky-300/90">
+                                        Lieux &amp; Bâtiments
+                                    </div>
+                                    <div className="font-comic-display text-base font-black text-amber-300">
+                                        100% BÂTIMENTS
                                     </div>
                                 </div>
                             </div>
@@ -125,7 +139,7 @@ export default function SpecialBoostersPage() {
                 </div>
             </section>
 
-            <main className="mx-auto max-w-7xl px-3 sm:px-4 py-7 sm:py-10 space-y-8">
+            <main className="mx-auto max-w-[1440px] px-3 sm:px-4 py-7 sm:py-10 space-y-8">
                 {bannerMsg && (
                     <div
                         className={`rounded-xl border-2 border-black px-4 py-3 text-sm font-semibold shadow-[3px_3px_0_#000] ${
@@ -138,16 +152,21 @@ export default function SpecialBoostersPage() {
                     </div>
                 )}
 
-                {/* Présentoir 3 colonnes des Boosters Payants */}
+                {/* Présentoir des 4 Boosters Payants (2×2 spacieux sur laptop, 4 colonnes sur grand écran) */}
                 <section
                     aria-label="Boosters Marvel"
-                    className="grid grid-cols-1 lg:grid-cols-3 gap-7"
+                    className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-7"
                 >
                     {SPECIAL_PACK_IDS.map((packId) => {
                         const def = PACK_DEFINITIONS[packId];
                         const notEnoughCredits =
                             profile !== null && profile.credits < def.cost;
                         const isBusy = openingPack !== null || loadingInit;
+                        const isBuildings = packId === 'buildings';
+                        const buildingsEmpty =
+                            isBuildings &&
+                            !loadingInit &&
+                            buildingCatalogCount === 0;
 
                         return (
                             <BoosterPackCard
@@ -157,6 +176,16 @@ export default function SpecialBoostersPage() {
                                 notEnoughCredits={notEnoughCredits}
                                 isBusy={isBusy}
                                 isOpeningThis={openingPack === packId}
+                                unavailableReason={
+                                    buildingsEmpty
+                                        ? 'Aucun bâtiment en base pour le moment'
+                                        : null
+                                }
+                                availabilityLabel={
+                                    isBuildings && buildingCatalogCount > 0
+                                        ? `${buildingCatalogCount} bâtiment${buildingCatalogCount > 1 ? 's' : ''} au tirage`
+                                        : null
+                                }
                                 onOpenPack={handleOpenPack}
                                 onDemoOpen={handleDemoOpen}
                             />

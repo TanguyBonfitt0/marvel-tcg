@@ -17,6 +17,7 @@ import {
     MARVEL_IMAGE_BY_ID,
     normalizeCardAlignment,
     normalizeCardRarity,
+    normalizeCardType,
     resolveMarvelCardImage,
 } from '@/lib/marvel-catalog';
 import { RECYCLE_VALUES } from '@/services/tcg-config';
@@ -148,6 +149,7 @@ const LockedMarvelCard = React.memo(function LockedMarvelCard({
     card: MarvelCardType;
 }) {
     const normalizedRarity = normalizeCardRarity(card.rarity, card);
+    const isBuilding = normalizeCardType(card.card_type) === 'building';
     const theme = CARD_RARITY_THEME[normalizedRarity];
     const serialNumber = `#${String(card.id).padStart(3, '0')}`;
 
@@ -168,7 +170,7 @@ const LockedMarvelCard = React.memo(function LockedMarvelCard({
                         <Lock className="w-7 h-7" />
                     </div>
                     <span className="font-comic-display text-base font-bold tracking-wider text-zinc-400">
-                        DOSSIER CLASSIFIÉ
+                        {isBuilding ? 'LIEU CLASSIFIÉ' : 'DOSSIER CLASSIFIÉ'}
                     </span>
                     <span className="mt-1 font-mono text-[11px] text-zinc-500 max-w-[160px] truncate">
                         {card.name}
@@ -176,7 +178,9 @@ const LockedMarvelCard = React.memo(function LockedMarvelCard({
                 </div>
 
                 <div className="flex items-center justify-between border-t border-white/[0.07] pt-2.5 text-[10px] font-mono text-zinc-500">
-                    <span>ARCHIVES S.H.I.E.L.D.</span>
+                    <span>
+                        {isBuilding ? 'ARCHIVES LIEUX' : 'ARCHIVES S.H.I.E.L.D.'}
+                    </span>
                     <span>NON DÉBLOQUÉ</span>
                 </div>
             </div>
@@ -201,6 +205,7 @@ const UnlockedMarvelCard = React.memo(function UnlockedMarvelCard({
 
     const normalizedRarity = normalizeCardRarity(card.rarity, card);
     const normalizedAlignment = normalizeCardAlignment(card.alignment);
+    const isBuilding = normalizeCardType(card.card_type) === 'building';
 
     const theme = CARD_RARITY_THEME[normalizedRarity];
     const avgPower = computeCardOvr(card);
@@ -275,12 +280,17 @@ const UnlockedMarvelCard = React.memo(function UnlockedMarvelCard({
         { label: 'CMB', value: card.combat },
     ];
 
-    const alignmentLabel =
+    const baseAlignmentLabel =
         normalizedAlignment === 'good'
             ? 'Héros'
             : normalizedAlignment === 'bad'
               ? 'Vilain'
-              : 'Anti-Héros';
+              : isBuilding
+                ? 'Neutre'
+                : 'Anti-Héros';
+    const alignmentLabel = isBuilding
+        ? `Bâtiment • ${baseAlignmentLabel}`
+        : baseAlignmentLabel;
 
     /* =========================================================================
        DESIGN 1 : MYTHIQUE — VÉRITABLE COUVERTURE MARVEL COMICS #1 HOLOGRAPHIQUE

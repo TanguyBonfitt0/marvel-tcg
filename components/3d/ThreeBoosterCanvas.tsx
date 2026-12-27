@@ -306,11 +306,34 @@ function createBoosterBackTexture(packType: PackType): THREE.CanvasTexture {
         const vis = PACK_VISUALS[packType];
 
         const bg = ctx.createLinearGradient(0, 0, 0, h);
-        bg.addColorStop(0, '#161e2e');
-        bg.addColorStop(0.5, '#0d121e');
-        bg.addColorStop(1, '#070a12');
+        if (packType === 'buildings') {
+            bg.addColorStop(0, '#0f223d');
+            bg.addColorStop(0.5, '#0b1729');
+            bg.addColorStop(1, '#070d18');
+        } else {
+            bg.addColorStop(0, '#161e2e');
+            bg.addColorStop(0.5, '#0d121e');
+            bg.addColorStop(1, '#070a12');
+        }
         ctx.fillStyle = bg;
         ctx.fillRect(0, 0, w, h);
+
+        if (packType === 'buildings') {
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+            ctx.lineWidth = 1;
+            for (let gx = 0; gx < w; gx += 32) {
+                ctx.beginPath();
+                ctx.moveTo(gx, 0);
+                ctx.lineTo(gx, h);
+                ctx.stroke();
+            }
+            for (let gy = 0; gy < h; gy += 32) {
+                ctx.beginPath();
+                ctx.moveTo(0, gy);
+                ctx.lineTo(w, gy);
+                ctx.stroke();
+            }
+        }
 
         // Languette centrale de soudure arrière
         const finGrad = ctx.createLinearGradient(w / 2 - 14, 0, w / 2 + 14, 0);
@@ -536,7 +559,12 @@ export function ThreeBoosterCanvas({
             roughness: 0.22,
             clearcoat: 0.95,
             clearcoatRoughness: 0.15,
-            iridescence: packType === 'cosmic' || packType === 'elite' ? 0.85 : 0.45,
+            iridescence:
+                packType === 'cosmic' || packType === 'elite'
+                    ? 0.85
+                    : packType === 'buildings'
+                      ? 0.65
+                      : 0.45,
             iridescenceIOR: 1.4,
         });
 

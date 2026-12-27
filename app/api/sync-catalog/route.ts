@@ -108,7 +108,12 @@ export async function POST(request: Request) {
             if ((count ?? 0) === 0) {
                 const chunkSize = 100;
                 for (let i = 0; i < MARVEL_CATALOG.length; i += chunkSize) {
-                    const chunk = MARVEL_CATALOG.slice(i, i + chunkSize);
+                    const chunk = MARVEL_CATALOG.slice(i, i + chunkSize).map(
+                        ({ card_type: _ignoredCardType, ...rest }) => {
+                            void _ignoredCardType;
+                            return rest;
+                        }
+                    );
                     const { error } = await admin
                         .from('cards')
                         .upsert(chunk, {

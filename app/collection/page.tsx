@@ -10,6 +10,8 @@ import { MarvelCard, computeCardOvr } from '@/components/cards/MarvelCard';
 import { remapDuplicateCardId } from '@/lib/legacy-card-map';
 import {
     MARVEL_CATALOG,
+    normalizeCardAlignment,
+    normalizeCardType,
     normalizeMarvelCard,
 } from '@/lib/marvel-catalog';
 import { getCatalogCardsCached } from '@/lib/client-cache';
@@ -18,7 +20,9 @@ import {
     RECYCLE_VALUES,
 } from '@/services/tcg-config';
 import {
+    AlignmentCamp,
     CardRarity,
+    CardType,
     MarvelCard as MarvelCardType,
     PlayerProfile,
     PlayerShowcase,
@@ -53,6 +57,7 @@ import {
     AlertCircle,
     ArrowLeftRight,
     ArrowUpDown,
+    Building2,
     Check,
     ChevronDown,
     ChevronUp,
@@ -65,9 +70,11 @@ import {
     Search,
     Sparkles,
     Trophy,
+    Users,
 } from 'lucide-react';
 
 type OwnershipFilter = 'all' | 'owned' | 'missing' | 'duplicates';
+type AlignmentFilter = 'all' | AlignmentCamp;
 type SortMode = 'id' | 'ovr' | 'rarity' | 'name';
 
 const FORGE_RARITY_ORDER: CardRarity[] = [
@@ -159,6 +166,8 @@ export default function CollectionPage() {
     const [activeSection, setActiveSection] = useState<'album' | 'vitrines'>(
         'album'
     );
+    // Sous-catalogue Album : Personnages (par défaut) vs Bâtiments
+    const [activeCatalog, setActiveCatalog] = useState<CardType>('character');
     const [showcases, setShowcases] = useState<PlayerShowcase[]>(() =>
         supabaseReady ? [] : createInitialDemoShowcases()
     );
@@ -168,14 +177,18 @@ export default function CollectionPage() {
     const [savingShowcase, setSavingShowcase] = useState(false);
     const [studioError, setStudioError] = useState<string | null>(null);
 
-    // Permet d'arriver directement sur l'onglet Vitrines via `/collection?tab=vitrines`
+    // Permet d'arriver directement sur Vitrines (`/collection?tab=vitrines`) ou Bâtiments (`/collection?catalog=buildings`)
     // et synchronise les vitrines démo depuis localStorage sans mismatch d'hydratation SSR
     useEffect(() => {
         if (typeof window === 'undefined') return;
         const params = new URLSearchParams(window.location.search);
         const wantsVitrines = params.get('tab') === 'vitrines';
+        const wantsBuildings =
+            params.get('catalog') === 'buildings' ||
+            params.get('catalog') === 'building';
         const timer = setTimeout(() => {
             if (wantsVitrines) setActiveSection('vitrines');
+            if (wantsBuildings) setActiveCatalog('building');
             if (!supabaseReady) {
                 setShowcases(loadDemoShowcases());
             }
@@ -191,6 +204,8 @@ export default function CollectionPage() {
 
     const [searchQuery, setSearchQuery] = useState('');
     const [rarityFilter, setRarityFilter] = useState<'all' | CardRarity>('all');
+    const [alignmentFilter, setAlignmentFilter] =
+        useState<AlignmentFilter>('all');
     const [ownershipFilter, setOwnershipFilter] =
         useState<OwnershipFilter>('all');
     const [sortMode, setSortMode] = useState<SortMode>('id');
@@ -373,15 +388,54 @@ export default function CollectionPage() {
         };
     }, [duplicateStatsByRarity, selectedForgeSet, duplicateCount]);
 
+    const characterCards = useMemo(
+        () => allCards.filter((c) => normalizeCardType(c.card_type) === 'character'),
+        [allCards]
+    );
+
+    const buildingCards = useMemo(
+        () => allCards.filter((c) => normalizeCardType(c.card_type) === 'building'),
+        [allCards]
+    );
+
+    const ownedCharacterCount = useMemo(
+        () =>
+            characterCards.filter((c) => (ownedMap.get(c.id) || 0) > 0).length,
+        [characterCards, ownedMap]
+    );
+
+    const ownedBuildingCount = useMemo(
+        () =>
+            buildingCards.filter((c) => (ownedMap.get(c.id) || 0) > 0).length,
+        [buildingCards, ownedMap]
+    );
+
+    const activeCatalogCards =
+        activeCatalog === 'building' ? buildingCards : characterCards;
+    const activeCatalogOwnedCount =
+        activeCatalog === 'building' ? ownedBuildingCount : ownedCharacterCount;
+    const activeCatalogCompletionPct =
+        activeCatalogCards.length > 0
+            ? Math.min(
+                  100,
+                  Math.round(
+                      (activeCatalogOwnedCount / activeCatalogCards.length) *
+                          100
+                  )
+              )
+            : 0;
+
     const rarityStats = useMemo(() => {
         return FORGE_RARITY_ORDER.map((rar) => {
-            const total = allCards.filter((c) => c.rarity === rar).length;
-            const owned = allCards.filter(
+            const total = activeCatalogCards.filter(
+                (c) => c.rarity === rar
+            ).length;
+            const owned = activeCatalogCards.filter(
                 (c) => c.rarity === rar && (ownedMap.get(c.id) || 0) > 0
             ).length;
             return { rarity: rar, owned, total };
         });
-    }, [allCards, ownedMap]);
+    }, [activeCatalogCards, ownedMap]);
 
     function toggleForgeRarity(rarity: CardRarity) {
         setSelectedForgeRarities((prev) =>
@@ -570,7 +624,7 @@ export default function CollectionPage() {
 
     const filteredCards = useMemo(() => {
         const q = deferredSearchQuery.trim().toLowerCase();
-        const list = allCards.filter((card) => {
+        const list = activeCatalogCards.filter((card) => {
             const qty = ownedMap.get(card.id) || 0;
             const isOwned = qty > 0;
 
@@ -579,6 +633,12 @@ export default function CollectionPage() {
             if (ownershipFilter === 'duplicates' && qty <= 1) return false;
             if (rarityFilter !== 'all' && card.rarity !== rarityFilter)
                 return false;
+            if (
+                alignmentFilter !== 'all' &&
+                normalizeCardAlignment(card.alignment) !== alignmentFilter
+            ) {
+                return false;
+            }
             if (q) {
                 const matchName = card.name.toLowerCase().includes(q);
                 const matchFull = card.full_name?.toLowerCase().includes(q);
@@ -602,15 +662,16 @@ export default function CollectionPage() {
             return a.id - b.id;
         });
     }, [
-        allCards,
+        activeCatalogCards,
         ownedMap,
         ownershipFilter,
         rarityFilter,
+        alignmentFilter,
         deferredSearchQuery,
         sortMode,
     ]);
 
-    const collectionRenderKey = `${ownershipFilter}|${rarityFilter}|${sortMode}|${searchQuery.trim()}`;
+    const collectionRenderKey = `${activeCatalog}|${ownershipFilter}|${rarityFilter}|${alignmentFilter}|${sortMode}|${searchQuery.trim()}`;
     const [collectionRenderBatch, setCollectionRenderBatch] = useState<{
         key: string;
         count: number;
@@ -913,8 +974,8 @@ export default function CollectionPage() {
                                 ALBUM COLLECTOR & VITRINES MARVEL
                             </h1>
                             <p className="text-sm text-zinc-300">
-                                {ownedMap.size} / {allCards.length} personnages
-                                uniques débloqués ({completionPct}%) •{' '}
+                                {ownedMap.size} / {allCards.length} cartes
+                                uniques débloquées ({completionPct}%) •{' '}
                                 <strong className="text-[#facc15]">
                                     {duplicateCount} doublon(s)
                                 </strong>{' '}
@@ -1012,13 +1073,103 @@ export default function CollectionPage() {
                         </button>
                     </div>
 
-                    {/* Barre de progression globale & compteurs par rareté (onglet Album) */}
+                    {/* Sélecteur de Catalogue (Personnages | Bâtiments) + Progression & Raretés dédiées */}
                     {activeSection === 'album' && (
-                        <div className="relative z-10 space-y-3 pt-1">
+                        <div className="relative z-10 space-y-3.5 pt-1">
+                            {/* Onglets Personnages | Bâtiments */}
+                            <div
+                                role="tablist"
+                                aria-label="Catalogues de l'Album"
+                                className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-white/10 bg-black/45 p-2.5"
+                            >
+                                <div className="grid grid-cols-2 sm:inline-flex items-center gap-2">
+                                    <button
+                                        id="album-catalog-characters"
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={
+                                            activeCatalog === 'character'
+                                        }
+                                        onClick={() =>
+                                            setActiveCatalog('character')
+                                        }
+                                        className={`inline-flex items-center justify-center gap-2 rounded-lg border-2 px-4 py-2 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider transition cursor-pointer ${
+                                            activeCatalog === 'character'
+                                                ? 'border-black bg-[#ec1d24] text-white shadow-[2.5px_2.5px_0_#000]'
+                                                : 'border-white/10 bg-black/45 text-zinc-300 hover:border-white/25 hover:text-white'
+                                        }`}
+                                    >
+                                        <Users className="w-4 h-4 shrink-0" />
+                                        <span>Personnages</span>
+                                        <span className="rounded bg-black/35 px-1.5 py-0.5 font-mono text-[11px]">
+                                            {ownedCharacterCount}/
+                                            {characterCards.length}
+                                        </span>
+                                    </button>
+
+                                    <button
+                                        id="album-catalog-buildings"
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={
+                                            activeCatalog === 'building'
+                                        }
+                                        onClick={() =>
+                                            setActiveCatalog('building')
+                                        }
+                                        className={`inline-flex items-center justify-center gap-2 rounded-lg border-2 px-4 py-2 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider transition cursor-pointer ${
+                                            activeCatalog === 'building'
+                                                ? 'border-black bg-gradient-to-r from-sky-400 via-slate-200 to-amber-300 text-zinc-950 shadow-[2.5px_2.5px_0_#000]'
+                                                : 'border-white/10 bg-black/45 text-zinc-300 hover:border-sky-400/40 hover:text-white'
+                                        }`}
+                                    >
+                                        <Building2 className="w-4 h-4 shrink-0" />
+                                        <span>Bâtiments</span>
+                                        <span
+                                            className={`rounded px-1.5 py-0.5 font-mono text-[11px] ${
+                                                activeCatalog === 'building'
+                                                    ? 'bg-black/20 text-zinc-950'
+                                                    : 'bg-sky-500/20 text-sky-200'
+                                            }`}
+                                        >
+                                            {ownedBuildingCount}/
+                                            {buildingCards.length}
+                                        </span>
+                                    </button>
+                                </div>
+
+                                <div className="flex items-center justify-between sm:justify-end gap-3 px-1 font-mono text-xs">
+                                    <span className="text-zinc-300">
+                                        <strong className="text-white">
+                                            {activeCatalogOwnedCount}
+                                        </strong>{' '}
+                                        / {activeCatalogCards.length}{' '}
+                                        {activeCatalog === 'building'
+                                            ? 'bâtiments collectés'
+                                            : 'personnages collectés'}
+                                    </span>
+                                    <span
+                                        className={`rounded-md px-2 py-0.5 font-black ${
+                                            activeCatalog === 'building'
+                                                ? 'bg-sky-500/20 text-sky-300 border border-sky-400/35'
+                                                : 'bg-amber-400/15 text-[#facc15] border border-amber-400/30'
+                                        }`}
+                                    >
+                                        {activeCatalogCompletionPct}%
+                                    </span>
+                                </div>
+                            </div>
+
                             <div className="h-2.5 w-full rounded-full bg-black/75 border border-black overflow-hidden">
                                 <div
-                                    style={{ width: `${completionPct}%` }}
-                                    className="h-full rounded-full bg-gradient-to-r from-[#ec1d24] via-amber-400 to-[#facc15] transition-all duration-500"
+                                    style={{
+                                        width: `${activeCatalogCompletionPct}%`,
+                                    }}
+                                    className={`h-full rounded-full transition-all duration-500 ${
+                                        activeCatalog === 'building'
+                                            ? 'bg-gradient-to-r from-sky-400 via-slate-200 to-amber-400'
+                                            : 'bg-gradient-to-r from-[#ec1d24] via-amber-400 to-[#facc15]'
+                                    }`}
                                 />
                             </div>
 
@@ -1454,7 +1605,11 @@ export default function CollectionPage() {
                                     onChange={(e) =>
                                         setSearchQuery(e.target.value)
                                     }
-                                    placeholder="Rechercher un héros, vilain ou identité secrète..."
+                                    placeholder={
+                                        activeCatalog === 'building'
+                                            ? 'Rechercher un lieu, QG ou bâtiment Marvel...'
+                                            : 'Rechercher un héros, vilain ou identité secrète...'
+                                    }
                                     className="w-full rounded-xl border border-white/10 bg-black/50 pl-10 pr-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#facc15] focus:outline-none"
                                 />
                             </div>
@@ -1486,8 +1641,8 @@ export default function CollectionPage() {
                                 ))}
                             </div>
 
-                            {/* Sélecteur Rareté & Tri */}
-                            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+                            {/* Sélecteurs Rareté, Alignement & Tri */}
+                            <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2">
                                 <select
                                     id="collection-rarity-select"
                                     value={rarityFilter}
@@ -1498,7 +1653,7 @@ export default function CollectionPage() {
                                                 | CardRarity
                                         )
                                     }
-                                    className="w-full sm:w-auto rounded-xl border border-white/10 bg-black/50 px-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#facc15] focus:outline-none"
+                                    className="w-full sm:w-auto rounded-xl border border-white/10 bg-black/50 px-2.5 sm:px-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#facc15] focus:outline-none"
                                 >
                                     <option value="all">Toutes raretés</option>
                                     <option value="common">Commune</option>
@@ -1506,6 +1661,24 @@ export default function CollectionPage() {
                                     <option value="epic">Épique</option>
                                     <option value="legendary">Légendaire</option>
                                     <option value="mythic">Mythique</option>
+                                </select>
+
+                                <select
+                                    id="collection-alignment-select"
+                                    value={alignmentFilter}
+                                    onChange={(e) =>
+                                        setAlignmentFilter(
+                                            e.target.value as AlignmentFilter
+                                        )
+                                    }
+                                    className="w-full sm:w-auto rounded-xl border border-white/10 bg-black/50 px-2.5 sm:px-3 py-2.5 text-xs font-semibold text-zinc-200 focus:border-[#facc15] focus:outline-none"
+                                >
+                                    <option value="all">
+                                        Tous alignements
+                                    </option>
+                                    <option value="good">Héros</option>
+                                    <option value="bad">Vilains</option>
+                                    <option value="neutral">Neutre</option>
                                 </select>
 
                                 <div className="relative flex items-center w-full sm:w-auto">
@@ -1541,10 +1714,38 @@ export default function CollectionPage() {
                                     />
                                 ))}
                             </div>
+                        ) : activeCatalog === 'building' &&
+                          buildingCards.length === 0 ? (
+                            <div className="rounded-2xl border border-sky-400/25 surface-vault p-10 sm:p-14 text-center space-y-4">
+                                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-black bg-gradient-to-br from-sky-400 via-slate-200 to-amber-300 text-zinc-950 shadow-[4px_4px_0_#000]">
+                                    <Building2 className="h-7 w-7" />
+                                </div>
+                                <div className="space-y-1.5 max-w-md mx-auto">
+                                    <p className="font-comic-display italic text-2xl font-black uppercase text-white">
+                                        Catalogue Bâtiments en préparation
+                                    </p>
+                                    <p className="text-xs sm:text-sm text-zinc-400">
+                                        Aucun lieu ni bâtiment Marvel n&apos;est
+                                        encore répertorié dans l&apos;album.
+                                        Dès qu&apos;ils seront ajoutés, tu
+                                        pourras les collectionner ici et dans le
+                                        Booster Lieux &amp; Bâtiments.
+                                    </p>
+                                </div>
+                                <Link
+                                    href="/boosters/special"
+                                    className="inline-flex items-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-sky-400 via-slate-200 to-amber-300 hover:brightness-105 px-5 py-2.5 font-comic-display text-sm font-black uppercase tracking-wider text-zinc-950 shadow-[3px_3px_0_#000] transition"
+                                >
+                                    <Building2 className="w-4 h-4" />
+                                    <span>Voir le Booster Bâtiments</span>
+                                </Link>
+                            </div>
                         ) : filteredCards.length === 0 ? (
                             <div className="rounded-2xl border border-white/10 surface-vault p-12 text-center space-y-2">
                                 <p className="font-comic-display text-xl font-bold text-white">
-                                    Aucun dossier Marvel trouvé
+                                    {activeCatalog === 'building'
+                                        ? 'Aucun bâtiment Marvel trouvé'
+                                        : 'Aucun dossier Marvel trouvé'}
                                 </p>
                                 <p className="text-xs text-zinc-400">
                                     Modifie tes filtres ou ouvre de nouveaux

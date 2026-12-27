@@ -15,6 +15,7 @@ import {
 import {
     consumeFreePackCharge,
     drawCardsFromPool,
+    getEligibleCardsForPack,
     getFreePackStackState,
     PACK_DEFINITIONS,
 } from '@/services/tcg-config';
@@ -107,6 +108,20 @@ export async function POST(request: Request) {
                 return NextResponse.json(
                     { error: 'Profil joueur introuvable.' },
                     { status: 404 }
+                );
+            }
+
+            // 2b. Filtrer STRICTEMENT le pool selon card_type AVANT tout débit de crédits
+            const eligiblePool = getEligibleCardsForPack(poolCards, packDef);
+            if (eligiblePool.length === 0) {
+                return NextResponse.json(
+                    {
+                        error:
+                            packDef.targetCardType === 'building'
+                                ? 'Aucune carte Bâtiment n’est encore disponible dans le catalogue. Ajoute des bâtiments pour ouvrir ce booster.'
+                                : 'Aucune carte disponible pour ce booster actuellement.',
+                    },
+                    { status: 400 }
                 );
             }
 
@@ -213,8 +228,12 @@ export async function POST(request: Request) {
                 }
             }
 
-            // 4. Tirage des cartes (uniquement après validation atomique du paiement/charge)
-            const drawnCards = drawCardsFromPool(poolCards, packDef, packCount);
+            // 4. Tirage des cartes (uniquement après validation atomique du paiement/charge, strictement filtré par card_type)
+            const drawnCards = drawCardsFromPool(
+                eligiblePool,
+                packDef,
+                packCount
+            );
 
             // 5. Récupérer les cartes déjà possédées parmi celles tirées
             const uniqueCardIds = Array.from(

@@ -13,11 +13,13 @@ import { remapDuplicateCardId } from '@/lib/legacy-card-map';
 import {
     MARVEL_CATALOG,
     MARVEL_CATALOG_COUNT,
+    normalizeCardType,
     normalizeMarvelCard,
 } from '@/lib/marvel-catalog';
 import {
     consumeFreePackCharge,
     drawCardsFromPool,
+    getEligibleCardsForPack,
     getFreePackStackState,
     PACK_DEFINITIONS,
 } from '@/services/tcg-config';
@@ -78,6 +80,11 @@ export function useBoosterShop() {
         ? profile.last_free_pack
         : demoLastFreePack;
     const freeStackState = getFreePackStackState(activeLastFreePack, nowMs);
+
+    const buildingCatalogCount = liveCatalogCards.filter(
+        (c) => normalizeCardType(c.card_type) === 'building'
+    ).length;
+    const characterCatalogCount = liveCatalogCards.length - buildingCatalogCount;
 
     useEffect(() => {
         if (!supabaseReady) return;
@@ -199,6 +206,15 @@ export function useBoosterShop() {
                 return;
             }
 
+            const def = PACK_DEFINITIONS[packType];
+            if (def.targetCardType === 'building' && buildingCatalogCount === 0) {
+                setBannerMsg({
+                    type: 'info',
+                    text: 'Aucune carte Bâtiment n’est encore disponible dans le catalogue. Les bâtiments Marvel arrivent très bientôt !',
+                });
+                return;
+            }
+
             const safeCount = packType === 'free' ? packCount : 1;
             const latestFreeStack = getFreePackStackState(
                 activeLastFreePack,
@@ -217,10 +233,7 @@ export function useBoosterShop() {
                 return;
             }
 
-            if (
-                packType !== 'free' &&
-                profile.credits < PACK_DEFINITIONS[packType].cost
-            ) {
+            if (packType !== 'free' && profile.credits < def.cost) {
                 setBannerMsg({
                     type: 'error',
                     text: 'Crédits S.H.I.E.L.D. insuffisants.',
@@ -238,12 +251,26 @@ export function useBoosterShop() {
             setOpenedCards([]);
             setIsCeremonyOpen(true);
         },
-        [activeLastFreePack, profile, router]
+        [activeLastFreePack, buildingCatalogCount, profile, router]
     );
 
     const handleDemoOpen = useCallback(
         (packType: PackType, packCount: number = 1) => {
             setBannerMsg(null);
+            const def = PACK_DEFINITIONS[packType];
+            const pool =
+                liveCatalogCards.length > 0 ? liveCatalogCards : MARVEL_CATALOG;
+            if (getEligibleCardsForPack(pool, def).length === 0) {
+                setBannerMsg({
+                    type: 'info',
+                    text:
+                        def.targetCardType === 'building'
+                            ? 'Aucune carte Bâtiment n’est encore disponible dans le catalogue pour la simulation.'
+                            : 'Aucune carte disponible pour ce booster.',
+                });
+                return;
+            }
+
             const safeCount = packType === 'free' ? packCount : 1;
             const latestFreeStack = getFreePackStackState(
                 activeLastFreePack,
@@ -265,7 +292,7 @@ export function useBoosterShop() {
             setOpenedCards([]);
             setIsCeremonyOpen(true);
         },
-        [activeLastFreePack]
+        [activeLastFreePack, liveCatalogCards]
     );
 
     const handleConfirmTearPack = useCallback(async () => {
@@ -293,13 +320,22 @@ export function useBoosterShop() {
             const def = PACK_DEFINITIONS[packType];
             const pool =
                 liveCatalogCards.length > 0 ? liveCatalogCards : MARVEL_CATALOG;
-            const simulated = drawCardsFromPool(pool, def, safeCount).map(
-                (card) => ({
-                    card,
-                    quantity: 1,
-                    isNew: true,
-                })
-            );
+            const drawn = drawCardsFromPool(pool, def, safeCount);
+            if (drawn.length === 0) {
+                if (ceremonySessionRef.current === sessionId) {
+                    setIsCeremonyOpen(false);
+                }
+                setBannerMsg({
+                    type: 'info',
+                    text: 'Aucune carte éligible n’est disponible pour ce booster.',
+                });
+                return;
+            }
+            const simulated = drawn.map((card) => ({
+                card,
+                quantity: 1,
+                isNew: true,
+            }));
             if (ceremonySessionRef.current === sessionId) {
                 setOpenedCards(simulated);
             }
@@ -400,6 +436,8 @@ export function useBoosterShop() {
     return {
         profile,
         totalCatalogCount,
+        buildingCatalogCount,
+        characterCatalogCount,
         ownedUniqueCount,
         completionPct,
         loadingInit,

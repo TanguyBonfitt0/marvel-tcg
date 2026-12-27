@@ -1,7 +1,12 @@
 import catalogData from '@/lib/marvel-catalog.json';
-import { CardRarity, MarvelCard } from '@/types/tcg';
+import { CardRarity, CardType, MarvelCard } from '@/types/tcg';
 
-export const MARVEL_CATALOG: MarvelCard[] = catalogData as MarvelCard[];
+export const MARVEL_CATALOG: MarvelCard[] = (catalogData as MarvelCard[]).map(
+    (c) => ({
+        ...c,
+        card_type: c.card_type === 'building' ? 'building' : 'character',
+    })
+);
 
 export const MARVEL_CATALOG_COUNT = MARVEL_CATALOG.length;
 
@@ -92,6 +97,23 @@ export function normalizeCardAlignment(
 }
 
 /**
+ * Normalise le type de carte (`character` ou `building`) issu de Supabase (`public.cards`).
+ * Toutes les cartes existantes ou sans type explicite restent en `'character'` par défaut.
+ */
+export function normalizeCardType(rawType: unknown): CardType {
+    const key = stripAccentsLower(rawType);
+    if (
+        key === 'building' ||
+        key === 'batiment' ||
+        key === 'location' ||
+        key === 'lieu'
+    ) {
+        return 'building';
+    }
+    return 'character';
+}
+
+/**
  * Résout systématiquement une URL d'image 100% fonctionnelle pour n'importe quelle carte Marvel
  * (cartes 1..390 comme nouvelles cartes ajoutées à la main #391, #392, etc.) :
  * - Priorise toujours l'image renseignée en base Supabase (`rawImageUrl`) lorsqu'elle est valide.
@@ -140,7 +162,7 @@ export function resolveMarvelCardImage(
 
 /**
  * Normalise une ligne brute `public.cards` issue de Supabase tout en conservant
- * à 100 % ses vraies données BDD (`id`, `name`, `full_name`, `rarity`, `alignment`, `image_url` et les 6 stats).
+ * à 100 % ses vraies données BDD (`id`, `name`, `full_name`, `rarity`, `alignment`, `card_type`, `image_url` et les 6 stats).
  */
 export function normalizeMarvelCard(
     raw: Partial<MarvelCard> & { id: number | string }
@@ -183,5 +205,6 @@ export function normalizeMarvelCard(
             power,
             combat,
         }),
+        card_type: normalizeCardType(raw.card_type),
     };
 }
