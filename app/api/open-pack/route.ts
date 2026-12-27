@@ -4,7 +4,10 @@ import {
     createAdminSupabaseClient,
     hasServiceRoleKey,
 } from '@/lib/supabase/admin';
-import { fetchLiveCatalogCards } from '@/lib/server-cards';
+import {
+    fetchLiveBuildingCards,
+    fetchLiveCatalogCards,
+} from '@/lib/server-cards';
 import {
     assertSameOrigin,
     checkRateLimit,
@@ -93,16 +96,17 @@ export async function POST(request: Request) {
 
         const admin = useServiceRole ? createAdminSupabaseClient() : supabase;
         const packDef = PACK_DEFINITIONS[packType];
+        const isBuildingPack = packDef.targetCardType === 'building';
 
         return await withResourceLock(`economy:${user.id}`, async () => {
-            // 2. Récupérer le profil du joueur et toutes les cartes du catalogue
-            const [
-                { data: profile, error: profileError },
-                { cards: poolCards },
-            ] = await Promise.all([
-                admin.from('profiles').select('*').eq('id', user.id).single(),
-                fetchLiveCatalogCards(admin),
-            ]);
+            // 2. Récupérer le profil du joueur et le pool dédié (`public.buildings` vs `public.cards`)
+            const [{ data: profile, error: profileError }, poolCards] =
+                await Promise.all([
+                    admin.from('profiles').select('*').eq('id', user.id).single(),
+                    isBuildingPack
+                        ? fetchLiveBuildingCards(admin).then((r) => r.buildings)
+                        : fetchLiveCatalogCards(admin).then((r) => r.cards),
+                ]);
 
             if (profileError || !profile) {
                 return NextResponse.json(
@@ -116,10 +120,9 @@ export async function POST(request: Request) {
             if (eligiblePool.length === 0) {
                 return NextResponse.json(
                     {
-                        error:
-                            packDef.targetCardType === 'building'
-                                ? 'Aucune carte Bâtiment n’est encore disponible dans le catalogue. Ajoute des bâtiments pour ouvrir ce booster.'
-                                : 'Aucune carte disponible pour ce booster actuellement.',
+                        error: isBuildingPack
+                            ? 'Aucune carte Bâtiment n’est encore disponible dans le catalogue. Ajoute des bâtiments dans la table buildings pour ouvrir ce booster.'
+                            : 'Aucune carte disponible pour ce booster actuellement.',
                     },
                     { status: 400 }
                 );
@@ -235,24 +238,34 @@ export async function POST(request: Request) {
                 packCount
             );
 
-            // 5. Récupérer les cartes déjà possédées parmi celles tirées
-            const uniqueCardIds = Array.from(
+            // 5. Récupérer les cartes/bâtiments déjà possédés dans la table dédiée
+            const uniqueItemIds = Array.from(
                 new Set(drawnCards.map((c) => c.id))
             );
-            const { data: existingRows } = await admin
-                .from('user_cards')
-                .select('id, card_id, quantity')
+            const inventoryTable = isBuildingPack
+                ? 'user_buildings'
+                : 'user_cards';
+            const fkColumn = isBuildingPack ? 'building_id' : 'card_id';
+
+            const { data: existingRows, error: existingErr } = await admin
+                .from(inventoryTable)
+                .select(`id, ${fkColumn}, quantity`)
                 .eq('user_id', user.id)
-                .in('card_id', uniqueCardIds);
+                .in(fkColumn, uniqueItemIds);
+
+            if (existingErr) throw existingErr;
 
             const existingMap = new Map<
                 number,
                 { id: string; quantity: number }
             >();
-            for (const row of existingRows || []) {
-                existingMap.set(row.card_id, {
-                    id: row.id,
-                    quantity: row.quantity,
+            for (const rawRow of (existingRows || []) as unknown as Array<
+                Record<string, unknown>
+            >) {
+                const itemId = Number(rawRow[fkColumn]);
+                existingMap.set(itemId, {
+                    id: String(rawRow.id),
+                    quantity: Number(rawRow.quantity) || 0,
                 });
             }
 
@@ -274,20 +287,16 @@ export async function POST(request: Request) {
                 }
             }
 
-            // 7. Sauvegarder l'inventaire
+            // 7. Sauvegarder l'inventaire (`user_buildings` pour les bâtiments, `user_cards` pour les personnages)
             const nowIso = new Date().toISOString();
-            const toInsert: Array<{
-                user_id: string;
-                card_id: number;
-                quantity: number;
-            }> = [];
+            const toInsert: Array<Record<string, unknown>> = [];
             const updatePromises: PromiseLike<unknown>[] = [];
 
-            for (const [cardId, info] of existingMap.entries()) {
+            for (const [itemId, info] of existingMap.entries()) {
                 if (info.id) {
                     updatePromises.push(
                         admin
-                            .from('user_cards')
+                            .from(inventoryTable)
                             .update({
                                 quantity: info.quantity,
                                 obtained_at: nowIso,
@@ -298,14 +307,14 @@ export async function POST(request: Request) {
                 } else {
                     toInsert.push({
                         user_id: user.id,
-                        card_id: cardId,
+                        [fkColumn]: itemId,
                         quantity: info.quantity,
                     });
                 }
             }
 
             if (toInsert.length > 0) {
-                updatePromises.push(admin.from('user_cards').insert(toInsert));
+                updatePromises.push(admin.from(inventoryTable).insert(toInsert));
             }
 
             const settled = await Promise.all(updatePromises);

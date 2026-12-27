@@ -40,8 +40,8 @@ export const CLASSIC_PACK_IDS: PackType[] = ['free'];
 export const SPECIAL_PACK_IDS: PackType[] = [
     'standard',
     'elite',
-    'cosmic',
     'buildings',
+    'cosmic',
 ];
 
 export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {

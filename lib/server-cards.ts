@@ -6,6 +6,7 @@ import {
 } from '@/lib/legacy-card-map';
 import {
     MARVEL_CATALOG,
+    normalizeBuildingCard,
     normalizeMarvelCard,
 } from '@/lib/marvel-catalog';
 import {
@@ -29,8 +30,13 @@ const CATALOG_CACHE_TTL_MS = 60_000;
 let cachedRawCards: { cards: MarvelCard[]; fetchedAt: number } | null = null;
 let inFlightRawCardsFetch: Promise<MarvelCard[]> | null = null;
 
+let cachedBuildingCards: { buildings: MarvelCard[]; fetchedAt: number } | null =
+    null;
+let inFlightBuildingCardsFetch: Promise<MarvelCard[]> | null = null;
+
 export function invalidateLiveCatalogCache(): void {
     cachedRawCards = null;
+    cachedBuildingCards = null;
 }
 
 function normText(val: string | null | undefined): string {
@@ -507,7 +513,7 @@ export async function repairDuplicateCardsInSupabase(
 }
 
 /**
- * Charge l'intégralité des vraies cartes depuis Supabase `public.cards`
+ * Charge l'intégralité des vraies cartes Personnages depuis Supabase `public.cards`
  * (les 390 cartes de base + toutes les cartes ajoutées après #390).
  */
 export async function fetchLiveCatalogCards(
@@ -529,5 +535,85 @@ export async function fetchLiveCatalogCards(
     return {
         cards: finalCards,
         cardMap,
+    };
+}
+
+async function fetchAllBuildingRows(db: SupabaseClient): Promise<MarvelCard[]> {
+    const now = Date.now();
+    if (
+        cachedBuildingCards &&
+        now - cachedBuildingCards.fetchedAt < CATALOG_CACHE_TTL_MS
+    ) {
+        return cachedBuildingCards.buildings;
+    }
+
+    if (inFlightBuildingCardsFetch) {
+        return inFlightBuildingCardsFetch;
+    }
+
+    inFlightBuildingCardsFetch = (async () => {
+        const allBuildings: MarvelCard[] = [];
+        const pageSize = 1000;
+        let offset = 0;
+
+        while (offset < 10000) {
+            const { data, error } = await db
+                .from('buildings')
+                .select('*')
+                .order('id', { ascending: true })
+                .range(offset, offset + pageSize - 1);
+
+            if (error) {
+                const code = (error as { code?: string }).code;
+                // Table pas encore créée dans Supabase : retourner un tableau vide gracieusement
+                if (code !== '42P01' && code !== 'PGRST205') {
+                    console.error('Erreur lecture table buildings:', error);
+                }
+                break;
+            }
+
+            const batch =
+                (data as Array<Partial<MarvelCard> & { id: number }>) || [];
+            for (const row of batch) {
+                if (row && row.id !== undefined && row.id !== null) {
+                    allBuildings.push(normalizeBuildingCard(row));
+                }
+            }
+            if (batch.length < pageSize) break;
+            offset += pageSize;
+        }
+
+        if (allBuildings.length > 0) {
+            cachedBuildingCards = {
+                buildings: allBuildings,
+                fetchedAt: Date.now(),
+            };
+        }
+        return allBuildings;
+    })().finally(() => {
+        inFlightBuildingCardsFetch = null;
+    });
+
+    return inFlightBuildingCardsFetch;
+}
+
+/**
+ * Charge l'intégralité des cartes Bâtiments depuis la table dédiée Supabase `public.buildings`
+ * (IDs indépendants commençant à 0).
+ */
+export async function fetchLiveBuildingCards(
+    db: SupabaseClient
+): Promise<{
+    buildings: MarvelCard[];
+    buildingMap: Map<number, MarvelCard>;
+}> {
+    const buildings = await fetchAllBuildingRows(db);
+    const buildingMap = new Map<number, MarvelCard>(
+        buildings.map((b) => [b.id, b])
+    );
+
+    return {
+        buildings,
+        buildingMap,
     };
 }

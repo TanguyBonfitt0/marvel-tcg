@@ -6,7 +6,10 @@ import {
     hasServiceRoleKey,
 } from '@/lib/supabase/admin';
 import { MARVEL_CATALOG } from '@/lib/marvel-catalog';
-import { fetchLiveCatalogCards } from '@/lib/server-cards';
+import {
+    fetchLiveBuildingCards,
+    fetchLiveCatalogCards,
+} from '@/lib/server-cards';
 import {
     checkRateLimit,
     getClientIp,
@@ -31,7 +34,9 @@ export async function GET(request: Request) {
                 {
                     configured: false,
                     cards: MARVEL_CATALOG,
+                    buildings: [],
                     totalCatalogCount: MARVEL_CATALOG.length,
+                    totalBuildingCount: 0,
                 },
                 { headers: NO_STORE_HEADERS }
             );
@@ -41,13 +46,18 @@ export async function GET(request: Request) {
             ? createAdminSupabaseClient()
             : await createServerSupabaseClient();
 
-        const { cards } = await fetchLiveCatalogCards(db);
+        const [{ cards }, { buildings }] = await Promise.all([
+            fetchLiveCatalogCards(db),
+            fetchLiveBuildingCards(db),
+        ]);
 
         return NextResponse.json(
             {
                 configured: true,
                 cards,
+                buildings,
                 totalCatalogCount: cards.length,
+                totalBuildingCount: buildings.length,
             },
             { headers: NO_STORE_HEADERS }
         );

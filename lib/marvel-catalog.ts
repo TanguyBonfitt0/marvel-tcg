@@ -122,9 +122,11 @@ export function normalizeCardType(rawType: unknown): CardType {
  */
 export function resolveMarvelCardImage(
     cardId: number,
-    rawImageUrl?: string | null
+    rawImageUrl?: string | null,
+    cardType: CardType = 'character'
 ): string {
-    const catalogImg = MARVEL_IMAGE_BY_ID.get(cardId);
+    const catalogImg =
+        cardType === 'building' ? undefined : MARVEL_IMAGE_BY_ID.get(cardId);
 
     if (!rawImageUrl || rawImageUrl.includes('no-portrait')) {
         return catalogImg || '';
@@ -161,13 +163,16 @@ export function resolveMarvelCardImage(
 }
 
 /**
- * Normalise une ligne brute `public.cards` issue de Supabase tout en conservant
- * à 100 % ses vraies données BDD (`id`, `name`, `full_name`, `rarity`, `alignment`, `card_type`, `image_url` et les 6 stats).
+ * Normalise une ligne brute `public.cards` (personnage) ou `public.buildings` (bâtiment)
+ * issue de Supabase tout en conservant à 100 % ses vraies données BDD et sans jamais
+ * mélanger les IDs de `public.buildings` (0, 1, 2...) avec ceux des personnages.
  */
 export function normalizeMarvelCard(
-    raw: Partial<MarvelCard> & { id: number | string }
+    raw: Partial<MarvelCard> & { id: number | string },
+    forcedCardType?: CardType
 ): MarvelCard {
     const id = Number(raw.id);
+    const cardType: CardType = forcedCardType ?? normalizeCardType(raw.card_type);
     const intelligence = normalizeStatValue(raw.intelligence);
     const strength = normalizeStatValue(raw.strength);
     const speed = normalizeStatValue(raw.speed);
@@ -178,7 +183,9 @@ export function normalizeMarvelCard(
     const name =
         typeof raw.name === 'string' && raw.name.trim()
             ? raw.name.trim()
-            : MARVEL_CARD_BY_ID.get(id)?.name || `Carte #${id}`;
+            : cardType === 'building'
+              ? `Bâtiment #${id}`
+              : MARVEL_CARD_BY_ID.get(id)?.name || `Carte #${id}`;
 
     const fullName =
         raw.full_name === null || raw.full_name === undefined
@@ -189,7 +196,7 @@ export function normalizeMarvelCard(
         id,
         name,
         full_name: fullName,
-        image_url: resolveMarvelCardImage(id, raw.image_url),
+        image_url: resolveMarvelCardImage(id, raw.image_url, cardType),
         alignment: normalizeCardAlignment(raw.alignment),
         intelligence,
         strength,
@@ -205,6 +212,12 @@ export function normalizeMarvelCard(
             power,
             combat,
         }),
-        card_type: normalizeCardType(raw.card_type),
+        card_type: cardType,
     };
+}
+
+export function normalizeBuildingCard(
+    raw: Partial<MarvelCard> & { id: number | string }
+): MarvelCard {
+    return normalizeMarvelCard(raw, 'building');
 }

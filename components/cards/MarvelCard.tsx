@@ -117,10 +117,11 @@ export const CARD_RARITY_THEME: Record<
 
 export function getCardImageSrc(
     imageUrl: string | undefined | null,
-    cardId?: number
+    cardId?: number,
+    cardType: 'character' | 'building' = 'character'
 ): string {
     if (typeof cardId === 'number') {
-        return resolveMarvelCardImage(cardId, imageUrl);
+        return resolveMarvelCardImage(cardId, imageUrl, cardType);
     }
     if (!imageUrl) return '';
     return imageUrl.includes('superherodb.com')
@@ -211,8 +212,14 @@ const UnlockedMarvelCard = React.memo(function UnlockedMarvelCard({
     const avgPower = computeCardOvr(card);
     const serialNumber = `#${String(card.id).padStart(3, '0')}`;
     const recycleGain = RECYCLE_VALUES[normalizedRarity];
-    const primarySrc = getCardImageSrc(card.image_url, card.id);
-    const catalogBackupSrc = MARVEL_IMAGE_BY_ID.get(card.id) || '';
+    const primarySrc = getCardImageSrc(
+        card.image_url,
+        card.id,
+        isBuilding ? 'building' : 'character'
+    );
+    const catalogBackupSrc = isBuilding
+        ? ''
+        : MARVEL_IMAGE_BY_ID.get(card.id) || '';
     const imgSrc = useCatalogFallback ? catalogBackupSrc : primarySrc;
 
     function handleImageError() {
