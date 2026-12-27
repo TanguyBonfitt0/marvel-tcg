@@ -71,23 +71,16 @@ const nextConfig: NextConfig = {
 
     return [
       {
-        source: '/cards-extra/:path*',
-        headers: STATIC_ASSET_CACHE_HEADERS,
+        source: '/sw.js',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'no-cache, no-store, must-revalidate',
+          },
+        ],
       },
       {
-        source: '/boosters/:path*',
-        headers: STATIC_ASSET_CACHE_HEADERS,
-      },
-      {
-        source: '/mythic-holo/:path*',
-        headers: STATIC_ASSET_CACHE_HEADERS,
-      },
-      {
-        source: '/arena/:path*',
-        headers: STATIC_ASSET_CACHE_HEADERS,
-      },
-      {
-        source: '/icons/:path*',
+        source: '/:dir(cards-extra|boosters|mythic-holo|arena|icons)/:path*.(webp|png|jpg|jpeg|gif|svg|avif|ico)',
         headers: STATIC_ASSET_CACHE_HEADERS,
       },
       {
