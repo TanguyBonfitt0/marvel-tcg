@@ -21,10 +21,7 @@ import {
     getCatalogCardsMemorySnapshot,
     getShopSessionSnapshot,
 } from '@/lib/client-cache';
-import {
-    RARITY_METADATA,
-    RECYCLE_VALUES,
-} from '@/services/tcg-config';
+import { RARITY_METADATA } from '@/services/tcg-config';
 import {
     AlignmentCamp,
     CardRarity,
@@ -64,15 +61,8 @@ import {
     ArrowLeftRight,
     ArrowUpDown,
     Building2,
-    Check,
-    ChevronDown,
-    ChevronUp,
-    Coins,
-    Flame,
     Layers,
-    Lock,
     Plus,
-    Recycle,
     Search,
     Sparkles,
     Trophy,
@@ -83,54 +73,12 @@ type OwnershipFilter = 'all' | 'owned' | 'missing' | 'duplicates';
 type AlignmentFilter = 'all' | AlignmentCamp;
 type SortMode = 'id' | 'ovr' | 'rarity' | 'name';
 
-const FORGE_RARITY_ORDER: CardRarity[] = [
+const RARITY_ORDER: CardRarity[] = [
     'common',
     'rare',
     'epic',
     'legendary',
     'mythic',
-];
-
-const FORGE_PRESETS: Array<{
-    id: string;
-    label: string;
-    rarities: CardRarity[];
-}> = [
-    {
-        id: 'all',
-        label: 'Toutes',
-        rarities: ['common', 'rare', 'epic', 'legendary', 'mythic'],
-    },
-    {
-        id: 'only-common',
-        label: 'Que Communes',
-        rarities: ['common'],
-    },
-    {
-        id: 'common-rare',
-        label: 'Communes & Rares',
-        rarities: ['common', 'rare'],
-    },
-    {
-        id: 'except-legendary',
-        label: 'Toutes sauf Légendaires',
-        rarities: ['common', 'rare', 'epic', 'mythic'],
-    },
-    {
-        id: 'except-high',
-        label: 'Sauf Lég. & Mythiques',
-        rarities: ['common', 'rare', 'epic'],
-    },
-    {
-        id: 'epic-mythic',
-        label: 'Épiques & Mythiques',
-        rarities: ['epic', 'mythic'],
-    },
-    {
-        id: 'none',
-        label: 'Tout décocher',
-        rarities: [],
-    },
 ];
 
 export default function CollectionPage() {
@@ -140,7 +88,7 @@ export default function CollectionPage() {
     const [profile, setProfile] = useState<PlayerProfile | null>(() =>
         supabaseReady ? (getShopSessionSnapshot()?.profile ?? null) : null
     );
-    const [demoCredits, setDemoCredits] = useState<number>(1250);
+    const demoCredits = 1250;
     const [characterCards, setCharacterCards] = useState<MarvelCardType[]>(() =>
         supabaseReady
             ? (getCatalogCardsMemorySnapshot() ?? [])
@@ -177,7 +125,6 @@ export default function CollectionPage() {
         Map<number, number>
     >(() => new Map());
     const [loading, setLoading] = useState<boolean>(supabaseReady);
-    const [recycling, setRecycling] = useState(false);
     const previewOffline = !supabaseReady;
 
     // Onglet principal : Album Collector vs Mes Vitrines d'Exposition
@@ -213,12 +160,6 @@ export default function CollectionPage() {
         }, 0);
         return () => clearTimeout(timer);
     }, [supabaseReady]);
-
-    // État de la Forge sélective multi-raretés
-    const [selectedForgeRarities, setSelectedForgeRarities] = useState<
-        CardRarity[]
-    >(() => [...FORGE_RARITY_ORDER]);
-    const [isForgeExpanded, setIsForgeExpanded] = useState<boolean>(true);
 
     const [searchQuery, setSearchQuery] = useState('');
     const [rarityFilter, setRarityFilter] = useState<'all' | CardRarity>('all');
@@ -384,79 +325,6 @@ export default function CollectionPage() {
         return count;
     }, [ownedCharactersMap, ownedBuildingsMap]);
 
-    const duplicateCount = useMemo(() => {
-        let count = 0;
-        for (const qty of activeOwnedMap.values()) {
-            if (qty > 1) count += qty - 1;
-        }
-        return count;
-    }, [activeOwnedMap]);
-
-    /** Répartition détaillée des doublons et crédits par rareté pour la Forge sélective du catalogue actif */
-    const duplicateStatsByRarity = useMemo(() => {
-        const counts: Record<
-            CardRarity,
-            { duplicateCopies: number; cardsWithDupes: number; credits: number }
-        > = {
-            common: { duplicateCopies: 0, cardsWithDupes: 0, credits: 0 },
-            rare: { duplicateCopies: 0, cardsWithDupes: 0, credits: 0 },
-            epic: { duplicateCopies: 0, cardsWithDupes: 0, credits: 0 },
-            legendary: { duplicateCopies: 0, cardsWithDupes: 0, credits: 0 },
-            mythic: { duplicateCopies: 0, cardsWithDupes: 0, credits: 0 },
-        };
-
-        for (const card of activeCatalogCards) {
-            const qty = activeOwnedMap.get(card.id) || 0;
-            if (qty > 1) {
-                const extra = qty - 1;
-                const bucket = counts[card.rarity];
-                bucket.duplicateCopies += extra;
-                bucket.cardsWithDupes += 1;
-                bucket.credits += extra * RECYCLE_VALUES[card.rarity];
-            }
-        }
-
-        return FORGE_RARITY_ORDER.map((rarity) => ({
-            rarity,
-            ...counts[rarity],
-            unitValue: RECYCLE_VALUES[rarity],
-        }));
-    }, [activeCatalogCards, activeOwnedMap]);
-
-    const selectedForgeSet = useMemo(
-        () => new Set<CardRarity>(selectedForgeRarities),
-        [selectedForgeRarities]
-    );
-
-    const forgeSelectionSummary = useMemo(() => {
-        let forgedDuplicates = 0;
-        let forgedCredits = 0;
-        const activeRarityLabels: string[] = [];
-        const keptRarityLabels: string[] = [];
-
-        for (const entry of duplicateStatsByRarity) {
-            if (selectedForgeSet.has(entry.rarity)) {
-                forgedDuplicates += entry.duplicateCopies;
-                forgedCredits += entry.credits;
-                if (entry.duplicateCopies > 0) {
-                    activeRarityLabels.push(RARITY_METADATA[entry.rarity].label);
-                }
-            } else if (entry.duplicateCopies > 0) {
-                keptRarityLabels.push(RARITY_METADATA[entry.rarity].label);
-            }
-        }
-
-        const keptDuplicates = Math.max(0, duplicateCount - forgedDuplicates);
-
-        return {
-            forgedDuplicates,
-            forgedCredits,
-            keptDuplicates,
-            activeRarityLabels,
-            keptRarityLabels,
-        };
-    }, [duplicateStatsByRarity, selectedForgeSet, duplicateCount]);
-
     const ownedCharacterCount = ownedCharactersMap.size;
     const ownedBuildingCount = ownedBuildingsMap.size;
     const activeCatalogOwnedCount =
@@ -493,208 +361,12 @@ export default function CollectionPage() {
                 owneds[c.rarity] += 1;
             }
         }
-        return FORGE_RARITY_ORDER.map((rar) => ({
+        return RARITY_ORDER.map((rar) => ({
             rarity: rar,
             owned: owneds[rar],
             total: totals[rar],
         }));
     }, [activeCatalogCards, activeOwnedMap]);
-
-    function toggleForgeRarity(rarity: CardRarity) {
-        setSelectedForgeRarities((prev) =>
-            prev.includes(rarity)
-                ? prev.filter((r) => r !== rarity)
-                : FORGE_RARITY_ORDER.filter(
-                      (r) => r === rarity || prev.includes(r)
-                  )
-        );
-    }
-
-    function matchesPreset(presetRarities: CardRarity[]): boolean {
-        if (presetRarities.length !== selectedForgeRarities.length) {
-            return false;
-        }
-        return presetRarities.every((r) => selectedForgeSet.has(r));
-    }
-
-    async function handleRecycle(
-        mode: 'single' | 'by-rarities',
-        cardId?: number,
-        raritiesToForge?: CardRarity[],
-        targetCardType: CardType = activeCatalog
-    ) {
-        setFeedback(null);
-
-        const targetCards =
-            targetCardType === 'building' ? buildingCards : characterCards;
-        const targetOwnedMap =
-            targetCardType === 'building'
-                ? ownedBuildingsMap
-                : ownedCharactersMap;
-        const setTargetOwnedMap =
-            targetCardType === 'building'
-                ? setOwnedBuildingsMap
-                : setOwnedCharactersMap;
-
-        if (mode === 'by-rarities') {
-            const chosen = raritiesToForge ?? selectedForgeRarities;
-            if (chosen.length === 0) {
-                setFeedback({
-                    type: 'error',
-                    text: 'Coche au moins une rareté dans l’Atelier de Forge.',
-                });
-                return;
-            }
-        }
-
-        // Simulation locale instantanée lorsque Supabase n'est pas configuré (mode Aperçu)
-        if (previewOffline) {
-            if (mode === 'single' && typeof cardId === 'number') {
-                const currentQty = targetOwnedMap.get(cardId) || 0;
-                const cardObj = targetCards.find((c) => c.id === cardId);
-                if (currentQty <= 1 || !cardObj) return;
-
-                const gain = RECYCLE_VALUES[cardObj.rarity];
-                setTargetOwnedMap((prev) => {
-                    const next = new Map(prev);
-                    next.set(cardId, currentQty - 1);
-                    return next;
-                });
-                setDemoCredits((c) => c + gain);
-                setFeedback({
-                    type: 'success',
-                    text: `1 doublon (${cardObj.name} • ${RARITY_METADATA[cardObj.rarity].label}) forgé pour +${gain} crédits S.H.I.E.L.D. !`,
-                });
-                return;
-            }
-
-            if (mode === 'by-rarities') {
-                const chosenSet = new Set<CardRarity>(
-                    raritiesToForge ?? selectedForgeRarities
-                );
-                let forgedCount = 0;
-                let earned = 0;
-                let keptCount = 0;
-                const forgedLabels = new Set<string>();
-                const nextMap = new Map(targetOwnedMap);
-
-                for (const card of targetCards) {
-                    const qty = nextMap.get(card.id) || 0;
-                    if (qty <= 1) continue;
-                    const extra = qty - 1;
-                    if (chosenSet.has(card.rarity)) {
-                        forgedCount += extra;
-                        earned += extra * RECYCLE_VALUES[card.rarity];
-                        forgedLabels.add(RARITY_METADATA[card.rarity].label);
-                        nextMap.set(card.id, 1);
-                    } else {
-                        keptCount += extra;
-                    }
-                }
-
-                if (forgedCount === 0) {
-                    setFeedback({
-                        type: 'error',
-                        text: 'Aucun doublon disponible dans les raretés cochées.',
-                    });
-                    return;
-                }
-
-                setTargetOwnedMap(nextMap);
-                setDemoCredits((c) => c + earned);
-                const labelsText = Array.from(forgedLabels).join(', ');
-                const keptSuffix =
-                    keptCount > 0
-                        ? ` (${keptCount} doublon(s) des autres raretés conservé(s))`
-                        : '';
-                setFeedback({
-                    type: 'success',
-                    text: `${forgedCount} doublon(s) forgé(s) [${labelsText}] pour +${earned} crédits S.H.I.E.L.D. !${keptSuffix}`,
-                });
-            }
-            return;
-        }
-
-        setRecycling(true);
-        try {
-            const payload =
-                mode === 'single'
-                    ? { mode: 'single', cardId, cardType: targetCardType }
-                    : {
-                          mode: 'by-rarities',
-                          cardType: targetCardType,
-                          rarities: raritiesToForge ?? selectedForgeRarities,
-                      };
-
-            const keptBefore =
-                mode === 'by-rarities'
-                    ? forgeSelectionSummary.keptDuplicates
-                    : 0;
-            const labelsBefore =
-                mode === 'by-rarities'
-                    ? forgeSelectionSummary.activeRarityLabels.join(', ')
-                    : '';
-
-            const res = await fetch('/api/recycle', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
-            });
-
-            const data = await res.json();
-            if (!res.ok) {
-                setFeedback({
-                    type: 'error',
-                    text: data.error || 'Erreur lors du recyclage.',
-                });
-                return;
-            }
-
-            setProfile((prev) =>
-                prev ? { ...prev, credits: data.credits } : prev
-            );
-
-            // Mise à jour optimiste immédiate de l'inventaire (0 flash de chargement squelette !)
-            const activeForgedRarities =
-                mode === 'by-rarities'
-                    ? (raritiesToForge ?? selectedForgeRarities)
-                    : null;
-            setTargetOwnedMap((prev) => {
-                const next = new Map(prev);
-                if (mode === 'single' && cardId !== undefined) {
-                    const cur = next.get(cardId) || 0;
-                    if (cur > 1) next.set(cardId, cur - 1);
-                } else {
-                    const targetSet = activeForgedRarities
-                        ? new Set(activeForgedRarities)
-                        : null;
-                    for (const card of targetCards) {
-                        const cur = next.get(card.id) || 0;
-                        if (cur <= 1) continue;
-                        if (!targetSet || targetSet.has(card.rarity)) {
-                            next.set(card.id, 1);
-                        }
-                    }
-                }
-                return next;
-            });
-
-            const rarityTag = labelsBefore ? ` [${labelsBefore}]` : '';
-            const keptTag =
-                keptBefore > 0
-                    ? ` (${keptBefore} doublon(s) des autres raretés conservé(s))`
-                    : '';
-
-            setFeedback({
-                type: 'success',
-                text: `${data.recycledCount} doublon(s) forgé(s)${rarityTag} pour +${data.earnedCredits} crédits S.H.I.E.L.D. !${keptTag}`,
-            });
-            // Resynchronisation silencieuse en arrière-plan sans effacer la grille
-            void fetchRemoteCollection();
-        } finally {
-            setRecycling(false);
-        }
-    }
 
     const deferredSearchQuery = React.useDeferredValue(searchQuery);
 
@@ -747,26 +419,8 @@ export default function CollectionPage() {
         sortMode,
     ]);
 
-    const handleRecycleRef = useRef(handleRecycle);
-    useEffect(() => {
-        handleRecycleRef.current = handleRecycle;
-    });
-    const activeCatalogRef = useRef(activeCatalog);
-    useEffect(() => {
-        activeCatalogRef.current = activeCatalog;
-    }, [activeCatalog]);
-
     const handleSelectCard = useCallback((card: MarvelCardType) => {
         setInspectedCard(card);
-    }, []);
-
-    const handleRecycleOneCard = useCallback((id: number) => {
-        void handleRecycleRef.current(
-            'single',
-            id,
-            undefined,
-            activeCatalogRef.current
-        );
     }, []);
 
     const collectionRenderKey = `${activeCatalog}|${ownershipFilter}|${rarityFilter}|${alignmentFilter}|${sortMode}|${deferredSearchQuery.trim()}`;
@@ -1051,9 +705,9 @@ export default function CollectionPage() {
             <main className="mx-auto max-w-7xl px-4 py-8 space-y-6">
                 {previewOffline && (
                     <div className="rounded-xl border border-sky-400/35 bg-sky-950/40 px-4 py-3 text-xs sm:text-sm text-sky-200">
-                        Aperçu du classeur collector, de la Forge multi-raretés
-                        et du Studio Vitrine (variables Supabase non configurées
-                        sur cet environnement).
+                        Aperçu du classeur collector et du Studio Vitrine
+                        (variables Supabase non configurées sur cet
+                        environnement).
                     </div>
                 )}
 
@@ -1071,11 +725,12 @@ export default function CollectionPage() {
                                     COMICS
                                 </span>
                                 <span className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-amber-300/90">
-                                    CLASSEUR OFFICIEL • VITRINES & FORGE
+                                    CLASSEUR OFFICIEL • HÉROS, VILAINS &amp;
+                                    BÂTIMENTS
                                 </span>
                             </div>
                             <h1 className="font-comic-display italic text-3xl sm:text-4xl font-black text-white leading-none comic-text-outline">
-                                ALBUM COLLECTOR & VITRINES MARVEL
+                                ALBUM COLLECTOR &amp; VITRINES MARVEL
                             </h1>
                             <p className="text-sm text-zinc-300">
                                 {totalOwnedCount} / {totalCatalogCount} cartes
@@ -1112,25 +767,6 @@ export default function CollectionPage() {
                                 <ArrowLeftRight className="w-4 h-4 text-yellow-200" />
                                 <span>Échanger</span>
                             </Link>
-
-                            {activeSection === 'album' && (
-                                <button
-                                    id="toggle-selective-forge-btn"
-                                    type="button"
-                                    onClick={() =>
-                                        setIsForgeExpanded((prev) => !prev)
-                                    }
-                                    className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-amber-400 hover:bg-amber-300 px-4 py-3 font-comic-display text-sm sm:text-base font-black uppercase tracking-wider text-zinc-950 shadow-[3px_3px_0_#000000] transition cursor-pointer"
-                                >
-                                    <Flame className="w-4 h-4" />
-                                    <span>Forge ({duplicateCount})</span>
-                                    {isForgeExpanded ? (
-                                        <ChevronUp className="w-4 h-4" />
-                                    ) : (
-                                        <ChevronDown className="w-4 h-4" />
-                                    )}
-                                </button>
-                            )}
                         </div>
                     </div>
 
@@ -1428,257 +1064,6 @@ export default function CollectionPage() {
                     </section>
                 )}
 
-                {/* =========================================================
-                    ATELIER DE FORGE SÉLECTIVE PAR RARETÉ (CHOIX LIBRE)
-                   ========================================================= */}
-                {activeSection === 'album' && isForgeExpanded && (
-                    <section
-                        id="selective-forge-panel"
-                        aria-label="Atelier de Forge sélective par rareté"
-                        className="relative overflow-hidden rounded-2xl surface-comic-panel p-5 sm:p-6 space-y-4"
-                    >
-                        <div className="pointer-events-none absolute inset-0 bg-comic-halftone-gold opacity-35" />
-
-                        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b border-white/10 pb-3.5">
-                            <div className="space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <span className="-skew-x-6 border-2 border-black bg-[#facc15] px-2.5 py-0.5 font-comic-display text-xs font-black tracking-wider text-black shadow-[2px_2px_0_#000000]">
-                                        FORGE SÉLECTIVE DES DOUBLONS
-                                    </span>
-                                    <span className="font-mono text-[11px] font-bold text-sky-300">
-                                        1 exemplaire conservé dans l&apos;album
-                                    </span>
-                                </div>
-                                <p className="text-xs sm:text-sm text-zinc-300">
-                                    Choisis exactement quelles raretés de
-                                    doublons forger en Crédits S.H.I.E.L.D. Les
-                                    raretés décochées restent intactes pour tes
-                                    échanges !
-                                </p>
-                            </div>
-
-                            {/* Raccourcis tactiques en 1 clic */}
-                            <div className="flex flex-wrap items-center gap-1.5">
-                                {FORGE_PRESETS.map((preset) => {
-                                    const active = matchesPreset(
-                                        preset.rarities
-                                    );
-                                    return (
-                                        <button
-                                            key={preset.id}
-                                            id={`forge-preset-${preset.id}`}
-                                            type="button"
-                                            onClick={() =>
-                                                setSelectedForgeRarities([
-                                                    ...preset.rarities,
-                                                ])
-                                            }
-                                            className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-bold transition cursor-pointer ${
-                                                active
-                                                    ? 'border-black bg-[#facc15] text-zinc-950 shadow-[2px_2px_0_#000000]'
-                                                    : 'border-white/15 bg-black/55 text-zinc-300 hover:border-amber-300/50 hover:text-white'
-                                            }`}
-                                        >
-                                            {preset.label}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </div>
-
-                        {/* Grille interactive des 5 Raretés cochables indépendamment */}
-                        <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                            {duplicateStatsByRarity.map(
-                                ({
-                                    rarity,
-                                    duplicateCopies,
-                                    credits,
-                                    unitValue,
-                                }) => {
-                                    const meta = RARITY_METADATA[rarity];
-                                    const isSelected =
-                                        selectedForgeSet.has(rarity);
-                                    const hasDupes = duplicateCopies > 0;
-
-                                    return (
-                                        <button
-                                            key={rarity}
-                                            id={`forge-rarity-toggle-${rarity}`}
-                                            type="button"
-                                            role="checkbox"
-                                            aria-checked={isSelected}
-                                            onClick={() =>
-                                                toggleForgeRarity(rarity)
-                                            }
-                                            className={`group relative flex flex-col justify-between rounded-xl border-2 p-3.5 text-left transition cursor-pointer ${
-                                                isSelected
-                                                    ? 'border-amber-400 bg-gradient-to-b from-amber-500/[0.16] via-[#131826] to-[#080b12] shadow-[3px_3px_0_#000000]'
-                                                    : 'border-black bg-black/55 opacity-75 hover:opacity-100 hover:border-white/25'
-                                            }`}
-                                        >
-                                            <div className="flex items-center justify-between gap-2">
-                                                <div className="flex items-center gap-2">
-                                                    <span
-                                                        className={`flex h-5 w-5 items-center justify-center rounded border ${
-                                                            isSelected
-                                                                ? 'border-black bg-amber-400 text-zinc-950'
-                                                                : 'border-white/25 bg-zinc-900 text-transparent'
-                                                        }`}
-                                                    >
-                                                        <Check className="w-3.5 h-3.5 stroke-[3]" />
-                                                    </span>
-                                                    <span
-                                                        className={`font-comic-display text-base font-black tracking-wider ${meta.colorText}`}
-                                                    >
-                                                        {meta.label}
-                                                    </span>
-                                                </div>
-
-                                                <span className="font-mono text-[10px] font-bold text-zinc-400">
-                                                    +{unitValue}/u
-                                                </span>
-                                            </div>
-
-                                            <div className="mt-3 flex items-end justify-between gap-2 border-t border-white/10 pt-2.5">
-                                                <div>
-                                                    <div
-                                                        className={`font-mono text-sm font-black ${
-                                                            hasDupes
-                                                                ? 'text-white'
-                                                                : 'text-zinc-500'
-                                                        }`}
-                                                    >
-                                                        ×{duplicateCopies}{' '}
-                                                        <span className="text-[11px] font-semibold text-zinc-400">
-                                                            doublon
-                                                            {duplicateCopies > 1
-                                                                ? 's'
-                                                                : ''}
-                                                        </span>
-                                                    </div>
-                                                    <div className="mt-0.5 inline-flex items-center gap-1 font-mono text-[10px] font-bold uppercase">
-                                                        {isSelected ? (
-                                                            <span
-                                                                className={
-                                                                    hasDupes
-                                                                        ? 'text-amber-300'
-                                                                        : 'text-zinc-500'
-                                                                }
-                                                            >
-                                                                {hasDupes
-                                                                    ? 'À forger'
-                                                                    : 'Aucun doublon'}
-                                                            </span>
-                                                        ) : (
-                                                            <span className="inline-flex items-center gap-1 text-sky-300">
-                                                                <Lock className="w-2.5 h-2.5" />
-                                                                Conservé
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                </div>
-
-                                                <span
-                                                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-xs font-black ${
-                                                        isSelected && hasDupes
-                                                            ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
-                                                            : 'bg-white/[0.04] text-zinc-500'
-                                                    }`}
-                                                >
-                                                    <Coins className="w-3 h-3" />
-                                                    +{credits}
-                                                </span>
-                                            </div>
-                                        </button>
-                                    );
-                                }
-                            )}
-                        </div>
-
-                        {/* Barre de récapitulatif & bouton d'exécution de la Forge */}
-                        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border-2 border-black bg-[#070a11]/95 px-4 py-3.5 shadow-[3px_3px_0_#000000]">
-                            <div className="space-y-0.5 text-xs sm:text-sm">
-                                {selectedForgeRarities.length === 0 ? (
-                                    <p className="font-semibold text-zinc-400">
-                                        Aucune rareté sélectionnée — coche une
-                                        ou plusieurs raretés ci-dessus pour
-                                        préparer la forge.
-                                    </p>
-                                ) : forgeSelectionSummary.forgedDuplicates ===
-                                  0 ? (
-                                    <p className="font-semibold text-zinc-400">
-                                        Tu n&apos;as aucun doublon dans les
-                                        raretés cochées actuellement.
-                                    </p>
-                                ) : (
-                                    <p className="text-zinc-200">
-                                        Prêt à forger :{' '}
-                                        <strong className="text-amber-300">
-                                            {
-                                                forgeSelectionSummary.forgedDuplicates
-                                            }{' '}
-                                            doublon(s)
-                                        </strong>{' '}
-                                        <span className="text-zinc-400">
-                                            (
-                                            {forgeSelectionSummary.activeRarityLabels.join(
-                                                ', '
-                                            )}
-                                            )
-                                        </span>
-                                        {forgeSelectionSummary.keptDuplicates >
-                                            0 && (
-                                            <span className="ml-2 inline-flex items-center gap-1 text-sky-300 font-semibold">
-                                                •{' '}
-                                                <Lock className="w-3 h-3 shrink-0" />
-                                                {
-                                                    forgeSelectionSummary.keptDuplicates
-                                                }{' '}
-                                                conservé(s) (
-                                                {forgeSelectionSummary.keptRarityLabels.join(
-                                                    ', '
-                                                )}
-                                                )
-                                            </span>
-                                        )}
-                                    </p>
-                                )}
-                            </div>
-
-                            <button
-                                id="forge-selected-rarities-btn"
-                                type="button"
-                                disabled={
-                                    recycling ||
-                                    forgeSelectionSummary.forgedDuplicates <= 0
-                                }
-                                onClick={() =>
-                                    void handleRecycle(
-                                        'by-rarities',
-                                        undefined,
-                                        selectedForgeRarities
-                                    )
-                                }
-                                className="shrink-0 inline-flex items-center justify-center gap-2.5 rounded-xl border-2 border-black bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 disabled:opacity-40 disabled:cursor-not-allowed px-5 py-3 font-comic-display text-base font-black tracking-wider text-zinc-950 shadow-[3px_3px_0_#000000] transition cursor-pointer"
-                            >
-                                <Recycle className="w-4 h-4" />
-                                <span>
-                                    {recycling
-                                        ? 'Forge en cours…'
-                                        : forgeSelectionSummary.forgedDuplicates >
-                                            0
-                                          ? `Forger ${forgeSelectionSummary.forgedDuplicates} doublon(s)`
-                                          : 'Forger la sélection'}
-                                </span>
-                                <span className="inline-flex items-center gap-1 rounded-md bg-black/20 px-2 py-0.5 font-mono text-xs font-black">
-                                    <Coins className="w-3.5 h-3.5" />+
-                                    {forgeSelectionSummary.forgedCredits}
-                                </span>
-                            </button>
-                        </div>
-                    </section>
-                )}
-
                 {activeSection === 'album' && (
                     <>
                         {feedback && (
@@ -1871,15 +1256,9 @@ export default function CollectionPage() {
                                                     isUnlocked ? qty : undefined
                                                 }
                                                 locked={!isUnlocked}
-                                                recycling={recycling}
                                                 onSelect={
                                                     isUnlocked
                                                         ? handleSelectCard
-                                                        : undefined
-                                                }
-                                                onRecycleOne={
-                                                    qty > 1
-                                                        ? handleRecycleOneCard
                                                         : undefined
                                                 }
                                             />
@@ -1933,22 +1312,6 @@ export default function CollectionPage() {
                         : 0
                 }
                 onClose={() => setInspectedCard(null)}
-                recycling={recycling}
-                onRecycleOne={
-                    inspectedCard &&
-                    ((normalizeCardType(inspectedCard.card_type) === 'building'
-                        ? ownedBuildingsMap
-                        : ownedCharactersMap
-                    ).get(inspectedCard.id) || 0) > 1
-                        ? (id) =>
-                              void handleRecycle(
-                                  'single',
-                                  id,
-                                  undefined,
-                                  normalizeCardType(inspectedCard.card_type)
-                              )
-                        : undefined
-                }
             />
 
             <ShowcaseStudioModal

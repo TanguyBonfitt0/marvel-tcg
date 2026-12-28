@@ -7,6 +7,7 @@ import { isSupabaseConfigured } from '@/lib/supabase/client';
 import {
     ArrowLeftRight,
     Coins,
+    Cpu,
     Home,
     Layers,
     Package,
@@ -128,6 +129,12 @@ export const Navbar = React.memo(function Navbar({
             id: 'nav-collection',
         },
         {
+            href: '/forge',
+            label: 'Forge',
+            icon: Cpu,
+            id: 'nav-forge',
+        },
+        {
             href: '/arena',
             label: 'Arène',
             icon: Swords,
@@ -161,6 +168,12 @@ export const Navbar = React.memo(function Navbar({
             label: 'Album',
             icon: Layers,
             id: 'nav-collection',
+        },
+        {
+            href: '/forge',
+            label: 'Forge',
+            icon: Cpu,
+            id: 'nav-forge',
         },
         {
             href: '/arena',
@@ -237,7 +250,9 @@ export const Navbar = React.memo(function Navbar({
                                                     : item.href ===
                                                         '/boosters/special'
                                                       ? 'text-amber-400/80'
-                                                      : 'text-zinc-400'
+                                                      : item.href === '/forge'
+                                                        ? 'text-sky-400/85'
+                                                        : 'text-zinc-400'
                                             }`}
                                         />
                                         <span>{item.label}</span>
@@ -335,7 +350,7 @@ export const Navbar = React.memo(function Navbar({
                 aria-label="Navigation mobile"
                 className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t-2 border-black bg-[#07090f]/98 shadow-[0_-8px_24px_rgba(0,0,0,0.8)] pb-[env(safe-area-inset-bottom)]"
             >
-                <div className="grid grid-cols-5 h-16">
+                <div className="grid grid-cols-6 h-16">
                     {mobileNavItems.map((item) => {
                         const Icon = item.icon;
                         const active =
@@ -357,17 +372,17 @@ export const Navbar = React.memo(function Navbar({
                                 }`}
                             >
                                 {active && (
-                                    <span className="absolute top-0 inset-x-3 h-[2.5px] rounded-b-full bg-[#ec1d24] shadow-[0_0_10px_#ec1d24]" />
+                                    <span className="absolute top-0 inset-x-2 h-[2.5px] rounded-b-full bg-[#ec1d24] shadow-[0_0_10px_#ec1d24]" />
                                 )}
                                 <div className="relative">
-                                    <Icon className="w-5 h-5" />
+                                    <Icon className="w-[18px] h-[18px]" />
                                     {badgeCount > 0 && (
                                         <span className="absolute -right-2.5 -top-1.5 inline-flex min-w-[16px] h-[16px] items-center justify-center rounded-full border border-black bg-[#ec1d24] px-1 font-mono text-[9px] font-black text-white shadow-[1px_1px_0_#000]">
                                             {badgeCount}
                                         </span>
                                     )}
                                 </div>
-                                <span className="font-comic-display text-[10px] font-extrabold tracking-wider leading-none">
+                                <span className="font-comic-display text-[9px] font-extrabold tracking-wide leading-none">
                                     {item.label}
                                 </span>
                             </Link>
