@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
 import { createClient } from '@/lib/supabase/client';
 import { FoilBoosterVisual } from '@/components/boosters/BoosterPack3D';
 import { RGPD_POLICY_VERSION } from '@/lib/rgpd';
@@ -129,16 +128,9 @@ export default function LoginPage() {
                 {/* Colonne Gauche : Vitrine Booster Physique & Avantages Agent */}
                 <div className="lg:col-span-7 flex flex-col md:flex-row items-center gap-8">
                     <div className="shrink-0 flex flex-col items-center">
-                        <motion.div
-                            animate={{ y: [0, -8, 0] }}
-                            transition={{
-                                duration: 4.5,
-                                repeat: Infinity,
-                                ease: 'easeInOut',
-                            }}
-                        >
+                        <div className="animate-ui-float">
                             <FoilBoosterVisual packType={showcasePack} />
-                        </motion.div>
+                        </div>
 
                         <div className="mt-4 flex items-center gap-1.5 rounded-full border-2 border-black bg-black/80 p-1 shadow-[3px_3px_0_#000]">
                             {(

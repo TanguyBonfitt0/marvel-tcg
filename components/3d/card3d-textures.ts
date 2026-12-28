@@ -13,6 +13,79 @@ export const RARITY_EDGE_COLORS: Record<CardRarity, string> = {
     mythic: '#ec1d24',
 };
 
+export const RARITY_THREE_COLORS: Record<CardRarity, THREE.Color> = {
+    common: new THREE.Color('#64748b'),
+    rare: new THREE.Color('#38bdf8'),
+    epic: new THREE.Color('#a855f7'),
+    legendary: new THREE.Color('#fbbf24'),
+    mythic: new THREE.Color('#ec1d24'),
+};
+
+const MAX_IMAGE_CACHE = 260;
+const CARD_IMAGE_CACHE = new Map<string, HTMLImageElement>();
+const IN_FLIGHT_IMAGE_LOADS = new Map<
+    string,
+    Array<{
+        onLoad: (img: HTMLImageElement) => void;
+        onError?: () => void;
+    }>
+>();
+
+/**
+ * Charge une image en mémoire avec cache LRU et déduplication des requêtes
+ * concurrentes, partagé entre la grille 3D et la modale d'inspection 3D.
+ */
+export function loadCachedCardImage(
+    url: string,
+    onLoad: (img: HTMLImageElement) => void,
+    onError?: () => void
+): void {
+    if (!url || typeof window === 'undefined') {
+        onError?.();
+        return;
+    }
+
+    const cached = CARD_IMAGE_CACHE.get(url);
+    if (cached && cached.complete && cached.naturalWidth > 0) {
+        CARD_IMAGE_CACHE.delete(url);
+        CARD_IMAGE_CACHE.set(url, cached);
+        onLoad(cached);
+        return;
+    }
+
+    const listeners = IN_FLIGHT_IMAGE_LOADS.get(url);
+    if (listeners) {
+        listeners.push({ onLoad, onError });
+        return;
+    }
+
+    const queue = [{ onLoad, onError }];
+    IN_FLIGHT_IMAGE_LOADS.set(url, queue);
+
+    const img = new window.Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+        if (CARD_IMAGE_CACHE.size >= MAX_IMAGE_CACHE) {
+            const oldest = CARD_IMAGE_CACHE.keys().next().value;
+            if (oldest) CARD_IMAGE_CACHE.delete(oldest);
+        }
+        CARD_IMAGE_CACHE.set(url, img);
+        const pending = IN_FLIGHT_IMAGE_LOADS.get(url) ?? [];
+        IN_FLIGHT_IMAGE_LOADS.delete(url);
+        for (const cb of pending) {
+            cb.onLoad(img);
+        }
+    };
+    img.onerror = () => {
+        const pending = IN_FLIGHT_IMAGE_LOADS.get(url) ?? [];
+        IN_FLIGHT_IMAGE_LOADS.delete(url);
+        for (const cb of pending) {
+            cb.onError?.();
+        }
+    };
+    img.src = url;
+}
+
 export const RARITY_LABELS: Record<CardRarity, string> = {
     common: 'COMMUNE',
     rare: 'RARE',

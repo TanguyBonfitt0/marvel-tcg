@@ -145,7 +145,8 @@ export async function GET(request: NextRequest) {
             status: 200,
             headers: {
                 'Content-Type': safeMime,
-                'Cache-Control': 'public, max-age=86400',
+                'Cache-Control':
+                    'public, max-age=604800, s-maxage=2592000, stale-while-revalidate=86400',
                 'X-Content-Type-Options': 'nosniff',
                 'Content-Security-Policy': "default-src 'none'; sandbox",
                 'Cross-Origin-Resource-Policy': 'same-origin',

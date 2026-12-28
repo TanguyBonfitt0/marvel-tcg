@@ -4,7 +4,6 @@ import React from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
-import { motion, AnimatePresence } from 'framer-motion';
 import { Navbar } from '@/components/ui/Navbar';
 import { MarvelCard } from '@/components/cards/MarvelCard';
 import { BoosterPackCard } from '@/components/boosters/BoosterPack3D';
@@ -209,65 +208,58 @@ export default function ShopPage() {
                 </section>
 
                 {/* Dernier tirage révélé */}
-                <AnimatePresence>
-                    {openedCards.length > 0 && !isCeremonyOpen && (
-                        <motion.section
-                            initial={{ opacity: 0, y: 18 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0 }}
-                            className="rounded-2xl surface-comic-panel p-6 space-y-5"
-                        >
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <div className="flex items-center gap-2.5">
-                                    <Sparkles className="w-5 h-5 text-[#facc15]" />
-                                    <h2 className="font-comic-display text-2xl font-black text-white">
-                                        {ceremonyDemo
-                                            ? 'Dernière Simulation'
-                                            : 'Dernier Tirage'}{' '}
-                                        <span className="font-mono text-sm font-bold text-zinc-400">
-                                            ({openedCards.length} cartes)
-                                        </span>
-                                    </h2>
-                                </div>
-                                <div className="flex items-center gap-4">
-                                    {profile && (
-                                        <Link
-                                            href="/collection"
-                                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#facc15] hover:text-amber-200"
-                                        >
-                                            <Layers className="w-3.5 h-3.5" />
-                                            Ouvrir mon album
-                                        </Link>
-                                    )}
-                                    <button
-                                        type="button"
-                                        onClick={() => setOpenedCards([])}
-                                        className="text-xs text-zinc-400 hover:text-white underline cursor-pointer"
+                {openedCards.length > 0 && !isCeremonyOpen && (
+                    <section className="animate-ui-slide-up rounded-2xl surface-comic-panel p-6 space-y-5">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex items-center gap-2.5">
+                                <Sparkles className="w-5 h-5 text-[#facc15]" />
+                                <h2 className="font-comic-display text-2xl font-black text-white">
+                                    {ceremonyDemo
+                                        ? 'Dernière Simulation'
+                                        : 'Dernier Tirage'}{' '}
+                                    <span className="font-mono text-sm font-bold text-zinc-400">
+                                        ({openedCards.length} cartes)
+                                    </span>
+                                </h2>
+                            </div>
+                            <div className="flex items-center gap-4">
+                                {profile && (
+                                    <Link
+                                        href="/collection"
+                                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#facc15] hover:text-amber-200"
                                     >
-                                        Masquer
-                                    </button>
-                                </div>
+                                        <Layers className="w-3.5 h-3.5" />
+                                        Ouvrir mon album
+                                    </Link>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => setOpenedCards([])}
+                                    className="text-xs text-zinc-400 hover:text-white underline cursor-pointer"
+                                >
+                                    Masquer
+                                </button>
                             </div>
+                        </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-5">
-                                {openedCards.map((item, idx) => (
-                                    <MarvelCard
-                                        key={`${item.card.id}-${idx}`}
-                                        card={item.card}
-                                        quantity={item.quantity}
-                                        isNew={item.isNew}
-                                        onSelect={(c) =>
-                                            setInspectedCard({
-                                                card: c,
-                                                quantity: item.quantity,
-                                            })
-                                        }
-                                    />
-                                ))}
-                            </div>
-                        </motion.section>
-                    )}
-                </AnimatePresence>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-5">
+                            {openedCards.map((item, idx) => (
+                                <MarvelCard
+                                    key={`${item.card.id}-${idx}`}
+                                    card={item.card}
+                                    quantity={item.quantity}
+                                    isNew={item.isNew}
+                                    onSelect={(c) =>
+                                        setInspectedCard({
+                                            card: c,
+                                            quantity: item.quantity,
+                                        })
+                                    }
+                                />
+                            ))}
+                        </div>
+                    </section>
+                )}
             </main>
 
             {isCeremonyOpen && (

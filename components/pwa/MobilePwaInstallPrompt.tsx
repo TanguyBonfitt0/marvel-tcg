@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
-import { AnimatePresence, motion } from 'framer-motion';
 import {
     Download,
     PlusSquare,
@@ -157,97 +156,84 @@ export function MobilePwaInstallPrompt() {
     return (
         <>
             {/* Bannière flottante mobile-only (`md:hidden`) positionnée juste au-dessus de la barre d'onglets */}
-            <AnimatePresence>
-                {!showGuideModal && (
-                    <motion.aside
-                        id="mobile-pwa-install-banner"
-                        aria-label="Installer l'application web Marvel TCG sur téléphone"
-                        initial={{ y: 28, opacity: 0 }}
-                        animate={{ y: 0, opacity: 1 }}
-                        exit={{ y: 24, opacity: 0 }}
-                        transition={{ duration: 0.22 }}
-                        className="md:hidden fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border-2 border-black bg-[#0d111b]/98 p-3 shadow-[0_10px_30px_rgba(0,0,0,0.85),3px_3px_0_#000]"
-                    >
-                        <div className="pointer-events-none absolute inset-0 rounded-2xl bg-comic-halftone opacity-25" />
+            {!showGuideModal && (
+                <aside
+                    id="mobile-pwa-install-banner"
+                    aria-label="Installer l'application web Marvel TCG sur téléphone"
+                    className="animate-ui-slide-up md:hidden fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border-2 border-black bg-[#0d111b]/98 p-3 shadow-[0_10px_30px_rgba(0,0,0,0.85),3px_3px_0_#000]"
+                >
+                    <div className="pointer-events-none absolute inset-0 rounded-2xl bg-comic-halftone opacity-25" />
 
-                        <div className="relative z-10 space-y-2.5">
-                            <div className="flex items-start gap-3">
-                                <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border-2 border-black shadow-[2px_2px_0_#000]">
-                                    <Image
-                                        src="/icons/icon-192.png"
-                                        alt="Icône Marvel TCG"
-                                        width={44}
-                                        height={44}
-                                        className="h-full w-full object-cover"
-                                    />
+                    <div className="relative z-10 space-y-2.5">
+                        <div className="flex items-start gap-3">
+                            <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border-2 border-black shadow-[2px_2px_0_#000]">
+                                <Image
+                                    src="/icons/icon-192.png"
+                                    alt="Icône Marvel TCG"
+                                    width={44}
+                                    height={44}
+                                    className="h-full w-full object-cover"
+                                />
+                            </div>
+
+                            <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                    <span className="shrink-0 whitespace-nowrap -skew-x-6 border border-black bg-[#facc15] px-1.5 py-[1px] font-comic-display text-[9px] font-black uppercase tracking-wider text-black">
+                                        APP WEB
+                                    </span>
+                                    <span className="font-comic-display text-sm font-black tracking-wide text-white leading-none">
+                                        INSTALLER MARVEL TCG
+                                    </span>
                                 </div>
-
-                                <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-1.5">
-                                        <span className="shrink-0 whitespace-nowrap -skew-x-6 border border-black bg-[#facc15] px-1.5 py-[1px] font-comic-display text-[9px] font-black uppercase tracking-wider text-black">
-                                            APP WEB
-                                        </span>
-                                        <span className="font-comic-display text-sm font-black tracking-wide text-white leading-none">
-                                            INSTALLER MARVEL TCG
-                                        </span>
-                                    </div>
-                                    <p className="mt-1 text-[11px] leading-snug text-zinc-300">
-                                        Ajoute l&apos;app sur ton écran
-                                        d&apos;accueil pour jouer en plein écran.
-                                    </p>
-                                </div>
-
-                                <button
-                                    id="mobile-pwa-dismiss-btn"
-                                    type="button"
-                                    onClick={handleDismiss}
-                                    aria-label="Fermer la proposition d'installation"
-                                    className="shrink-0 rounded-lg border border-white/10 bg-white/[0.05] p-1.5 text-zinc-400 hover:text-white cursor-pointer"
-                                >
-                                    <X className="h-4 w-4" />
-                                </button>
+                                <p className="mt-1 text-[11px] leading-snug text-zinc-300">
+                                    Ajoute l&apos;app sur ton écran
+                                    d&apos;accueil pour jouer en plein écran.
+                                </p>
                             </div>
 
                             <button
-                                id="mobile-pwa-install-cta"
+                                id="mobile-pwa-dismiss-btn"
                                 type="button"
-                                disabled={installing}
-                                onClick={() => void handleInstallClick()}
-                                className="w-full inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#b91c1c] to-[#ec1d24] px-3.5 py-2 font-comic-display text-xs font-black uppercase tracking-wider text-white shadow-[2px_2px_0_#000] active:translate-y-0.5 cursor-pointer"
+                                onClick={handleDismiss}
+                                aria-label="Fermer la proposition d'installation"
+                                className="shrink-0 rounded-lg border border-white/10 bg-white/[0.05] p-1.5 text-zinc-400 hover:text-white cursor-pointer"
                             >
-                                <Download className="h-3.5 w-3.5" />
-                                <span>
-                                    {installing
-                                        ? 'Installation…'
-                                        : 'Installer l’application'}
-                                </span>
+                                <X className="h-4 w-4" />
                             </button>
                         </div>
-                    </motion.aside>
-                )}
-            </AnimatePresence>
+
+                        <button
+                            id="mobile-pwa-install-cta"
+                            type="button"
+                            disabled={installing}
+                            onClick={() => void handleInstallClick()}
+                            className="w-full inline-flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-gradient-to-r from-[#b91c1c] to-[#ec1d24] px-3.5 py-2 font-comic-display text-xs font-black uppercase tracking-wider text-white shadow-[2px_2px_0_#000] active:translate-y-0.5 cursor-pointer"
+                        >
+                            <Download className="h-3.5 w-3.5" />
+                            <span>
+                                {installing
+                                    ? 'Installation…'
+                                    : 'Installer l’application'}
+                            </span>
+                        </button>
+                    </div>
+                </aside>
+            )}
 
             {/* Guide visuel en 2 étapes (iPhone Safari / navigateurs mobiles sans prompt natif) */}
-            <AnimatePresence>
-                {showGuideModal && (
-                    <motion.div
-                        id="mobile-pwa-guide-modal"
-                        role="dialog"
-                        aria-modal="true"
-                        aria-label="Comment installer Marvel TCG sur ton téléphone"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        onClick={() => setShowGuideModal(false)}
-                        className="md:hidden fixed inset-0 z-[60] flex items-end justify-center bg-black/80 p-3 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur-sm"
+            {showGuideModal && (
+                <div
+                    id="mobile-pwa-guide-modal"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Comment installer Marvel TCG sur ton téléphone"
+                    onClick={() => setShowGuideModal(false)}
+                    className="animate-ui-fade md:hidden fixed inset-0 z-[60] flex items-end justify-center bg-black/80 p-3 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur-sm"
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="animate-ui-slide-up w-full max-w-md rounded-2xl surface-comic-panel p-5 space-y-4"
                     >
-                        <motion.div
-                            initial={{ y: 40, opacity: 0 }}
-                            animate={{ y: 0, opacity: 1 }}
-                            exit={{ y: 30, opacity: 0 }}
-                            onClick={(e) => e.stopPropagation()}
-                            className="w-full max-w-md rounded-2xl surface-comic-panel p-5 space-y-4"
-                        >
                             <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
                                 <div className="flex items-center gap-3">
                                     <div className="h-11 w-11 shrink-0 overflow-hidden rounded-xl border-2 border-black shadow-[2px_2px_0_#000]">
@@ -369,10 +355,9 @@ export function MobilePwaInstallPrompt() {
                             >
                                 Compris !
                             </button>
-                        </motion.div>
-                    </motion.div>
+                        </div>
+                    </div>
                 )}
-            </AnimatePresence>
         </>
     );
 }

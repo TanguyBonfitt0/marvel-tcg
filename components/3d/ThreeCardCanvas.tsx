@@ -17,6 +17,7 @@ import {
     drawMythicHoloCharacterCanvas,
     getMythicHoloCutoutUrl,
     IRIDESCENCE_BY_RARITY,
+    loadCachedCardImage,
     RARITY_EDGE_COLORS,
 } from '@/components/3d/card3d-textures';
 import { RotateCw } from 'lucide-react';
@@ -68,7 +69,7 @@ export function ThreeCardCanvas({
         const width = container.clientWidth || 285;
         const height = container.clientHeight || 410;
 
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
         renderer.setSize(width, height, false);
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.15;
@@ -242,36 +243,29 @@ export function ThreeCardCanvas({
             ? ''
             : MARVEL_IMAGE_BY_ID.get(card.id) || '';
 
-        const loadCardArt = (url: string, triedBackup = false) => {
-            if (!url || disposed) return;
-            const img = new window.Image();
-            img.crossOrigin = 'anonymous';
-            img.onload = () => {
-                if (disposed) return;
-                drawCardFrontCanvas(frontCanvas, card, img, quantity, false, {
-                    mythicPortalBackdrop: isMythicHolo,
-                });
-                frontTex.needsUpdate = true;
-            };
-            img.onerror = () => {
-                if (!triedBackup && backupUrl && backupUrl !== url) {
-                    loadCardArt(backupUrl, true);
-                }
-            };
-            img.src = url;
+        const onArtLoaded = (img: HTMLImageElement) => {
+            if (disposed) return;
+            drawCardFrontCanvas(frontCanvas, card, img, quantity, false, {
+                mythicPortalBackdrop: isMythicHolo,
+            });
+            frontTex.needsUpdate = true;
         };
-        loadCardArt(primaryUrl);
+
+        loadCachedCardImage(primaryUrl, onArtLoaded, () => {
+            if (backupUrl && backupUrl !== primaryUrl) {
+                loadCachedCardImage(backupUrl, onArtLoaded);
+            }
+        });
 
         // Chargement du détourage transparent 3D pour les cartes Mythiques
         if (isMythicHolo && cutoutUrl && holoCharCanvas && holoCharTex) {
-            const cImg = new window.Image();
-            cImg.crossOrigin = 'anonymous';
-            cImg.onload = () => {
-                if (disposed || !holoCharCanvas || !holoCharTex) return;
-                drawMythicHoloCharacterCanvas(holoCharCanvas, cImg);
-                holoCharTex.needsUpdate = true;
-            };
-            cImg.src = cutoutUrl;
+            const targetHoloCanvas = holoCharCanvas;
+            const targetHoloTex = holoCharTex;
+            loadCachedCardImage(cutoutUrl, (cImg) => {
+                if (disposed) return;
+                drawMythicHoloCharacterCanvas(targetHoloCanvas, cImg);
+                targetHoloTex.needsUpdate = true;
+            });
         }
 
         const edgeMat = new THREE.MeshPhysicalMaterial({
@@ -443,6 +437,7 @@ export function ThreeCardCanvas({
             disposableGeoms.forEach((g) => g.dispose());
             disposableMats.forEach((m) => m.dispose());
             renderer.dispose();
+            renderer.forceContextLoss();
             if (container.contains(domEl)) {
                 container.removeChild(domEl);
             }

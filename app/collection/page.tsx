@@ -16,7 +16,10 @@ import {
 } from '@/lib/marvel-catalog';
 import {
     getCatalogBuildingsCached,
+    getCatalogBuildingsMemorySnapshot,
     getCatalogCardsCached,
+    getCatalogCardsMemorySnapshot,
+    getShopSessionSnapshot,
 } from '@/lib/client-cache';
 import {
     RARITY_METADATA,
@@ -134,12 +137,18 @@ export default function CollectionPage() {
     const router = useRouter();
     const supabaseReady = isSupabaseConfigured();
 
-    const [profile, setProfile] = useState<PlayerProfile | null>(null);
+    const [profile, setProfile] = useState<PlayerProfile | null>(() =>
+        supabaseReady ? (getShopSessionSnapshot()?.profile ?? null) : null
+    );
     const [demoCredits, setDemoCredits] = useState<number>(1250);
     const [characterCards, setCharacterCards] = useState<MarvelCardType[]>(() =>
-        supabaseReady ? [] : MARVEL_CATALOG
+        supabaseReady
+            ? (getCatalogCardsMemorySnapshot() ?? [])
+            : MARVEL_CATALOG
     );
-    const [buildingCards, setBuildingCards] = useState<MarvelCardType[]>([]);
+    const [buildingCards, setBuildingCards] = useState<MarvelCardType[]>(() =>
+        supabaseReady ? (getCatalogBuildingsMemorySnapshot() ?? []) : []
+    );
     const [ownedCharactersMap, setOwnedCharactersMap] = useState<
         Map<number, number>
     >(() =>
@@ -464,15 +473,31 @@ export default function CollectionPage() {
             : 0;
 
     const rarityStats = useMemo(() => {
-        return FORGE_RARITY_ORDER.map((rar) => {
-            const total = activeCatalogCards.filter(
-                (c) => c.rarity === rar
-            ).length;
-            const owned = activeCatalogCards.filter(
-                (c) => c.rarity === rar && (activeOwnedMap.get(c.id) || 0) > 0
-            ).length;
-            return { rarity: rar, owned, total };
-        });
+        const totals: Record<CardRarity, number> = {
+            common: 0,
+            rare: 0,
+            epic: 0,
+            legendary: 0,
+            mythic: 0,
+        };
+        const owneds: Record<CardRarity, number> = {
+            common: 0,
+            rare: 0,
+            epic: 0,
+            legendary: 0,
+            mythic: 0,
+        };
+        for (const c of activeCatalogCards) {
+            totals[c.rarity] += 1;
+            if ((activeOwnedMap.get(c.id) || 0) > 0) {
+                owneds[c.rarity] += 1;
+            }
+        }
+        return FORGE_RARITY_ORDER.map((rar) => ({
+            rarity: rar,
+            owned: owneds[rar],
+            total: totals[rar],
+        }));
     }, [activeCatalogCards, activeOwnedMap]);
 
     function toggleForgeRarity(rarity: CardRarity) {
@@ -722,7 +747,29 @@ export default function CollectionPage() {
         sortMode,
     ]);
 
-    const collectionRenderKey = `${activeCatalog}|${ownershipFilter}|${rarityFilter}|${alignmentFilter}|${sortMode}|${searchQuery.trim()}`;
+    const handleRecycleRef = useRef(handleRecycle);
+    useEffect(() => {
+        handleRecycleRef.current = handleRecycle;
+    });
+    const activeCatalogRef = useRef(activeCatalog);
+    useEffect(() => {
+        activeCatalogRef.current = activeCatalog;
+    }, [activeCatalog]);
+
+    const handleSelectCard = useCallback((card: MarvelCardType) => {
+        setInspectedCard(card);
+    }, []);
+
+    const handleRecycleOneCard = useCallback((id: number) => {
+        void handleRecycleRef.current(
+            'single',
+            id,
+            undefined,
+            activeCatalogRef.current
+        );
+    }, []);
+
+    const collectionRenderKey = `${activeCatalog}|${ownershipFilter}|${rarityFilter}|${alignmentFilter}|${sortMode}|${deferredSearchQuery.trim()}`;
     const [collectionRenderBatch, setCollectionRenderBatch] = useState<{
         key: string;
         count: number;
@@ -1827,21 +1874,12 @@ export default function CollectionPage() {
                                                 recycling={recycling}
                                                 onSelect={
                                                     isUnlocked
-                                                        ? (c) =>
-                                                              setInspectedCard(
-                                                                  c
-                                                              )
+                                                        ? handleSelectCard
                                                         : undefined
                                                 }
                                                 onRecycleOne={
                                                     qty > 1
-                                                        ? (id) =>
-                                                              void handleRecycle(
-                                                                  'single',
-                                                                  id,
-                                                                  undefined,
-                                                                  activeCatalog
-                                                              )
+                                                        ? handleRecycleOneCard
                                                         : undefined
                                                 }
                                             />

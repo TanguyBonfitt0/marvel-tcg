@@ -5,7 +5,11 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
-import { getCatalogCardsCached } from '@/lib/client-cache';
+import {
+    getCatalogCardsCached,
+    getCatalogCardsMemorySnapshot,
+    getShopSessionSnapshot,
+} from '@/lib/client-cache';
 import {
     MARVEL_CATALOG,
     MARVEL_CATALOG_COUNT,
@@ -124,12 +128,16 @@ export default function ProfilePage() {
 
     const [activeTab, setActiveTab] = useState<ProfileTab>('overview');
     const [loading, setLoading] = useState<boolean>(supabaseReady);
-    const [profile, setProfile] = useState<PlayerProfile | null>(null);
+    const [profile, setProfile] = useState<PlayerProfile | null>(() =>
+        supabaseReady ? (getShopSessionSnapshot()?.profile ?? null) : null
+    );
     const [email, setEmail] = useState<string | null>(null);
     const [hideFromDirectory, setHideFromDirectory] = useState<boolean>(false);
 
     const [allCards, setAllCards] = useState<MarvelCardType[]>(() =>
-        supabaseReady ? [] : MARVEL_CATALOG
+        supabaseReady
+            ? (getCatalogCardsMemorySnapshot() ?? [])
+            : MARVEL_CATALOG
     );
     const [ownedMap, setOwnedMap] = useState<Map<number, number>>(() =>
         supabaseReady ? new Map() : new Map(DEMO_OWNED_MAP_ENTRIES)

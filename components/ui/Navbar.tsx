@@ -4,7 +4,6 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
-import { DEMO_SELF_ID, loadDemoCommunityState } from '@/lib/trade-helpers';
 import {
     ArrowLeftRight,
     Coins,
@@ -15,6 +14,26 @@ import {
     User,
     Users,
 } from 'lucide-react';
+
+const DEMO_SELF_ID = 'demo-agent-self';
+const DEMO_COMMUNITY_STORAGE_KEY = 'marvel_tcg_demo_community_v2';
+
+function readDemoIncomingTradesCount(): number {
+    if (typeof window === 'undefined') return 0;
+    try {
+        const raw = window.localStorage.getItem(DEMO_COMMUNITY_STORAGE_KEY);
+        if (!raw) return 2;
+        const parsed = JSON.parse(raw) as {
+            trades?: Array<{ status?: string; receiverId?: string | null }>;
+        };
+        if (!Array.isArray(parsed.trades)) return 0;
+        return parsed.trades.filter(
+            (t) => t.status === 'pending' && t.receiverId === DEMO_SELF_ID
+        ).length;
+    } catch {
+        return 0;
+    }
+}
 
 let lastTradesSummaryFetchedAt = 0;
 let lastTradesSummaryCount: number | null = null;
@@ -33,13 +52,9 @@ export const Navbar = React.memo(function Navbar({
     const pathname = usePathname();
     const supabaseReady = isSupabaseConfigured();
 
-    const [incomingTradesCount, setIncomingTradesCount] = useState<number>(() => {
-        if (supabaseReady) return 0;
-        const demo = loadDemoCommunityState();
-        return demo.trades.filter(
-            (t) => t.status === 'pending' && t.receiverId === DEMO_SELF_ID
-        ).length;
-    });
+    const [incomingTradesCount, setIncomingTradesCount] = useState<number>(() =>
+        supabaseReady ? 0 : readDemoIncomingTradesCount()
+    );
 
     useEffect(() => {
         let cancelled = false;
@@ -78,12 +93,9 @@ export const Navbar = React.memo(function Navbar({
 
         const onTradesUpdated = () => {
             if (!supabaseReady) {
-                const demo = loadDemoCommunityState();
-                const count = demo.trades.filter(
-                    (t) =>
-                        t.status === 'pending' && t.receiverId === DEMO_SELF_ID
-                ).length;
-                if (!cancelled) setIncomingTradesCount(count);
+                if (!cancelled) {
+                    setIncomingTradesCount(readDemoIncomingTradesCount());
+                }
                 return;
             }
             if (isLoggedIn) {
