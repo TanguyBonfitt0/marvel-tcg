@@ -20,6 +20,11 @@ import {
 export const dynamic = 'force-dynamic';
 
 const NO_STORE_HEADERS = NO_STORE_SECURITY_HEADERS;
+const PUBLIC_CATALOG_CACHE_HEADERS = {
+    'Cache-Control':
+        'public, max-age=30, s-maxage=60, stale-while-revalidate=300',
+    'X-Content-Type-Options': 'nosniff',
+} as const;
 
 export async function GET(request: Request) {
     try {
@@ -38,7 +43,7 @@ export async function GET(request: Request) {
                     totalCatalogCount: MARVEL_CATALOG.length,
                     totalBuildingCount: 0,
                 },
-                { headers: NO_STORE_HEADERS }
+                { headers: PUBLIC_CATALOG_CACHE_HEADERS }
             );
         }
 
@@ -59,7 +64,7 @@ export async function GET(request: Request) {
                 totalCatalogCount: cards.length,
                 totalBuildingCount: buildings.length,
             },
-            { headers: NO_STORE_HEADERS }
+            { headers: PUBLIC_CATALOG_CACHE_HEADERS }
         );
     } catch (err) {
         console.error('Erreur GET /api/cards:', err);

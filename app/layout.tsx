@@ -19,7 +19,7 @@ const anton = Anton({
 });
 
 const barlowCondensed = Barlow_Condensed({
-  weight: ['600', '700', '800', '900'],
+  weight: ['700', '800', '900'],
   style: ['normal', 'italic'],
   subsets: ['latin', 'latin-ext'],
   variable: '--font-display',
@@ -39,6 +39,16 @@ const jetbrainsMono = JetBrains_Mono({
   variable: '--font-mono',
   display: 'swap',
 });
+
+function getSupabaseOrigin(): string | null {
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!raw) return null;
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return null;
+  }
+}
 
 export const viewport: Viewport = {
   themeColor: '#07090f',
@@ -82,6 +92,8 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const supabaseOrigin = getSupabaseOrigin();
+
   return (
     <html
       lang="fr"
@@ -94,6 +106,16 @@ export default function RootLayout({
           crossOrigin="anonymous"
         />
         <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
+        {supabaseOrigin && (
+          <>
+            <link
+              rel="preconnect"
+              href={supabaseOrigin}
+              crossOrigin="anonymous"
+            />
+            <link rel="dns-prefetch" href={supabaseOrigin} />
+          </>
+        )}
       </head>
       <body className="bg-[#07090f] text-zinc-100 antialiased min-h-screen flex flex-col selection:bg-[#ec1d24] selection:text-white">
         <DisplayModeProvider>

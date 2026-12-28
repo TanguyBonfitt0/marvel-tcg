@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { AnimatePresence, motion } from 'framer-motion';
 import {
     detectPrivacySignals,
     purgeOptionalLocalStorage,
@@ -132,116 +131,103 @@ export function CookieConsentBanner() {
             {/* =============================================================
                 BANDEAU PREMIER NIVEAU CNIL (DISCRET, SANS DARK PATTERN)
                ============================================================= */}
-            <AnimatePresence>
-                {showBanner && !showModal && (
-                    <motion.aside
-                        id="rgpd-cookie-banner"
-                        role="dialog"
-                        aria-modal="false"
-                        aria-label="Gestion de vos préférences de confidentialité et cookies"
-                        initial={{ y: 40, opacity: 0 }}
-                        animate={{ y: 0, opacity: 1 }}
-                        exit={{ y: 30, opacity: 0 }}
-                        transition={{ duration: 0.22 }}
-                        className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:inset-x-6 md:bottom-5 z-50 mx-auto max-w-5xl rounded-2xl surface-comic-panel p-3.5 sm:p-5"
-                    >
-                        <div className="pointer-events-none absolute inset-0 rounded-2xl bg-comic-halftone opacity-30" />
+            {showBanner && !showModal && (
+                <aside
+                    id="rgpd-cookie-banner"
+                    role="dialog"
+                    aria-modal="false"
+                    aria-label="Gestion de vos préférences de confidentialité et cookies"
+                    className="animate-ui-slide-up fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:inset-x-6 md:bottom-5 z-50 mx-auto max-w-5xl rounded-2xl surface-comic-panel p-3.5 sm:p-5"
+                >
+                    <div className="pointer-events-none absolute inset-0 rounded-2xl bg-comic-halftone opacity-30" />
 
-                        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4">
-                            <div className="space-y-1.5 max-w-2xl">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <span className="inline-flex items-center gap-1.5 -skew-x-6 border-2 border-black bg-[#facc15] px-2.5 py-0.5 font-comic-display text-xs font-black tracking-wider text-black shadow-[2px_2px_0_#000]">
-                                        <ShieldCheck className="w-3.5 h-3.5" />
-                                        CONFIDENTIALITÉ & COOKIES (RGPD)
+                    <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4">
+                        <div className="space-y-1.5 max-w-2xl">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="inline-flex items-center gap-1.5 -skew-x-6 border-2 border-black bg-[#facc15] px-2.5 py-0.5 font-comic-display text-xs font-black tracking-wider text-black shadow-[2px_2px_0_#000]">
+                                    <ShieldCheck className="w-3.5 h-3.5" />
+                                    CONFIDENTIALITÉ & COOKIES (RGPD)
+                                </span>
+                                <span className="rounded border border-sky-400/35 bg-sky-950/60 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-sky-300">
+                                    0 Pub • 0 Traceur Tiers
+                                </span>
+                                {privacySignal.anySignal && (
+                                    <span className="rounded border border-amber-400/40 bg-amber-950/60 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-amber-200">
+                                        Signal{' '}
+                                        {privacySignal.gpc ? 'GPC' : 'DNT'}{' '}
+                                        détecté
                                     </span>
-                                    <span className="rounded border border-sky-400/35 bg-sky-950/60 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-sky-300">
-                                        0 Pub • 0 Traceur Tiers
-                                    </span>
-                                    {privacySignal.anySignal && (
-                                        <span className="rounded border border-amber-400/40 bg-amber-950/60 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-amber-200">
-                                            Signal{' '}
-                                            {privacySignal.gpc ? 'GPC' : 'DNT'}{' '}
-                                            détecté
-                                        </span>
-                                    )}
-                                </div>
-
-                                <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
-                                    Marvel TCG utilise uniquement des cookies
-                                    strictement nécessaires à la connexion
-                                    sécurisée (Supabase Auth) et, si tu
-                                    l&apos;acceptes, le stockage local du
-                                    navigateur pour mémoriser tes escouades
-                                    d&apos;essai et préférences. Tu peux refuser
-                                    ou modifier ton choix à tout moment.{' '}
-                                    <Link
-                                        href="/confidentialite"
-                                        className="font-semibold text-[#facc15] underline underline-offset-2 hover:text-amber-200"
-                                    >
-                                        Lire la Politique de Confidentialité
-                                    </Link>
-                                    .
-                                </p>
+                                )}
                             </div>
 
-                            {/* 3 boutons de même hiérarchie visuelle (exigence CNIL) */}
-                            <div className="grid grid-cols-2 sm:flex sm:flex-nowrap items-center gap-2 shrink-0">
-                                <button
-                                    id="rgpd-banner-refuse-btn"
-                                    type="button"
-                                    onClick={handleRefuseAll}
-                                    className="sm:flex-none rounded-xl border-2 border-black bg-[#161c2a] hover:bg-[#1f283b] px-3 sm:px-4 py-2.5 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] transition cursor-pointer"
+                            <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
+                                Marvel TCG utilise uniquement des cookies
+                                strictement nécessaires à la connexion
+                                sécurisée (Supabase Auth) et, si tu
+                                l&apos;acceptes, le stockage local du
+                                navigateur pour mémoriser tes escouades
+                                d&apos;essai et préférences. Tu peux refuser
+                                ou modifier ton choix à tout moment.{' '}
+                                <Link
+                                    href="/confidentialite"
+                                    className="font-semibold text-[#facc15] underline underline-offset-2 hover:text-amber-200"
                                 >
-                                    Tout refuser
-                                </button>
-
-                                <button
-                                    id="rgpd-banner-customize-btn"
-                                    type="button"
-                                    onClick={() => setShowModal(true)}
-                                    className="sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-black bg-[#161c2a] hover:bg-[#1f283b] px-3 sm:px-4 py-2.5 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-[#facc15] shadow-[3px_3px_0_#000] transition cursor-pointer"
-                                >
-                                    <SlidersHorizontal className="w-3.5 h-3.5" />
-                                    <span>Personnaliser</span>
-                                </button>
-
-                                <button
-                                    id="rgpd-banner-accept-btn"
-                                    type="button"
-                                    onClick={handleAcceptAll}
-                                    className="col-span-2 sm:col-span-1 sm:flex-none rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-3 sm:px-4 py-2.5 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] transition cursor-pointer"
-                                >
-                                    Tout accepter
-                                </button>
-                            </div>
+                                    Lire la Politique de Confidentialité
+                                </Link>
+                                .
+                            </p>
                         </div>
-                    </motion.aside>
-                )}
-            </AnimatePresence>
+
+                        {/* 3 boutons de même hiérarchie visuelle (exigence CNIL) */}
+                        <div className="grid grid-cols-2 sm:flex sm:flex-nowrap items-center gap-2 shrink-0">
+                            <button
+                                id="rgpd-banner-refuse-btn"
+                                type="button"
+                                onClick={handleRefuseAll}
+                                className="sm:flex-none rounded-xl border-2 border-black bg-[#161c2a] hover:bg-[#1f283b] px-3 sm:px-4 py-2.5 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] transition cursor-pointer"
+                            >
+                                Tout refuser
+                            </button>
+
+                            <button
+                                id="rgpd-banner-customize-btn"
+                                type="button"
+                                onClick={() => setShowModal(true)}
+                                className="sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-black bg-[#161c2a] hover:bg-[#1f283b] px-3 sm:px-4 py-2.5 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-[#facc15] shadow-[3px_3px_0_#000] transition cursor-pointer"
+                            >
+                                <SlidersHorizontal className="w-3.5 h-3.5" />
+                                <span>Personnaliser</span>
+                            </button>
+
+                            <button
+                                id="rgpd-banner-accept-btn"
+                                type="button"
+                                onClick={handleAcceptAll}
+                                className="col-span-2 sm:col-span-1 sm:flex-none rounded-xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-3 sm:px-4 py-2.5 font-comic-display text-xs sm:text-sm font-black uppercase tracking-wider text-white shadow-[3px_3px_0_#000] transition cursor-pointer"
+                            >
+                                Tout accepter
+                            </button>
+                        </div>
+                    </div>
+                </aside>
+            )}
 
             {/* =============================================================
                 MODALE DE PERSONNALISATION GRANULAIRE (CNIL / RGPD)
                ============================================================= */}
-            <AnimatePresence>
-                {showModal && (
-                    <motion.div
-                        id="rgpd-cookie-modal"
-                        role="dialog"
-                        aria-modal="true"
-                        aria-labelledby="rgpd-modal-title"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        onClick={() => setShowModal(false)}
-                        className="fixed inset-0 z-[60] flex items-center justify-center bg-black/92 p-3 sm:p-5"
+            {showModal && (
+                <div
+                    id="rgpd-cookie-modal"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="rgpd-modal-title"
+                    onClick={() => setShowModal(false)}
+                    className="animate-ui-fade fixed inset-0 z-[60] flex items-center justify-center bg-black/92 p-3 sm:p-5"
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="animate-ui-modal-pop relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl surface-comic-panel p-5 sm:p-6 space-y-5"
                     >
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.94, y: 12 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.95, y: 8 }}
-                            onClick={(e) => e.stopPropagation()}
-                            className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl surface-comic-panel p-5 sm:p-6 space-y-5"
-                        >
                             {/* En-tête modale */}
                             <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
                                 <div className="space-y-1">
@@ -509,10 +495,9 @@ export function CookieConsentBanner() {
                                     </button>
                                 </div>
                             </div>
-                        </motion.div>
-                    </motion.div>
+                        </div>
+                    </div>
                 )}
-            </AnimatePresence>
         </>
     );
 }

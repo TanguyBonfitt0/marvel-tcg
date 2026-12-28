@@ -230,40 +230,45 @@ export async function GET(request: NextRequest) {
             ? createAdminSupabaseClient()
             : serverClient;
 
-        // 1. Charger le vrai catalogue `cards` de Supabase (incluant God Doom, Knull, US Agent, etc.)
-        const { cards: catalogCards, cardMap } = await fetchLiveCatalogCards(db);
-
-        // 2. Charger le profil et l'inventaire réel dédupliqué du visiteur connecté
-        let viewerProfile: PlayerProfile | null = null;
-        const viewerOwnedMap = new Map<number, number>();
-        let viewerInventory: PublicPlayerInventoryItem[] = [];
-
-        const [{ data: prof }, rawViewerCards] = await Promise.all([
-            db.from('profiles').select('*').eq('id', viewerId).single(),
-            fetchSingleUserCards(db, viewerId),
-        ]);
-
-        if (prof) viewerProfile = prof as PlayerProfile;
-        viewerInventory = deduplicateInventoryItems(rawViewerCards, cardMap);
-        for (const item of viewerInventory) {
-            viewerOwnedMap.set(item.cardId, item.quantity);
-        }
-
-        // Helper RGPD Art. 21 + personnalisations publiques (cachées 45 s)
-        const directoryMeta = serviceRoleReady
-            ? await getDirectoryUsersMeta(db)
-            : {
-                  hiddenUserIds: new Set<string>(),
-                  customizationByUserId: new Map(),
-              };
-        const { hiddenUserIds, customizationByUserId } = directoryMeta;
-
-        // 3. Mode inspection du profil public d'un joueur précis
+        // 1. Mode inspection du profil public d'un joueur précis — toutes les requêtes Supabase indépendantes en 1 seul aller-retour parallèle
         if (targetPlayerId) {
-            if (
-                hiddenUserIds.has(targetPlayerId) &&
-                targetPlayerId !== viewerId
-            ) {
+            const isSelf = targetPlayerId === viewerId;
+            const [
+                { cards: catalogCards, cardMap },
+                { data: prof },
+                rawViewerCards,
+                directoryMeta,
+                targetProfRes,
+                rawTargetCardsOrNull,
+                rawTargetShowcases,
+            ] = await Promise.all([
+                fetchLiveCatalogCards(db),
+                db.from('profiles').select('*').eq('id', viewerId).single(),
+                fetchSingleUserCards(db, viewerId),
+                serviceRoleReady
+                    ? getDirectoryUsersMeta(db)
+                    : Promise.resolve({
+                          hiddenUserIds: new Set<string>(),
+                          customizationByUserId: new Map(),
+                      }),
+                isSelf
+                    ? Promise.resolve(null)
+                    : db
+                          .from('profiles')
+                          .select('id, username, created_at')
+                          .eq('id', targetPlayerId)
+                          .single(),
+                isSelf
+                    ? Promise.resolve(null)
+                    : fetchSingleUserCards(db, targetPlayerId),
+                serviceRoleReady
+                    ? listUserShowcases(db, targetPlayerId).catch(() => [])
+                    : Promise.resolve([]),
+            ]);
+
+            const { hiddenUserIds, customizationByUserId } = directoryMeta;
+
+            if (hiddenUserIds.has(targetPlayerId) && !isSelf) {
                 return NextResponse.json(
                     {
                         error: 'Ce joueur a choisi de masquer son profil (préférence RGPD).',
@@ -272,40 +277,45 @@ export async function GET(request: NextRequest) {
                 );
             }
 
-            const [
-                { data: targetProf, error: profErr },
-                rawTargetCards,
-                rawTargetShowcases,
-            ] = await Promise.all([
-                db
-                    .from('profiles')
-                    .select('id, username, created_at')
-                    .eq('id', targetPlayerId)
-                    .single(),
-                fetchSingleUserCards(db, targetPlayerId),
-                serviceRoleReady
-                    ? listUserShowcases(db, targetPlayerId).catch(() => [])
-                    : Promise.resolve([]),
-            ]);
+            const viewerProfile: PlayerProfile | null = prof
+                ? (prof as PlayerProfile)
+                : null;
+            const viewerInventory = deduplicateInventoryItems(
+                rawViewerCards,
+                cardMap
+            );
+            const viewerOwnedMap = new Map<number, number>();
+            for (const item of viewerInventory) {
+                viewerOwnedMap.set(item.cardId, item.quantity);
+            }
 
-            if (profErr || !targetProf) {
+            const targetProf = isSelf
+                ? viewerProfile
+                    ? {
+                          id: viewerProfile.id,
+                          username: viewerProfile.username,
+                          created_at: viewerProfile.created_at,
+                      }
+                    : null
+                : (targetProfRes?.data ?? null);
+
+            if ((!isSelf && targetProfRes?.error) || !targetProf) {
                 return NextResponse.json(
                     { error: 'Joueur introuvable.' },
                     { status: 404, headers: NO_STORE_HEADERS }
                 );
             }
 
-            const cleanInventory = deduplicateInventoryItems(
-                rawTargetCards,
-                cardMap
-            );
+            const cleanInventory = isSelf
+                ? viewerInventory
+                : deduplicateInventoryItems(
+                      rawTargetCardsOrNull || [],
+                      cardMap
+                  );
             const targetOwnedSet = new Set(cleanInventory.map((i) => i.cardId));
 
             const visibleShowcases = rawTargetShowcases
-                .filter(
-                    (sc) =>
-                        targetPlayerId === viewerId || sc.isPublic !== false
-                )
+                .filter((sc) => isSelf || sc.isPublic !== false)
                 .map((sc) => ({
                     ...sc,
                     cardIds: sc.cardIds.filter(
@@ -353,12 +363,41 @@ export async function GET(request: NextRequest) {
             );
         }
 
-        // 4. Mode annuaire global : tous les profils visibles + toutes leurs cartes débloquées (snapshot caché 20 s)
-        const { profilesData, allUserCards } =
-            await fetchGlobalDirectorySnapshot(db, serviceRoleReady);
+        // 2. Mode annuaire global : toutes les sources indépendantes chargées en parallèle
+        const [
+            { cards: catalogCards, cardMap },
+            { data: prof },
+            rawViewerCards,
+            directoryMeta,
+            { profilesData, allUserCards },
+        ] = await Promise.all([
+            fetchLiveCatalogCards(db),
+            db.from('profiles').select('*').eq('id', viewerId).single(),
+            fetchSingleUserCards(db, viewerId),
+            serviceRoleReady
+                ? getDirectoryUsersMeta(db)
+                : Promise.resolve({
+                      hiddenUserIds: new Set<string>(),
+                      customizationByUserId: new Map(),
+                  }),
+            fetchGlobalDirectorySnapshot(db, serviceRoleReady),
+        ]);
+
+        const viewerProfile: PlayerProfile | null = prof
+            ? (prof as PlayerProfile)
+            : null;
+        const viewerInventory = deduplicateInventoryItems(
+            rawViewerCards,
+            cardMap
+        );
+        const viewerOwnedMap = new Map<number, number>();
+        for (const item of viewerInventory) {
+            viewerOwnedMap.set(item.cardId, item.quantity);
+        }
+        const { hiddenUserIds, customizationByUserId } = directoryMeta;
 
         const visibleProfiles = profilesData.filter(
-            (prof) => !hiddenUserIds.has(prof.id) || prof.id === viewerId
+            (p) => !hiddenUserIds.has(p.id) || p.id === viewerId
         );
 
         const showcaseCounts = serviceRoleReady

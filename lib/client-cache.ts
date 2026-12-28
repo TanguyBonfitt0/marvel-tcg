@@ -63,7 +63,10 @@ function fetchCatalogBundle(
         return inFlightCatalogBundle;
     }
 
-    const req = fetch('/api/cards', { cache: 'no-store' })
+    const req = fetch(
+        '/api/cards',
+        forceRefresh ? { cache: 'no-store' } : undefined
+    )
         .then(async (res) => {
             if (!res.ok) return { cards: null, buildings: [] };
             const data = (await res.json()) as {
