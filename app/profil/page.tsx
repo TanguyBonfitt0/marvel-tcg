@@ -1290,7 +1290,7 @@ export default function ProfilePage() {
                                                     Mon Album
                                                 </div>
                                                 <div className="text-xs text-zinc-400">
-                                                    Cartes & Forge
+                                                    Collection & Vitrines
                                                 </div>
                                             </div>
                                         </div>

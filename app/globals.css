@@ -87,6 +87,69 @@
   background-size: 9px 9px;
 }
 
+/* Grille holographique Laboratoire Stark */
+.bg-stark-blueprint {
+  background-image:
+    linear-gradient(rgba(56, 189, 248, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.08) 1px, transparent 1px),
+    linear-gradient(rgba(56, 189, 248, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.03) 1px, transparent 1px);
+  background-size: 64px 64px, 64px 64px, 16px 16px, 16px 16px;
+}
+
+/* Panneau Stark Industries encré comics */
+.surface-stark-panel {
+  background:
+    linear-gradient(165deg, rgba(11, 22, 40, 0.96) 0%, rgba(6, 11, 22, 0.99) 100%);
+  border: 2.5px solid #000000;
+  box-shadow:
+    inset 0 1px 0 rgba(56, 189, 248, 0.22),
+    0 0 0 1px rgba(56, 189, 248, 0.14),
+    6px 6px 0 #000000;
+}
+
+/* Rayons starburst façon couverture Marvel Comics */
+.bg-comic-starburst {
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(250, 204, 21, 0.055) 0deg 8deg,
+    transparent 8deg 18deg
+  );
+}
+
+@keyframes starkReactorSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes starkReactorSpinReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+.animate-stark-spin {
+  animation: starkReactorSpin 18s linear infinite;
+}
+
+.animate-stark-spin-reverse {
+  animation: starkReactorSpinReverse 12s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-stark-spin,
+  .animate-stark-spin-reverse {
+    animation: none !important;
+  }
+}
+
 /* Planche sombre Marvel Comics encrée */
 .surface-vault {
   background:
