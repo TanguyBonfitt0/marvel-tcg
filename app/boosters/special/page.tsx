@@ -8,7 +8,11 @@ import { Navbar } from '@/components/ui/Navbar';
 import { MarvelCard } from '@/components/cards/MarvelCard';
 import { BoosterPackCard } from '@/components/boosters/BoosterPack3D';
 import { useBoosterShop } from '@/hooks/useBoosterShop';
-import { PACK_DEFINITIONS, SPECIAL_PACK_IDS } from '@/services/tcg-config';
+import {
+    BUILDINGS_PACK_COMING_SOON,
+    PACK_DEFINITIONS,
+    SPECIAL_PACK_IDS,
+} from '@/services/tcg-config';
 import {
     ArrowLeft,
     Building2,
@@ -163,6 +167,8 @@ export default function SpecialBoostersPage() {
                             profile !== null && profile.credits < def.cost;
                         const isBusy = openingPack !== null || loadingInit;
                         const isBuildings = packId === 'buildings';
+                        const isBuildingsComingSoon =
+                            isBuildings && BUILDINGS_PACK_COMING_SOON;
                         const buildingsEmpty =
                             isBuildings &&
                             !loadingInit &&
@@ -177,14 +183,21 @@ export default function SpecialBoostersPage() {
                                 isBusy={isBusy}
                                 isOpeningThis={openingPack === packId}
                                 unavailableReason={
-                                    buildingsEmpty
-                                        ? 'Aucun bâtiment en base pour le moment'
-                                        : null
+                                    isBuildingsComingSoon
+                                        ? 'Bientôt disponible'
+                                        : buildingsEmpty
+                                          ? 'Aucun bâtiment en base pour le moment'
+                                          : null
                                 }
                                 availabilityLabel={
-                                    isBuildings && buildingCatalogCount > 0
-                                        ? `${buildingCatalogCount} bâtiment${buildingCatalogCount > 1 ? 's' : ''} au tirage`
-                                        : null
+                                    isBuildingsComingSoon
+                                        ? buildingCatalogCount > 0
+                                            ? `${buildingCatalogCount} lieux en préparation`
+                                            : 'Nouvelle série en préparation'
+                                        : isBuildings &&
+                                            buildingCatalogCount > 0
+                                          ? `${buildingCatalogCount} bâtiment${buildingCatalogCount > 1 ? 's' : ''} au tirage`
+                                          : null
                                 }
                                 onOpenPack={handleOpenPack}
                                 onDemoOpen={handleDemoOpen}

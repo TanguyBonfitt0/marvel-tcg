@@ -16,6 +16,7 @@ import {
     withResourceLock,
 } from '@/lib/security';
 import {
+    BUILDINGS_PACK_COMING_SOON,
     consumeFreePackCharge,
     drawCardsFromPool,
     getEligibleCardsForPack,
@@ -39,6 +40,15 @@ export async function POST(request: Request) {
         if (!packType || !PACK_DEFINITIONS[packType]) {
             return NextResponse.json(
                 { error: 'Type de booster invalide.' },
+                { status: 400 }
+            );
+        }
+
+        if (packType === 'buildings' && BUILDINGS_PACK_COMING_SOON) {
+            return NextResponse.json(
+                {
+                    error: 'Le Booster Lieux & Bâtiments arrive très bientôt !',
+                },
                 { status: 400 }
             );
         }

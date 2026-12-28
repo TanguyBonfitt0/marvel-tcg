@@ -44,6 +44,9 @@ export const SPECIAL_PACK_IDS: PackType[] = [
     'cosmic',
 ];
 
+/** Active temporairement le mode teaser « Bientôt disponible » sur le Booster Lieux & Bâtiments */
+export const BUILDINGS_PACK_COMING_SOON = true;
+
 export const PACK_DEFINITIONS: Record<PackType, PackDefinition> = {
     free: {
         id: 'free',

@@ -19,6 +19,7 @@ import {
     normalizeMarvelCard,
 } from '@/lib/marvel-catalog';
 import {
+    BUILDINGS_PACK_COMING_SOON,
     consumeFreePackCharge,
     drawCardsFromPool,
     getEligibleCardsForPack,
@@ -218,6 +219,13 @@ export function useBoosterShop() {
             }
 
             const def = PACK_DEFINITIONS[packType];
+            if (packType === 'buildings' && BUILDINGS_PACK_COMING_SOON) {
+                setBannerMsg({
+                    type: 'info',
+                    text: 'Le Booster Lieux & Bâtiments arrive très bientôt !',
+                });
+                return;
+            }
             if (def.targetCardType === 'building' && buildingCatalogCount === 0) {
                 setBannerMsg({
                     type: 'info',
@@ -268,6 +276,13 @@ export function useBoosterShop() {
     const handleDemoOpen = useCallback(
         (packType: PackType, packCount: number = 1) => {
             setBannerMsg(null);
+            if (packType === 'buildings' && BUILDINGS_PACK_COMING_SOON) {
+                setBannerMsg({
+                    type: 'info',
+                    text: 'Le Booster Lieux & Bâtiments arrive très bientôt !',
+                });
+                return;
+            }
             const def = PACK_DEFINITIONS[packType];
             const pool =
                 def.targetCardType === 'building'

@@ -681,8 +681,10 @@ export const BoosterPackCard = React.memo(function BoosterPackCard({
                                 }`}
                             >
                                 {isUnavailable
-                                    ? 'Catalogue en préparation'
-                                    : availabilityLabel || 'Disponibilité immédiate'}
+                                    ? availabilityLabel ||
+                                      'Catalogue en préparation'
+                                    : availabilityLabel ||
+                                      'Disponibilité immédiate'}
                             </span>
                             <span className="font-bold uppercase tracking-wider text-zinc-400 shrink-0">
                                 {isUnavailable
