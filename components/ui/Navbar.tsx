@@ -250,9 +250,7 @@ export const Navbar = React.memo(function Navbar({
                                                     : item.href ===
                                                         '/boosters/special'
                                                       ? 'text-amber-400/80'
-                                                      : item.href === '/forge'
-                                                        ? 'text-sky-400/85'
-                                                        : 'text-zinc-400'
+                                                      : 'text-zinc-400'
                                             }`}
                                         />
                                         <span>{item.label}</span>
