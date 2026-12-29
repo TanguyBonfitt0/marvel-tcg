@@ -399,14 +399,22 @@ export default function ConquestArenaHubPage() {
                         </div>
 
                         <div className="flex flex-col sm:flex-row lg:flex-col gap-3 shrink-0">
+                            <Link
+                                href="/arena/clash-3d"
+                                className="inline-flex items-center justify-center gap-2.5 rounded-2xl border-2 border-black bg-gradient-to-r from-[#ec1d24] via-red-500 to-amber-500 hover:brightness-110 px-6 py-3.5 font-comic-display text-base font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] transition"
+                            >
+                                <Swords className="h-5 w-5" />
+                                <span>Marvel Clash (Temps Réel)</span>
+                            </Link>
+
                             <button
                                 id="quick-launch-conquest-btn"
                                 type="button"
                                 onClick={() => startBotBattle('veteran')}
-                                className="inline-flex items-center justify-center gap-2.5 rounded-2xl border-2 border-black bg-[#ec1d24] hover:bg-red-500 px-6 py-3.5 font-comic-display text-base font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] transition cursor-pointer"
+                                className="inline-flex items-center justify-center gap-2.5 rounded-2xl border-2 border-black bg-[#161d2d] hover:bg-[#1f2940] px-6 py-3 font-comic-display text-sm font-black uppercase tracking-wider text-white shadow-[4px_4px_0_#000000] transition cursor-pointer"
                             >
-                                <Play className="h-5 w-5 fill-white" />
-                                <span>Jouer vs Bot (5 Tours)</span>
+                                <Play className="h-4 w-4 fill-white" />
+                                <span>Conquête 5 Tours (vs Bot)</span>
                             </button>
 
                             <Link

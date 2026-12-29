@@ -1,0 +1,39 @@
+{
+  "towers": {
+    "avengers": null,
+    "doom": null,
+    "shield": null,
+    "hydra": null
+  },
+  "props": {
+    "bridge": null,
+    "tree": null,
+    "helicarrier": null
+  },
+  "units": {
+    "175": null,
+    "335": null,
+    "185": null,
+    "78": null,
+    "316": null,
+    "117": null,
+    "378": null,
+    "49": null,
+    "165": null,
+    "265": null,
+    "333": null,
+    "123": null,
+    "114": null,
+    "355": null,
+    "290": null,
+    "218": null,
+    "158": null,
+    "350": null,
+    "211": null,
+    "84": null,
+    "108": null,
+    "195": null,
+    "286": null,
+    "294": null
+  }
+}
